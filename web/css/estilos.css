@@ -294,3 +294,6 @@ main { margin-left: var(--menu-ancho); padding: 1rem 16px 4rem; max-width: calc(
   .op-cuerpo { grid-template-columns: minmax(0, 1fr); }
   .op-flecha { transform: rotate(90deg); justify-self: center; }
 }
+
+.link-chico { font-size: .92rem; text-align: center; }
+#login { flex-direction: column; }

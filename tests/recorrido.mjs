@@ -57,6 +57,12 @@ async function correr(viewport) {
   paso = 'login';
   await page.goto(`${BASE}/index.html?demo`);
   await page.waitForSelector('#login-demo:not([hidden])');
+  await page.click('#ir-olvide');
+  await page.fill('#email-olvide', 'demo@engel.local');
+  await page.click('#form-olvide button[type=submit]');
+  await page.waitForSelector('#olvide-msg:has-text("te llega un mail")');
+  await page.click('#volver-login');
+  await page.waitForSelector('#form-login:not([hidden])');
   await page.fill('#email', 'demo@engel.local');
   await page.fill('#clave', 'x');
   await page.click('#form-login button[type=submit]');
@@ -253,6 +259,13 @@ async function correr(viewport) {
   await page.reload();
   await page.goto(`${BASE}/index.html?demo#/vehiculos`);
   await page.waitForSelector('.tarjeta.auto:has-text("Toyota Corolla")');
+
+  paso = 'admin cambia contraseña';
+  await page.goto(`${BASE}/index.html?demo#/usuarios`);
+  await page.click('[data-clave]');
+  await page.fill('dialog input[name=clave]', 'nueva123');
+  await page.click('dialog button[value=ok]');
+  await page.waitForSelector('.aviso:has-text("Contraseña cambiada")');
 
   for (const r of ['catalogo', 'ajustes', 'usuarios', 'cuenta', 'interesados']) {
     paso = `pantalla ${r}`;

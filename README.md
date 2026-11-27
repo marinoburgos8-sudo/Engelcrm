@@ -65,6 +65,14 @@ Para correrla a mano: GitHub → pestaña **Actions** → **Base de datos** → 
    - El CRM: `https://engel-crm.pages.dev`
    - El catálogo para clientes: `https://engel-crm.pages.dev/catalogo`
 
+### Paso 6 bis — Mail de "¿Olvidaste tu contraseña?"
+
+1. En Supabase: **Authentication → URL Configuration**.
+2. **Site URL**: la dirección de Cloudflare (ej. `https://engelcrm.pages.dev`). Tocar **Save**.
+3. En **Redirect URLs** → **Add URL**: la misma dirección con `/**` al final (ej. `https://engelcrm.pages.dev/**`). Guardar.
+
+El servicio de mails gratis de Supabase manda muy pocos mails por hora y, en muchos proyectos, solo a los emails de los miembros del equipo de Supabase. Si a un vendedor no le llega el mail, un administrador le pone una contraseña nueva desde **Usuarios → 🔑 Nueva contraseña** (no depende de mails).
+
 ### Paso 7 — Primer usuario (administrador)
 
 1. En Supabase: **Authentication → Users → Add user → Create new user**. Poner email y contraseña y tildar **Auto Confirm User**.

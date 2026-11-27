@@ -21,6 +21,25 @@
       <div class="campo"><label for="clave">Contraseña</label><input id="clave" type="password" autocomplete="current-password" required></div>
       <p id="login-error" class="error" role="alert" hidden></p>
       <button class="btn btn-primario btn-ancho" type="submit">Entrar</button>
+      <a href="#" id="ir-olvide" class="link-chico">¿Olvidaste tu contraseña?</a>
+    </form>
+
+    <form id="form-olvide" class="tarjeta login" hidden>
+      <h1>Recuperar contraseña</h1>
+      <p class="chico">Escribí tu email y te mandamos un link para elegir una contraseña nueva.</p>
+      <div class="campo"><label for="email-olvide">Email</label><input id="email-olvide" type="email" autocomplete="username" required></div>
+      <p id="olvide-msg" role="status" hidden></p>
+      <button class="btn btn-primario btn-ancho" type="submit">Mandarme el link</button>
+      <p class="chico">¿No te llega el mail? Pedile a un administrador que te ponga una contraseña nueva desde <b>Usuarios</b>.</p>
+      <a href="#" id="volver-login" class="link-chico">← Volver a entrar</a>
+    </form>
+
+    <form id="form-nueva-clave" class="tarjeta login" hidden>
+      <h1>Elegí tu contraseña nueva</h1>
+      <div class="campo"><label for="nueva1">Contraseña nueva (mínimo 6 caracteres)</label><input id="nueva1" type="password" autocomplete="new-password" minlength="6" required></div>
+      <div class="campo"><label for="nueva2">Repetila</label><input id="nueva2" type="password" autocomplete="new-password" minlength="6" required></div>
+      <p id="nueva-error" class="error" role="alert" hidden></p>
+      <button class="btn btn-primario btn-ancho" type="submit">Guardar y entrar</button>
     </form>
   </section>
 

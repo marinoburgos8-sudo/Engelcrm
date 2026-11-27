@@ -10,7 +10,7 @@ export default function usuarios(cont) {
       <div class="cabecera"><h1>Usuarios</h1><button class="btn btn-primario" id="nuevo">+ Nuevo usuario</button></div>
       <p class="chico">Solo los usuarios <b>activos</b> pueden entrar y ver datos. Los <b>administradores</b> además manejan usuarios y ajustes.</p>
       <div class="tabla-cont"><table class="tabla">
-        <thead><tr><th>Nombre</th><th>Email</th><th>Rol</th><th>Activo</th></tr></thead>
+        <thead><tr><th>Nombre</th><th>Email</th><th>Rol</th><th>Activo</th><th></th></tr></thead>
         <tbody>${ms.map(m => {
           const yo = m.user_id === app.usuario.userId;
           return `<tr data-id="${m.user_id}">
@@ -20,10 +20,12 @@ export default function usuarios(cont) {
               <option value="vendedor" ${m.rol === 'vendedor' ? 'selected' : ''}>Vendedor</option>
               <option value="admin" ${m.rol === 'admin' ? 'selected' : ''}>Administrador</option></select></td>
             <td data-e="Activo"><label class="check"><input type="checkbox" data-campo="activo" ${m.activo ? 'checked' : ''} ${yo ? 'disabled' : ''}> Activo</label></td>
+            <td><button class="btn btn-chico" data-clave="${m.user_id}">🔑 Nueva contraseña</button></td>
           </tr>`;
         }).join('')}</tbody></table></div>
-      <p class="chico">¿Alguien se olvidó la contraseña? Entrá a Supabase → Authentication → Users → los tres puntitos del usuario → "Send password recovery" (le llega un mail), o borralo y crealo de nuevo.</p>`;
+      <p class="chico">¿Alguien se olvidó la contraseña? Tocá <b>🔑 Nueva contraseña</b> en su fila, inventale una y pasásela. Después la puede cambiar en <b>Mi cuenta</b>.</p>`;
     cont.querySelector('#nuevo').onclick = nuevo;
+    for (const b of cont.querySelectorAll('[data-clave]')) b.onclick = () => nuevaClave(b.dataset.clave);
     for (const el of cont.querySelectorAll('[data-campo]')) {
       const evento = el.tagName === 'INPUT' && el.type !== 'checkbox' ? 'blur' : 'change';
       el.addEventListener(evento, () => {
@@ -34,11 +36,28 @@ export default function usuarios(cont) {
     }
   };
 
+  async function nuevaClave(userId) {
+    const m = filas('miembros').find(x => x.user_id === userId);
+    const r = await dialogo({
+      titulo: `Nueva contraseña para ${m?.nombre || m?.email || 'el usuario'}`,
+      aceptar: 'Guardar contraseña',
+      html: '<p class="chico">La contraseña anterior deja de funcionar. Pasale la nueva a la persona.</p>',
+      campos: [{ nombre: 'clave', etiqueta: 'Contraseña nueva (mínimo 6 caracteres)', tipo: 'text', requerido: true, autocomplete: 'new-password' }],
+    });
+    if (!r) return;
+    try {
+      await app.motor.adminCambiarClave(userId, r.clave);
+      aviso('Contraseña cambiada');
+    } catch (e) {
+      aviso(explicarError(e), 'error', 8000);
+    }
+  }
+
   async function nuevo() {
     const r = await dialogo({
       titulo: 'Nuevo usuario',
       aceptar: 'Crear usuario',
-      html: '<p class="chico">El email puede ser inventado (no se mandan mails), por ejemplo juan@engel.com. Pasale el email y la contraseña a la persona.</p>',
+      html: '<p class="chico">Usá su email real: así puede recuperar la contraseña por mail si se la olvida. Pasale el email y la contraseña a la persona.</p>',
       campos: [
         { nombre: 'nombre', etiqueta: 'Nombre', requerido: true },
         { nombre: 'email', etiqueta: 'Email (para entrar)', tipo: 'email', requerido: true },
