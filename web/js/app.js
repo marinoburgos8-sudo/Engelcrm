@@ -1,0 +1,239 @@
+// Arranque: login, menu, navegacion, tiempo real y actualizaciones.
+import { obtenerMotor, explicarError } from './db.js';
+import { iniciarDatos, cargarTodo, alCambiar, alEstado, cambioRemoto, filas, hayPendientes, procesar } from './datos.js';
+import { app } from './estado-app.js';
+import { ESQUEMA_REQUERIDO } from './config.js';
+import { $, $$, esc } from './util.js';
+import { interesadoActivo, tieneBusqueda, autosPara } from './negocio.js';
+import { hoy } from './util.js';
+
+import panel from './vistas/panel.js';
+import vehiculos from './vistas/vehiculos.js';
+import vehiculo from './vistas/vehiculo.js';
+import ventas from './vistas/ventas.js';
+import venta from './vistas/venta.js';
+import interesados from './vistas/interesados.js';
+import interesado from './vistas/interesado.js';
+import infracciones from './vistas/infracciones.js';
+import catalogo from './vistas/catalogo.js';
+import historial from './vistas/historial.js';
+import ajustes from './vistas/ajustes.js';
+import usuarios from './vistas/usuarios.js';
+import cuenta from './vistas/cuenta.js';
+
+const RUTAS = { panel, vehiculos, vehiculo, ventas, venta, interesados, interesado, infracciones, catalogo, historial, ajustes, usuarios, cuenta };
+const SOLO_ADMIN = ['ajustes', 'usuarios'];
+
+let vistaActual = null;
+let rutaActual = '';
+
+function mostrar(id) {
+  for (const s of ['cargando', 'login', 'app']) $(`#${s}`).hidden = s !== id;
+}
+
+function avisoFijo(id, html, tipo = 'alerta') {
+  let el = document.getElementById(id);
+  if (!html) { el?.remove(); return; }
+  if (!el) {
+    el = document.createElement('div');
+    el.id = id;
+    $('#avisos-fijos').appendChild(el);
+  }
+  el.className = `banda banda-${tipo}`;
+  el.innerHTML = html;
+}
+
+async function arrancar() {
+  try {
+    app.motor = await obtenerMotor();
+  } catch (e) {
+    $('#cargando').innerHTML = `<p class="error">No se pudo cargar el sistema: ${esc(e.message)}. Revisá tu conexión y recargá la página.</p>`;
+    return;
+  }
+  iniciarDatos(app.motor);
+  if (app.motor.modo === 'demo') $('#login-demo').hidden = false;
+
+  let sesion = null;
+  try {
+    sesion = await app.motor.sesion();
+  } catch (e) {
+    $('#cargando').innerHTML = `<div class="tarjeta"><p class="error">${esc(explicarError(e))}</p>
+      <button class="btn" onclick="location.reload()">Reintentar</button></div>`;
+    return;
+  }
+  if (sesion) await entrarConSesion(sesion);
+  else mostrarLogin();
+}
+
+function mostrarLogin() {
+  mostrar('login');
+  const form = $('#form-login');
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const err = $('#login-error');
+    err.hidden = true;
+    const btn = form.querySelector('button');
+    btn.disabled = true;
+    try {
+      const s = await app.motor.entrar($('#email').value.trim(), $('#clave').value);
+      await entrarConSesion(s);
+    } catch (ex) {
+      err.textContent = explicarError(ex);
+      err.hidden = false;
+    } finally {
+      btn.disabled = false;
+    }
+  };
+  $('#email').focus();
+}
+
+async function entrarConSesion(s) {
+  app.usuario = s;
+  mostrar('cargando');
+  try {
+    await cargarTodo();
+  } catch (e) {
+    $('#cargando').innerHTML = `<div class="tarjeta"><p class="error">${esc(explicarError(e))}</p>
+      <button class="btn" onclick="location.reload()">Reintentar</button>
+      <button class="btn" id="salir-err">Salir</button></div>`;
+    $('#salir-err').onclick = async () => { await app.motor.salir(); location.reload(); };
+    return;
+  }
+  const m = app.miembro;
+  if (!m || !m.activo) {
+    mostrar('login');
+    $('#form-login').innerHTML = `<h1>Usuario pendiente</h1>
+      <p>Tu usuario (${esc(s.email)}) todavía no fue activado. Pedile a un administrador que te active en <b>Usuarios</b>.</p>
+      <button class="btn" id="salir-pend">Salir</button>`;
+    $('#salir-pend').onclick = async () => { await app.motor.salir(); location.reload(); };
+    return;
+  }
+  document.body.classList.toggle('es-admin', app.esAdmin);
+  mostrar('app');
+  if (app.motor.modo === 'demo') {
+    avisoFijo('banda-demo', 'Modo prueba: los datos se guardan solo en este navegador. Para usarlo en serio hay que conectar Supabase (ver README).', 'info');
+  }
+  iniciarMenu();
+  iniciarEstadoGuardado();
+  app.motor.escuchar(cambioRemoto);
+  alCambiar(alCambiarDatos);
+  window.addEventListener('hashchange', navegar);
+  navegar();
+  actualizarContadores();
+  revisarEsquema();
+  vigilarVersion();
+  procesar();
+}
+
+function iniciarMenu() {
+  const btn = $('#btn-menu');
+  btn.onclick = () => {
+    const abierto = document.body.classList.toggle('menu-abierto');
+    btn.setAttribute('aria-expanded', abierto);
+  };
+  $('#menu').addEventListener('click', e => {
+    if (e.target.closest('a')) document.body.classList.remove('menu-abierto');
+  });
+}
+
+function iniciarEstadoGuardado() {
+  const el = $('#estado-guardado');
+  alEstado(e => {
+    if (e.error && e.pendientes) {
+      el.className = 'guardado sin-conexion';
+      el.textContent = `⚠ Sin conexión · ${e.pendientes} cambio${e.pendientes > 1 ? 's' : ''} por guardar`;
+      el.title = e.error;
+    } else if (e.pendientes) {
+      el.className = 'guardado guardando';
+      el.textContent = 'Guardando…';
+      el.title = '';
+    } else {
+      el.className = 'guardado ok';
+      el.textContent = '✓ Guardado';
+      el.title = '';
+    }
+  });
+  window.addEventListener('beforeunload', e => {
+    if (hayPendientes()) { e.preventDefault(); e.returnValue = ''; }
+  });
+}
+
+function navegar() {
+  const partes = (location.hash.replace(/^#\/?/, '') || 'panel').split('/');
+  let ruta = partes[0];
+  if (!RUTAS[ruta] || (SOLO_ADMIN.includes(ruta) && !app.esAdmin)) ruta = 'panel';
+  rutaActual = ruta;
+  for (const a of $$('#menu a')) a.classList.toggle('activo', a.dataset.ruta === ruta || `${a.dataset.ruta}` === `${ruta}s`);
+  const cont = $('#vista');
+  cont.innerHTML = '';
+  window.scrollTo(0, 0);
+  try {
+    vistaActual = RUTAS[ruta](cont, partes.slice(1)) || null;
+  } catch (e) {
+    console.error(e);
+    cont.innerHTML = `<div class="tarjeta"><p class="error">Error al mostrar esta pantalla: ${esc(e.message)}</p></div>`;
+  }
+}
+
+let demoraRedibujo;
+function alCambiarDatos(tabla, origen) {
+  clearTimeout(demoraRedibujo);
+  demoraRedibujo = setTimeout(() => {
+    actualizarContadores();
+    if (tabla === 'miembros') document.body.classList.toggle('es-admin', app.esAdmin);
+    if (vistaActual?.actualizar) vistaActual.actualizar(tabla, origen);
+    else if (origen === 'base') {
+      const activo = document.activeElement;
+      const escribiendo = activo && $('#vista').contains(activo) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activo.tagName);
+      if (!escribiendo && !document.querySelector('dialog[open]')) navegar();
+    }
+  }, 120);
+}
+
+function actualizarContadores() {
+  const conMultas = new Set(filas('infracciones').filter(i => i.estado === 'impaga' || i.estado === 'en_gestion').map(i => i.dominio));
+  $('#cont-multas').textContent = conMultas.size || '';
+  const avisar = filas('interesados').filter(i => interesadoActivo(i) &&
+    ((i.proximo_contacto && i.proximo_contacto <= hoy()) || (tieneBusqueda(i) && autosPara(i).length))).length;
+  $('#cont-interesados').textContent = avisar || '';
+}
+
+async function revisarEsquema() {
+  try {
+    const v = await app.motor.rpc('version_esquema');
+    if (v < ESQUEMA_REQUERIDO) {
+      avisoFijo('banda-esquema', `La base de datos está desactualizada (versión ${v}, se necesita ${ESQUEMA_REQUERIDO}). En GitHub, revisá que la acción "Base de datos" haya terminado bien.`);
+    }
+  } catch (e) {
+    if (/version_esquema/.test(e.message)) {
+      avisoFijo('banda-esquema', 'La base de datos todavía no tiene las tablas del CRM. En GitHub, revisá la acción "Base de datos" (ver README).');
+    }
+  }
+}
+
+// Cuando se publica una version nueva de la web, la pestaña se recarga sola
+function vigilarVersion() {
+  let inicial = null;
+  const mirar = async () => {
+    try {
+      const r = await fetch('version.json', { cache: 'no-store' });
+      if (!r.ok) return;
+      const { version } = await r.json();
+      if (inicial === null) { inicial = version; return; }
+      if (version !== inicial) {
+        const activo = document.activeElement;
+        const escribiendo = activo && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activo.tagName);
+        if (!hayPendientes() && !escribiendo && !document.querySelector('dialog[open]')) location.reload();
+        else avisoFijo('banda-version', 'Hay una versión nueva del sistema. <button class="btn btn-chico" onclick="location.reload()">Actualizar ahora</button>', 'info');
+      }
+    } catch { /* sin internet: se vuelve a mirar despues */ }
+  };
+  mirar();
+  setInterval(mirar, 120000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) mirar(); });
+}
+
+export function irA(hash) { location.hash = hash; }
+export { rutaActual };
+
+arrancar();

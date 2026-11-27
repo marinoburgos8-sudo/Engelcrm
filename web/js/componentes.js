@@ -1,0 +1,334 @@
+// Piezas reutilizables de las pantallas.
+import { filas, guardar, borrar, porId } from './datos.js';
+import { DOC_ITEMS, DOC_ESTADOS } from './constantes.js';
+import {
+  esc, debounce, fmtNum, leerNum, normDominio, fmtDominio, aviso, uuid, achicarImagen,
+  nombreArchivoSeguro, cargarJSZip, descargarBlob, confirmar, $$,
+} from './util.js';
+import { etiquetaVehiculo } from './negocio.js';
+import { explicarError } from './db.js';
+import { app } from './estado-app.js';
+
+// ---------------------------------------------------------------------
+// Formularios con guardado automatico
+// campos: [{c, e (etiqueta), tipo, opciones, ancho, lista, ayuda, placeholder}]
+// ---------------------------------------------------------------------
+export function camposHTML(fila, campos) {
+  return `<div class="grilla">${campos.map(f => campoHTML(fila, f)).join('')}</div>`;
+}
+
+function campoHTML(fila, f) {
+  const id = `f-${f.c}-${Math.random().toString(36).slice(2, 7)}`;
+  const v = fila[f.c];
+  const clase = `campo ${f.ancho === 'full' ? 'ancho' : ''} ${f.oculto ? 'oculto' : ''}`;
+  const comun = `id="${id}" data-c="${f.c}" data-t="${f.tipo || 'text'}" ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ''}`;
+  let input;
+  switch (f.tipo) {
+    case 'select':
+      input = `<select ${comun}>${Object.entries(f.opciones).map(([k, t]) =>
+        `<option value="${esc(k)}" ${String(v ?? '') === String(k) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+      break;
+    case 'textarea':
+      input = `<textarea ${comun} rows="${f.filas || 3}">${esc(v)}</textarea>`;
+      break;
+    case 'checkbox':
+      return `<div class="${clase}"><label class="check"><input type="checkbox" ${comun} ${v ? 'checked' : ''}> ${esc(f.e)}</label>${f.ayuda ? `<small>${esc(f.ayuda)}</small>` : ''}</div>`;
+    case 'num':
+    case 'plata':
+      input = `<input ${comun} inputmode="numeric" value="${esc(fmtNum(v))}">`;
+      break;
+    case 'anio':
+      input = `<input ${comun} inputmode="numeric" maxlength="4" value="${esc(v ?? '')}">`;
+      break;
+    case 'date':
+      input = `<input ${comun} type="date" value="${esc(v ?? '')}">`;
+      break;
+    default: {
+      const lista = f.lista ? `list="${id}-l"` : '';
+      input = `<input ${comun} type="${f.tipo === 'tel' ? 'tel' : f.tipo === 'email' ? 'email' : 'text'}" value="${esc(v ?? '')}" ${lista}
+        ${f.c === 'dominio' ? 'autocapitalize="characters"' : ''}>${f.lista ? `<datalist id="${id}-l">${f.lista.map(o => `<option value="${esc(o)}">`).join('')}</datalist>` : ''}`;
+    }
+  }
+  return `<div class="${clase}"><label for="${id}">${esc(f.e)}</label>${input}${f.ayuda ? `<small>${esc(f.ayuda)}</small>` : ''}</div>`;
+}
+
+function leerValor(el) {
+  const t = el.dataset.t;
+  if (t === 'checkbox') return el.checked;
+  if (t === 'num' || t === 'plata' || t === 'anio') return leerNum(el.value);
+  if (t === 'date') return el.value || null;
+  if (el.dataset.c === 'dominio') return normDominio(el.value);
+  return el.value;
+}
+
+// Conecta los campos de "cont" para que se guarden solos en la tabla.
+// clave: {id} o {vehiculo_id, item}. alGuardar(c, valor) opcional.
+export function enlazar(cont, tabla, clave, alGuardar) {
+  const demoras = {};
+  const guardarCampo = el => {
+    const c = el.dataset.c;
+    const valor = leerValor(el);
+    guardar(tabla, { ...clave, [c]: valor });
+    alGuardar?.(c, valor, el);
+  };
+  for (const el of $$('[data-c]', cont)) {
+    const t = el.dataset.t;
+    if (['select', 'checkbox', 'date'].includes(t)) {
+      el.addEventListener('change', () => guardarCampo(el));
+    } else {
+      demoras[el.dataset.c] = debounce(() => guardarCampo(el), 700);
+      el.addEventListener('input', () => { el.dataset.sucio = '1'; demoras[el.dataset.c](); });
+      el.addEventListener('blur', () => {
+        if (el.dataset.sucio) { demoras[el.dataset.c].ya(); delete el.dataset.sucio; }
+        if (t === 'num' || t === 'plata') el.value = fmtNum(leerNum(el.value));
+        if (el.dataset.c === 'dominio') el.value = normDominio(el.value);
+      });
+    }
+  }
+}
+
+// Actualiza los campos con datos nuevos sin tocar el que se esta escribiendo
+export function refrescarCampos(cont, fila) {
+  if (!fila) return;
+  for (const el of $$('[data-c]', cont)) {
+    if (el === document.activeElement || el.dataset.sucio) continue;
+    const v = fila[el.dataset.c];
+    const t = el.dataset.t;
+    if (t === 'checkbox') el.checked = !!v;
+    else if (t === 'num' || t === 'plata') el.value = fmtNum(v);
+    else el.value = v ?? '';
+  }
+}
+
+// Vuelve a dibujar una seccion solo si el usuario no esta escribiendo en ella
+export function redibujarSiLibre(el, fn) {
+  if (!el) return;
+  if (el.contains(document.activeElement) && document.activeElement !== document.body &&
+      ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+  fn();
+}
+
+// ---------------------------------------------------------------------
+// Buscador de dominio con sugerencias mientras se escribe
+// ---------------------------------------------------------------------
+export function buscadorDominio(input, { alElegir, filtro = () => true } = {}) {
+  const lista = document.createElement('ul');
+  lista.className = 'sugerencias';
+  lista.hidden = true;
+  input.parentElement.style.position = 'relative';
+  input.parentElement.appendChild(lista);
+  input.setAttribute('autocomplete', 'off');
+  input.setAttribute('autocapitalize', 'characters');
+  let opciones = [];
+  let sel = -1;
+  const mostrar = () => {
+    const q = normDominio(input.value);
+    const qt = input.value.trim().toLowerCase();
+    if (!q && !qt) { lista.hidden = true; return; }
+    opciones = filas('vehiculos').filter(filtro).filter(v =>
+      (q && normDominio(v.dominio).includes(q)) || (qt.length > 2 && `${v.marca} ${v.modelo}`.toLowerCase().includes(qt))).slice(0, 8);
+    sel = -1;
+    lista.innerHTML = opciones.map((v, i) => `<li data-i="${i}">${esc(etiquetaVehiculo(v))}</li>`).join('');
+    lista.hidden = !opciones.length;
+  };
+  const elegir = i => {
+    const v = opciones[i];
+    if (!v) return;
+    input.value = v.dominio;
+    lista.hidden = true;
+    alElegir?.(v);
+  };
+  input.addEventListener('input', mostrar);
+  input.addEventListener('focus', mostrar);
+  input.addEventListener('blur', () => setTimeout(() => { lista.hidden = true; }, 150));
+  input.addEventListener('keydown', e => {
+    if (lista.hidden) return;
+    if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, opciones.length - 1); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { sel = Math.max(sel - 1, 0); e.preventDefault(); }
+    else if (e.key === 'Enter' && sel >= 0) { elegir(sel); e.preventDefault(); return; }
+    else if (e.key === 'Escape') { lista.hidden = true; return; }
+    $$('li', lista).forEach((li, i) => li.classList.toggle('activa', i === sel));
+  });
+  lista.addEventListener('mousedown', e => {
+    const li = e.target.closest('li');
+    if (li) { e.preventDefault(); elegir(Number(li.dataset.i)); }
+  });
+}
+
+// ---------------------------------------------------------------------
+// Documentacion de un vehiculo (checklist + archivos + ZIP)
+// ---------------------------------------------------------------------
+export function documentacionHTML(vehiculoId) {
+  const docs = filas('documentos').filter(d => d.vehiculo_id === vehiculoId);
+  const archivos = filas('archivos').filter(a => a.vehiculo_id === vehiculoId);
+  const items = Object.entries(DOC_ITEMS).map(([item, nombre]) => {
+    const d = docs.find(x => x.item === item) || { estado: 'faltante', observaciones: '' };
+    const arch = archivos.filter(a => a.item === item);
+    return `<div class="doc doc-${d.estado}" data-item="${item}">
+      <div class="doc-cab">
+        <strong>${esc(nombre)}</strong>
+        <select data-doc="estado" aria-label="Estado de ${esc(nombre)}">${Object.entries(DOC_ESTADOS).map(([k, t]) =>
+          `<option value="${k}" ${d.estado === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      </div>
+      <input data-doc="observaciones" value="${esc(d.observaciones)}" placeholder="Observaciones" aria-label="Observaciones de ${esc(nombre)}">
+      <div class="adjuntos">
+        ${arch.map(a => `<span class="adjunto"><a href="#" data-abrir="${a.id}">📎 ${esc(a.nombre)}</a>
+          <button class="btn-icono" data-borrar-arch="${a.id}" title="Borrar archivo" aria-label="Borrar ${esc(a.nombre)}">✕</button></span>`).join('')}
+        <label class="btn btn-chico">+ Adjuntar<input type="file" multiple accept="image/*,application/pdf" data-subir hidden></label>
+      </div>
+    </div>`;
+  }).join('');
+  return `<div class="docs" data-docs="${vehiculoId}">${items}</div>
+    <div class="acciones"><button class="btn" data-zip>⬇ Descargar todo (ZIP)</button></div>`;
+}
+
+export function enlazarDocumentacion(cont, vehiculoId) {
+  const guardarDoc = (item, cambios) => guardar('documentos', { vehiculo_id: vehiculoId, item, ...cambios });
+  for (const doc of $$('.doc', cont)) {
+    const item = doc.dataset.item;
+    const sel = doc.querySelector('[data-doc=estado]');
+    sel.addEventListener('change', () => {
+      doc.className = `doc doc-${sel.value}`;
+      guardarDoc(item, { estado: sel.value });
+    });
+    const obs = doc.querySelector('[data-doc=observaciones]');
+    const d = debounce(() => guardarDoc(item, { observaciones: obs.value }), 700);
+    obs.addEventListener('input', () => { obs.dataset.sucio = '1'; d(); });
+    obs.addEventListener('blur', () => { if (obs.dataset.sucio) { d.ya(); delete obs.dataset.sucio; } });
+    doc.querySelector('[data-subir]').addEventListener('change', async e => {
+      await subirDocumentos(vehiculoId, item, [...e.target.files]);
+      e.target.value = '';
+    });
+  }
+  cont.addEventListener('click', async e => {
+    const abrir = e.target.closest('[data-abrir]');
+    if (abrir) {
+      e.preventDefault();
+      const a = porId('archivos', abrir.dataset.abrir);
+      try { window.open(await app.motor.urlArchivo('documentos', a.path), '_blank', 'noopener'); }
+      catch (err) { aviso(explicarError(err), 'error'); }
+    }
+    const b = e.target.closest('[data-borrar-arch]');
+    if (b) {
+      const a = porId('archivos', b.dataset.borrarArch);
+      if (!(await confirmar(`¿Borrar el archivo "${a.nombre}"?`, 'Borrar'))) return;
+      borrar('archivos', a);
+      app.motor.borrarArchivos('documentos', [a.path]).catch(() => {});
+    }
+    if (e.target.closest('[data-zip]')) zipDocumentos(vehiculoId);
+  });
+}
+
+async function subirDocumentos(vehiculoId, item, files) {
+  for (const f of files) {
+    const file = f.size > 1500000 ? await achicarImagen(f, 2200, 0.85) : f;
+    const path = `${vehiculoId}/${item}/${uuid()}-${nombreArchivoSeguro(file.name)}`;
+    aviso(`Subiendo ${f.name}…`, 'info', 2000);
+    try {
+      await app.motor.subir('documentos', path, file);
+      guardar('archivos', { id: uuid(), vehiculo_id: vehiculoId, item, nombre: f.name, path, tamano: file.size, tipo_mime: file.type });
+      aviso(`${f.name} subido`);
+    } catch (e) {
+      aviso(`No se pudo subir ${f.name}: ${explicarError(e)}`, 'error', 7000);
+    }
+  }
+}
+
+export async function zipDocumentos(vehiculoId) {
+  const v = porId('vehiculos', vehiculoId);
+  const archivos = filas('archivos').filter(a => a.vehiculo_id === vehiculoId);
+  if (!archivos.length) { aviso('Este vehículo no tiene archivos adjuntos', 'info'); return; }
+  aviso('Armando el ZIP…', 'info');
+  try {
+    const JSZip = await cargarJSZip();
+    const zip = new JSZip();
+    for (const a of archivos) {
+      const blob = await app.motor.bajarArchivo('documentos', a.path);
+      zip.file(`${DOC_ITEMS[a.item] || a.item}/${a.nombre}`, blob);
+    }
+    descargarBlob(await zip.generateAsync({ type: 'blob' }), `papeles-${v.dominio || v.id.slice(0, 8)}.zip`);
+  } catch (e) {
+    aviso(explicarError(e), 'error');
+  }
+}
+
+// ---------------------------------------------------------------------
+// Fotos del catalogo
+// ---------------------------------------------------------------------
+export function fotosDe(vehiculoId) {
+  return filas('fotos').filter(f => f.vehiculo_id === vehiculoId).sort((a, b) => a.orden - b.orden || (a.creado > b.creado ? 1 : -1));
+}
+
+export function fotosHTML(vehiculoId) {
+  const fotos = fotosDe(vehiculoId);
+  return `<div class="fotos">
+    ${fotos.map((f, i) => `<figure class="foto" data-foto="${f.id}">
+      <img src="${esc(app.motor.urlPublica('fotos', f.path))}" alt="Foto ${i + 1}" loading="lazy">
+      ${i === 0 ? '<span class="portada">Portada</span>' : ''}
+      <div class="foto-acc">
+        <button class="btn-icono" data-mover="-1" ${i === 0 ? 'disabled' : ''} aria-label="Mover a la izquierda">◀</button>
+        <button class="btn-icono" data-mover="1" ${i === fotos.length - 1 ? 'disabled' : ''} aria-label="Mover a la derecha">▶</button>
+        <button class="btn-icono" data-borrar-foto aria-label="Borrar foto">✕</button>
+      </div>
+    </figure>`).join('')}
+    <label class="foto foto-nueva">＋<span>Agregar fotos</span><input type="file" accept="image/*" multiple data-fotos hidden></label>
+  </div>`;
+}
+
+export function enlazarFotos(cont, vehiculoId) {
+  cont.addEventListener('change', async e => {
+    if (!e.target.matches('[data-fotos]')) return;
+    const files = [...e.target.files];
+    e.target.value = '';
+    let orden = Math.max(-1, ...fotosDe(vehiculoId).map(f => f.orden));
+    for (const f of files) {
+      aviso(`Subiendo ${f.name}…`, 'info', 1500);
+      try {
+        const img = await achicarImagen(f, 1600, 0.82);
+        const path = `${vehiculoId}/${uuid()}.jpg`;
+        await app.motor.subir('fotos', path, img);
+        guardar('fotos', { id: uuid(), vehiculo_id: vehiculoId, path, orden: ++orden });
+      } catch (err) {
+        aviso(`No se pudo subir ${f.name}: ${explicarError(err)}`, 'error', 7000);
+      }
+    }
+  });
+  cont.addEventListener('click', async e => {
+    const fig = e.target.closest('[data-foto]');
+    if (!fig) return;
+    const fotos = fotosDe(vehiculoId);
+    const i = fotos.findIndex(f => f.id === fig.dataset.foto);
+    const mover = e.target.closest('[data-mover]');
+    if (mover) {
+      const j = i + Number(mover.dataset.mover);
+      if (j < 0 || j >= fotos.length) return;
+      [fotos[i], fotos[j]] = [fotos[j], fotos[i]];
+      fotos.forEach((f, k) => { if (f.orden !== k) guardar('fotos', { id: f.id, orden: k }); });
+    }
+    if (e.target.closest('[data-borrar-foto]')) {
+      if (!(await confirmar('¿Borrar esta foto?', 'Borrar'))) return;
+      borrar('fotos', fotos[i]);
+      app.motor.borrarArchivos('fotos', [fotos[i].path]).catch(() => {});
+    }
+  });
+}
+
+export async function zipFotos(vehiculoId) {
+  const v = porId('vehiculos', vehiculoId);
+  const fotos = fotosDe(vehiculoId);
+  if (!fotos.length) { aviso('Este vehículo no tiene fotos', 'info'); return; }
+  aviso('Armando el ZIP de fotos…', 'info');
+  try {
+    const JSZip = await cargarJSZip();
+    const zip = new JSZip();
+    let n = 0;
+    for (const f of fotos) zip.file(`${String(++n).padStart(2, '0')}.jpg`, await app.motor.bajarArchivo('fotos', f.path));
+    descargarBlob(await zip.generateAsync({ type: 'blob' }), `fotos-${nombreArchivoSeguro(`${v.marca}-${v.modelo}-${v.anio || ''}`)}.zip`);
+  } catch (e) {
+    aviso(explicarError(e), 'error');
+  }
+}
+
+export const insignia = (texto, clase = '') => `<span class="insignia ${clase}">${esc(texto)}</span>`;
+export const linkVehiculo = v => `<a href="#/vehiculo/${v.id}">${esc(etiquetaVehiculo(v))}</a>`;
+export { fmtDominio };

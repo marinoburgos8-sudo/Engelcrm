@@ -1,0 +1,4 @@
+node_modules/
+dist/
+tests/captura-*.png
+.DS_Store

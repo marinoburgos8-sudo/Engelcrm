@@ -1,0 +1,289 @@
+import { porId, filas, borrar } from '../datos.js';
+import { esc, fmtFecha, copiar, aviso, confirmar, linkWhatsApp, dominioValido } from '../util.js';
+import { TIPOS, COMBUSTIBLES, TRANSMISIONES, MONEDAS, PUBLI_ESTADOS, INFRACCION_ESTADOS } from '../constantes.js';
+import {
+  nombreVehiculo, estadoVehiculo, ventaActivaDe, permutaDe, interesadosPara, linkCatalogo, textoMercadoLibre,
+  textoMarketplace, tituloPublicacion, textoParaInteresado, textoBusqueda, etiquetaVehiculo,
+} from '../negocio.js';
+import {
+  camposHTML, enlazar, refrescarCampos, documentacionHTML, enlazarDocumentacion, fotosHTML, enlazarFotos,
+  zipFotos, redibujarSiLibre, fmtDominio, insignia, fotosDe,
+} from '../componentes.js';
+import { app } from '../estado-app.js';
+
+const PESTANAS = { datos: 'Datos', papeles: 'Papeles', publicar: 'Catálogo y publicación', interesados: 'Interesados' };
+
+export const camposVehiculo = v => [
+  { c: 'dominio', e: 'Dominio (patente)', ayuda: v.dominio && !dominioValido(v.dominio) ? 'No parece una patente argentina' : '' },
+  { c: 'tipo', e: 'Tipo', tipo: 'select', opciones: TIPOS },
+  { c: 'marca', e: 'Marca', lista: marcasUsadas() },
+  { c: 'modelo', e: 'Modelo' },
+  { c: 'version', e: 'Versión', placeholder: 'Ej: XEI 1.8 CVT' },
+  { c: 'anio', e: 'Año', tipo: 'anio' },
+  { c: 'km', e: 'Kilómetros', tipo: 'num' },
+  { c: 'color', e: 'Color' },
+  { c: 'combustible', e: 'Combustible', tipo: 'select', opciones: { '': '—', ...Object.fromEntries(COMBUSTIBLES.map(x => [x, x])) } },
+  { c: 'transmision', e: 'Transmisión', tipo: 'select', opciones: { '': '—', ...Object.fromEntries(TRANSMISIONES.map(x => [x, x])) } },
+];
+
+export function marcasUsadas() {
+  return [...new Set(filas('vehiculos').map(v => v.marca).filter(Boolean))].sort();
+}
+
+export default function vehiculo(cont, [id, pestana = 'datos']) {
+  const v0 = porId('vehiculos', id);
+  if (!v0) {
+    cont.innerHTML = '<p class="vacio">Este vehículo no existe o fue borrado. <a href="#/vehiculos">Volver a vehículos</a></p>';
+    return null;
+  }
+  if (!PESTANAS[pestana]) pestana = 'datos';
+
+  cont.innerHTML = `
+    <a class="volver" href="#/vehiculos">← Vehículos</a>
+    <div class="cabecera">
+      <div><h1 id="titulo"></h1><div id="subtitulo" class="subtitulo"></div></div>
+    </div>
+    <nav class="pestanas" aria-label="Secciones del vehículo">
+      ${Object.entries(PESTANAS).map(([k, t]) => `<a href="#/vehiculo/${id}/${k}" class="${k === pestana ? 'activa' : ''}" ${k === pestana ? 'aria-current="page"' : ''}>${t}${k === 'interesados' ? ' <span class="contador" id="n-int"></span>' : ''}</a>`).join('')}
+    </nav>
+    <div id="cuerpo"></div>`;
+
+  const cuerpo = cont.querySelector('#cuerpo');
+  const cabecera = () => {
+    const v = porId('vehiculos', id);
+    if (!v) return;
+    cont.querySelector('#titulo').textContent = nombreVehiculo(v);
+    const e = estadoVehiculo(v);
+    const venta = ventaActivaDe(v.id);
+    const perm = permutaDe(v.id);
+    cont.querySelector('#subtitulo').innerHTML = `
+      <span class="dominio">${esc(fmtDominio(v.dominio) || 'Sin dominio')}</span>
+      ${insignia(e.texto, e.clave)}
+      ${venta ? `<a href="#/venta/${venta.id}">Ver venta a ${esc(venta.cliente_nombre || 'cliente')} (${fmtFecha(venta.fecha_venta)})</a>` : ''}
+      ${perm?.venta ? `<a href="#/venta/${perm.venta.id}">Entró como permuta (${fmtFecha(perm.venta.fecha_venta)})</a>` : ''}`;
+    const n = e.clave === 'stock' ? interesadosPara(v).length : 0;
+    cont.querySelector('#n-int').textContent = n || '';
+  };
+  cabecera();
+
+  const dibujo = { datos, papeles, publicar, interesados }[pestana];
+  const vista = dibujo(cuerpo, id) || {};
+  return {
+    actualizar(tabla) {
+      if (!porId('vehiculos', id)) { cont.innerHTML = '<p class="vacio">Este vehículo fue borrado. <a href="#/vehiculos">Volver</a></p>'; return; }
+      cabecera();
+      vista.actualizar?.(tabla);
+    },
+  };
+}
+
+// --------------------------- Datos ----------------------------------
+function datos(cuerpo, id) {
+  const v = porId('vehiculos', id);
+  cuerpo.innerHTML = `
+    <section class="tarjeta"><h2>Datos del vehículo</h2><div id="f-datos">${camposHTML(v, camposVehiculo(v))}</div></section>
+    <section class="tarjeta"><h2>Tenencia</h2><div id="f-tenencia"></div></section>
+    <section class="tarjeta"><h2>Notas internas</h2><div id="f-notas">${camposHTML(v, [{ c: 'notas', e: 'Notas (no se muestran en el catálogo)', tipo: 'textarea', ancho: 'full' }])}</div></section>
+    <section class="tarjeta" id="multas"></section>
+    <section class="tarjeta peligro">
+      <h2>Otras acciones</h2>
+      <div id="f-arch">${camposHTML(v, [{ c: 'archivado', e: 'Archivado (ya no está en el playón y no es una venta)', tipo: 'checkbox', ancho: 'full' }])}</div>
+      <button class="btn btn-peligro" id="borrar">Borrar vehículo</button>
+    </section>`;
+  const tenencia = () => {
+    const x = porId('vehiculos', id);
+    const el = cuerpo.querySelector('#f-tenencia');
+    el.innerHTML = camposHTML(x, [
+      { c: 'tenencia', e: 'Tenencia', tipo: 'select', opciones: { propio: 'Propio', consigna: 'Consigna' } },
+      { c: 'titular', e: x.tenencia === 'consigna' ? 'Consignante (opcional)' : 'Titular (opcional)' },
+      ...(x.tenencia === 'consigna' ? [{ c: 'consignante_contacto', e: 'Contacto del consignante', tipo: 'tel' }] : []),
+    ]);
+    enlazar(el, 'vehiculos', { id }, c => { if (c === 'tenencia') tenencia(); });
+  };
+  tenencia();
+  enlazar(cuerpo.querySelector('#f-datos'), 'vehiculos', { id });
+  enlazar(cuerpo.querySelector('#f-notas'), 'vehiculos', { id });
+  enlazar(cuerpo.querySelector('#f-arch'), 'vehiculos', { id });
+
+  const multas = () => {
+    const x = porId('vehiculos', id);
+    const inf = x.dominio ? filas('infracciones').filter(i => i.dominio === x.dominio) : [];
+    const abiertas = inf.filter(i => i.estado === 'impaga' || i.estado === 'en_gestion');
+    cuerpo.querySelector('#multas').innerHTML = `<h2>Infracciones</h2>
+      ${inf.length ? `<ul class="lista-simple">${inf.map(i => `<li>${esc(i.municipio || 'Sin municipio')}: ${i.cantidad} · ${INFRACCION_ESTADOS[i.estado]}${i.responsable ? ` · resuelve ${esc(i.responsable)}` : ''}</li>`).join('')}</ul>`
+        : '<p class="chico">No hay infracciones cargadas para este dominio.</p>'}
+      ${abiertas.length ? `<p class="rojo">${abiertas.reduce((a, i) => a + i.cantidad, 0)} infracciones sin resolver</p>` : ''}
+      <a class="btn btn-chico" href="#/infracciones/${encodeURIComponent(x.dominio || '')}">Ver / cargar infracciones</a>`;
+  };
+  multas();
+
+  cuerpo.querySelector('#borrar').onclick = async () => {
+    const x = porId('vehiculos', id);
+    if (filas('ventas').some(s => s.vehiculo_id === id) || filas('permutas').some(p => p.vehiculo_id === id)) {
+      aviso('No se puede borrar: está en una venta o permuta. Borrá primero la venta o quitá la permuta.', 'error', 7000);
+      return;
+    }
+    if (!(await confirmar(`¿Borrar ${etiquetaVehiculo(x)} con todos sus papeles y fotos? No se puede deshacer.`, 'Borrar'))) return;
+    const paths = filas('archivos').filter(a => a.vehiculo_id === id).map(a => a.path);
+    const fotos = fotosDe(id).map(f => f.path);
+    borrar('vehiculos', x);
+    app.motor.borrarArchivos('documentos', paths).catch(() => {});
+    app.motor.borrarArchivos('fotos', fotos).catch(() => {});
+    location.hash = '#/vehiculos';
+  };
+
+  return {
+    actualizar(tabla) {
+      const x = porId('vehiculos', id);
+      if (tabla === 'vehiculos') {
+        refrescarCampos(cuerpo, x);
+        redibujarSiLibre(cuerpo.querySelector('#f-tenencia'), tenencia);
+      }
+      if (tabla === 'infracciones' || tabla === 'vehiculos') multas();
+    },
+  };
+}
+
+// --------------------------- Papeles --------------------------------
+function papeles(cuerpo, id) {
+  const dibujar = () => {
+    cuerpo.innerHTML = `<section class="tarjeta"><h2>Documentación</h2>
+      <p class="chico">Lo que se cargue acá queda con el vehículo: al venderlo pasa a la venta y, si la venta se borra, vuelve al stock.</p>
+      <div id="docs">${documentacionHTML(id)}</div></section>`;
+    enlazarDocumentacion(cuerpo.querySelector('#docs'), id);
+  };
+  dibujar();
+  return {
+    actualizar(tabla) {
+      if (tabla === 'documentos' || tabla === 'archivos') redibujarSiLibre(cuerpo, dibujar);
+    },
+  };
+}
+
+// --------------------- Catalogo y publicacion -----------------------
+function publicar(cuerpo, id) {
+  const v = porId('vehiculos', id);
+  cuerpo.innerHTML = `
+    <section class="tarjeta">
+      <h2>Catálogo propio (link para clientes)</h2>
+      <div id="f-cat"></div>
+      <div id="estado-cat" class="acciones"></div>
+    </section>
+    <section class="tarjeta">
+      <h2>Fotos</h2>
+      <p class="chico">La primera es la portada. Se achican solas antes de subirse.</p>
+      <div id="fotos"></div>
+      <div class="acciones"><button class="btn" id="zip-fotos">⬇ Descargar fotos (ZIP)</button></div>
+    </section>
+    <section class="tarjeta">
+      <h2>MercadoLibre</h2>
+      <p class="chico">Publicalo en MercadoLibre con el texto y las fotos de acá, y pegá el link del aviso.</p>
+      <div id="f-ml">${camposHTML(v, [
+        { c: 'ml_estado', e: 'Estado en MercadoLibre', tipo: 'select', opciones: PUBLI_ESTADOS },
+        { c: 'ml_link', e: 'Link del aviso', placeholder: 'https://auto.mercadolibre.com.ar/…' },
+      ])}</div>
+      <div class="acciones">
+        <button class="btn" data-copiar="ml-titulo">Copiar título</button>
+        <button class="btn" data-copiar="ml">Copiar descripción</button>
+        <a class="btn" href="https://www.mercadolibre.com.ar/publicar" target="_blank" rel="noopener">Abrir MercadoLibre</a>
+        <span id="ml-ver"></span>
+      </div>
+    </section>
+    <section class="tarjeta">
+      <h2>Facebook Marketplace</h2>
+      <p class="chico">Marketplace no permite publicar autos desde otros sistemas: copiá el texto, descargá las fotos y publicalo desde Facebook.</p>
+      <div id="f-mp">${camposHTML(v, [
+        { c: 'mp_estado', e: 'Estado en Marketplace', tipo: 'select', opciones: PUBLI_ESTADOS },
+        { c: 'mp_link', e: 'Link de la publicación', placeholder: 'https://www.facebook.com/marketplace/item/…' },
+      ])}</div>
+      <div class="acciones">
+        <button class="btn" data-copiar="mp">Copiar texto</button>
+        <a class="btn" href="https://www.facebook.com/marketplace/create/vehicle" target="_blank" rel="noopener">Abrir Marketplace</a>
+        <span id="mp-ver"></span>
+      </div>
+    </section>`;
+
+  const fCat = cuerpo.querySelector('#f-cat');
+  const dibujarCat = () => {
+    const x = porId('vehiculos', id);
+    fCat.innerHTML = camposHTML(x, [
+      { c: 'publicado', e: 'Mostrar en el catálogo', tipo: 'checkbox', ancho: 'full', ayuda: 'Cuando se vende, desaparece solo del catálogo.' },
+      { c: 'precio', e: 'Precio', tipo: 'plata' },
+      { c: 'moneda', e: 'Moneda', tipo: 'select', opciones: { ARS: `Pesos (${MONEDAS.ARS})`, USD: `Dólares (${MONEDAS.USD})` } },
+      { c: 'precio_consultar', e: 'Mostrar "Consultar" en lugar del precio', tipo: 'checkbox', ancho: 'full' },
+      { c: 'descripcion', e: 'Descripción para clientes', tipo: 'textarea', ancho: 'full', filas: 5, placeholder: 'Único dueño, service oficiales, cubiertas nuevas…' },
+    ]);
+    enlazar(fCat, 'vehiculos', { id }, () => estadoCat());
+  };
+  const estadoCat = () => {
+    const x = porId('vehiculos', id);
+    const vendido = ventaActivaDe(id);
+    const el = cuerpo.querySelector('#estado-cat');
+    const avisos = [];
+    if (x.publicado && vendido) avisos.push('Está vendido: no aparece en el catálogo.');
+    if (x.publicado && x.archivado) avisos.push('Está archivado: no aparece en el catálogo.');
+    if (x.publicado && !fotosDe(id).length) avisos.push('Le faltan fotos.');
+    if (x.publicado && x.precio == null && !x.precio_consultar) avisos.push('No tiene precio: se mostrará "Consultar".');
+    el.innerHTML = `${avisos.map(a => `<p class="nota">${esc(a)}</p>`).join('')}
+      ${x.publicado && !vendido && !x.archivado ? `
+        <a class="btn" href="${esc(linkCatalogo(id))}" target="_blank" rel="noopener">Ver en el catálogo</a>
+        <button class="btn" id="copiar-link">Copiar link</button>
+        <a class="btn btn-wa" href="${esc(linkWhatsApp('', `Mirá este ${nombreVehiculo(x)}: ${linkCatalogo(id)}`))}" target="_blank" rel="noopener">Compartir por WhatsApp</a>` : ''}`;
+    el.querySelector('#copiar-link')?.addEventListener('click', async () => {
+      if (await copiar(linkCatalogo(id))) aviso('Link copiado');
+    });
+    for (const k of ['ml', 'mp']) {
+      const link = x[`${k}_link`];
+      cuerpo.querySelector(`#${k}-ver`).innerHTML = link ? `<a class="btn" href="${esc(link)}" target="_blank" rel="noopener">Ver aviso</a>` : '';
+    }
+  };
+  const fotosCont = cuerpo.querySelector('#fotos');
+  const dibujarFotos = () => { fotosCont.innerHTML = fotosHTML(id); };
+  dibujarCat();
+  dibujarFotos();
+  estadoCat();
+  enlazarFotos(fotosCont, id);
+  enlazar(cuerpo.querySelector('#f-ml'), 'vehiculos', { id }, () => estadoCat());
+  enlazar(cuerpo.querySelector('#f-mp'), 'vehiculos', { id }, () => estadoCat());
+  cuerpo.querySelector('#zip-fotos').onclick = () => zipFotos(id);
+  cuerpo.addEventListener('click', async e => {
+    const b = e.target.closest('[data-copiar]');
+    if (!b) return;
+    const x = porId('vehiculos', id);
+    const texto = { 'ml-titulo': tituloPublicacion(x), ml: textoMercadoLibre(x), mp: textoMarketplace(x) }[b.dataset.copiar];
+    if (await copiar(texto)) aviso('Copiado. Pegalo en la publicación.');
+  });
+
+  return {
+    actualizar(tabla) {
+      const x = porId('vehiculos', id);
+      if (tabla === 'vehiculos') refrescarCampos(cuerpo, x);
+      if (tabla === 'fotos') dibujarFotos();
+      estadoCat();
+    },
+  };
+}
+
+// --------------------------- Interesados ----------------------------
+function interesados(cuerpo, id) {
+  const dibujar = () => {
+    const v = porId('vehiculos', id);
+    const lista = interesadosPara(v);
+    const vendido = ventaActivaDe(id);
+    cuerpo.innerHTML = `<section class="tarjeta">
+      <h2>Interesados que buscan algo así</h2>
+      ${vendido ? '<p class="chico">El vehículo ya está vendido.</p>' : !lista.length
+        ? '<p class="chico">Ningún interesado activo busca algo que coincida con este vehículo. Revisá que tenga marca, modelo, año y km cargados.</p>'
+        : `<ul class="lista-filas">${lista.map(i => `<li>
+            <div><a href="#/interesado/${i.id}"><strong>${esc(i.nombre || 'Sin nombre')}</strong></a><br>
+              <small>Busca: ${esc(textoBusqueda(i))}</small></div>
+            ${i.telefono ? `<a class="btn btn-wa btn-chico" target="_blank" rel="noopener"
+              href="${esc(linkWhatsApp(i.telefono, textoParaInteresado(i, [v])))}">WhatsApp</a>` : '<small>sin teléfono</small>'}
+          </li>`).join('')}</ul>`}
+      ${!vendido && !porId('vehiculos', id).publicado ? '<p class="nota">Tip: publicalo en el catálogo para que el mensaje incluya el link con fotos.</p>' : ''}
+    </section>`;
+  };
+  dibujar();
+  return { actualizar: dibujar };
+}
+
