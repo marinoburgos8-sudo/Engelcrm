@@ -28,7 +28,7 @@ export function explicarError(e) {
   if (/ventas_un_auto_activo/.test(m)) return 'Ese vehículo ya tiene una venta activa.';
   if (/foreign key|23503/.test(m) || e?.codigo === '23503') return 'No se puede borrar: está usado en una venta o permuta.';
   if (/Invalid login credentials/i.test(m)) return 'Email o contraseña incorrectos. Revisá mayúsculas y que el email esté bien escrito. Si no te acordás la contraseña, tocá "¿Olvidaste tu contraseña?".';
-  if (/Email not confirmed/i.test(m)) return 'Este usuario no está confirmado. En Supabase → Authentication → Users, borralo y crealo de nuevo tildando "Auto Confirm User".';
+  if (/Email not confirmed/i.test(m)) return 'Este usuario todavía no está confirmado. Pedile a un administrador que lo marque como Activo en Usuarios (si ya está activo, que le ponga una contraseña nueva): con eso queda confirmado.';
   if (/redirect|not allowed.*url/i.test(m)) return 'Supabase no permite volver a esta página: falta agregar la dirección de la web en Authentication → URL Configuration (ver README).';
   if (/Email address.*invalid|invalid.*email/i.test(m)) return 'El email no es válido.';
   if (/sending.*email|email.*rate|over_email_send_rate_limit/i.test(m)) return 'Supabase no pudo mandar el mail (tiene un límite de pocos mails por hora). Pedile a un administrador que te ponga una contraseña nueva desde Usuarios.';
