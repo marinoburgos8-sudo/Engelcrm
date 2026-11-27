@@ -1,0 +1,44 @@
+# Prueba supabase/actualizar.sql en una base vacia y, si anda, lo aplica a
+# la base real (Supabase). Corre solo al subir cambios de la carpeta supabase/
+# a main, o a mano desde la pestaña Actions -> "Base de datos" -> Run workflow.
+name: Base de datos
+on:
+  push:
+    branches: [main]
+    paths: ['supabase/**']
+  workflow_dispatch:
+
+concurrency: base-de-datos
+
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probar migracion y reglas de seguridad
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+        run: bash scripts/probar-sql.sh
+
+  aplicar:
+    needs: probar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Aplicar a Supabase
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::warning::Falta el secreto SUPABASE_DB_URL (ver README, paso 3). No se aplico nada."
+            exit 0
+          fi
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -1 -f supabase/actualizar.sql
+          echo "Version de la base: $(psql "$SUPABASE_DB_URL" -tAc 'select public.version_esquema()')"

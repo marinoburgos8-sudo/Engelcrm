@@ -1,0 +1,255 @@
+// Utilidades generales (formato argentino, DOM, avisos).
+
+export const $ = (s, r = document) => r.querySelector(s);
+export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+export function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+export function uuid() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  return '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c =>
+    (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16));
+}
+
+export function debounce(fn, ms) {
+  let t;
+  const d = (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
+  d.ya = (...a) => { clearTimeout(t); fn(...a); };
+  return d;
+}
+
+// Fechas: la base guarda 'aaaa-mm-dd'; se muestra dd/mm/aaaa
+export function hoy() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+export function sumarDias(iso, n) {
+  const [a, m, d] = iso.split('-').map(Number);
+  const f = new Date(a, m - 1, d + n);
+  return `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
+}
+export function diasHasta(iso) {
+  if (!iso) return null;
+  const [a, m, d] = iso.split('-').map(Number);
+  const [ha, hm, hd] = hoy().split('-').map(Number);
+  return Math.round((new Date(a, m - 1, d) - new Date(ha, hm - 1, hd)) / 86400000);
+}
+export function fmtFecha(iso) {
+  if (!iso) return '';
+  const [a, m, d] = String(iso).slice(0, 10).split('-');
+  return `${d}/${m}/${a}`;
+}
+export function fmtFechaHora(ts) {
+  if (!ts) return '';
+  return new Date(ts).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+export function fmtNum(n) {
+  if (n === null || n === undefined || n === '') return '';
+  return Number(n).toLocaleString('es-AR', { maximumFractionDigits: 0 });
+}
+export function fmtPlata(n, moneda = 'ARS') {
+  if (n === null || n === undefined || n === '') return '';
+  return (moneda === 'USD' ? 'US$ ' : '$ ') + fmtNum(n);
+}
+export function fmtKm(n) {
+  if (n === null || n === undefined || n === '') return '';
+  return `${fmtNum(n)} km`;
+}
+// Lee "1.234.567" o "1234567" como numero
+export function leerNum(s) {
+  if (s === null || s === undefined) return null;
+  const limpio = String(s).replace(/[^\d]/g, '');
+  return limpio === '' ? null : Number(limpio);
+}
+
+// Patentes argentinas: ABC123 (vieja), AB123CD (Mercosur), motos 123ABC y A123BCD
+export function normDominio(s) {
+  return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+export function dominioValido(d) {
+  return /^([A-Z]{3}\d{3}|[A-Z]{2}\d{3}[A-Z]{2}|\d{3}[A-Z]{3}|[A-Z]\d{3}[A-Z]{3})$/.test(normDominio(d));
+}
+export function fmtDominio(d) {
+  const n = normDominio(d);
+  if (/^[A-Z]{2}\d{3}[A-Z]{2}$/.test(n)) return `${n.slice(0, 2)} ${n.slice(2, 5)} ${n.slice(5)}`;
+  if (/^[A-Z]{3}\d{3}$/.test(n)) return `${n.slice(0, 3)} ${n.slice(3)}`;
+  return n;
+}
+
+export function normTexto(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+}
+
+// WhatsApp: arma el link wa.me con numero argentino
+export function telWhatsApp(tel) {
+  let d = String(tel || '').replace(/\D/g, '');
+  if (!d) return '';
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.startsWith('54')) {
+    d = d.slice(2);
+    if (d.startsWith('9')) d = d.slice(1);
+  }
+  if (d.startsWith('0')) d = d.slice(1);
+  d = d.replace(/^(\d{2,4})15(\d{6,8})$/, '$1$2'); // 011 15 1234-5678 -> 11 1234 5678
+  return '549' + d;
+}
+export function linkWhatsApp(tel, texto = '') {
+  const n = telWhatsApp(tel);
+  const t = texto ? `?text=${encodeURIComponent(texto)}` : '';
+  return n ? `https://wa.me/${n}${t}` : `https://wa.me/${t}`;
+}
+
+export async function copiar(texto) {
+  try {
+    await navigator.clipboard.writeText(texto);
+    return true;
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = texto;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { /* nada */ }
+    ta.remove();
+    return ok;
+  }
+}
+
+// Avisos flotantes
+export function aviso(msg, tipo = 'ok', ms = 3500) {
+  let cont = document.getElementById('avisos');
+  if (!cont) {
+    cont = document.createElement('div');
+    cont.id = 'avisos';
+    document.body.appendChild(cont);
+  }
+  const el = document.createElement('div');
+  el.className = `aviso aviso-${tipo}`;
+  el.setAttribute('role', 'status');
+  el.textContent = msg;
+  cont.appendChild(el);
+  setTimeout(() => el.remove(), ms);
+}
+
+// Dialogo simple con formulario. campos: [{nombre, etiqueta, tipo, valor, opciones, requerido, ayuda}]
+export function dialogo({ titulo, campos = [], aceptar = 'Aceptar', html = '' }) {
+  return new Promise(resolve => {
+    const d = document.createElement('dialog');
+    d.className = 'dialogo';
+    d.innerHTML = `<form method="dialog">
+      <h2>${esc(titulo)}</h2>
+      ${html}
+      ${campos.map(c => campoHTML(c)).join('')}
+      <div class="botones">
+        <button type="button" class="btn" value="cancelar">Cancelar</button>
+        <button type="submit" class="btn btn-primario" value="ok">${esc(aceptar)}</button>
+      </div>
+    </form>`;
+    document.body.appendChild(d);
+    const form = d.querySelector('form');
+    d.querySelector('[value=cancelar]').onclick = () => { d.close(); };
+    form.onsubmit = e => {
+      e.preventDefault();
+      const datos = {};
+      for (const c of campos) {
+        const el = form.elements[c.nombre];
+        datos[c.nombre] = c.tipo === 'checkbox' ? el.checked : el.value.trim();
+      }
+      d.dataset.ok = '1';
+      d.close();
+      resolve(datos);
+    };
+    d.addEventListener('close', () => {
+      if (!d.dataset.ok) resolve(null);
+      d.remove();
+    });
+    d.showModal();
+    const primero = form.querySelector('input,select,textarea');
+    if (primero) primero.focus();
+  });
+}
+
+export function confirmar(texto, aceptar = 'Sí, seguir') {
+  return dialogo({ titulo: texto, aceptar }).then(r => r !== null);
+}
+
+export function campoHTML(c) {
+  const id = `c-${c.nombre}-${Math.random().toString(36).slice(2, 7)}`;
+  const req = c.requerido ? 'required' : '';
+  const v = c.valor ?? '';
+  let input;
+  if (c.tipo === 'select') {
+    input = `<select id="${id}" name="${c.nombre}" ${req}>${Object.entries(c.opciones).map(([k, t]) =>
+      `<option value="${esc(k)}" ${String(k) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+  } else if (c.tipo === 'textarea') {
+    input = `<textarea id="${id}" name="${c.nombre}" rows="3" ${req}>${esc(v)}</textarea>`;
+  } else if (c.tipo === 'checkbox') {
+    return `<label class="check"><input type="checkbox" name="${c.nombre}" ${v ? 'checked' : ''}> ${esc(c.etiqueta)}</label>`;
+  } else {
+    input = `<input id="${id}" name="${c.nombre}" type="${c.tipo || 'text'}" value="${esc(v)}" ${req}
+      ${c.autocomplete ? `autocomplete="${c.autocomplete}"` : ''} ${c.placeholder ? `placeholder="${esc(c.placeholder)}"` : ''}>`;
+  }
+  return `<div class="campo"><label for="${id}">${esc(c.etiqueta)}</label>${input}${c.ayuda ? `<small>${esc(c.ayuda)}</small>` : ''}</div>`;
+}
+
+// Achica fotos antes de subirlas (ahorra espacio y datos del celular)
+export async function achicarImagen(file, maximo = 1600, calidad = 0.82) {
+  if (!file.type.startsWith('image/') || file.type === 'image/gif') return file;
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const escala = Math.min(1, maximo / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * escala);
+    c.height = Math.round(bmp.height * escala);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', calidad));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' });
+  } catch {
+    return file;
+  }
+}
+
+export function nombreArchivoSeguro(n) {
+  return normTexto(n).replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'archivo';
+}
+
+// Carga JSZip solo cuando hace falta
+let zipProm;
+export function cargarJSZip() {
+  if (window.JSZip) return Promise.resolve(window.JSZip);
+  zipProm ??= new Promise((ok, mal) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+    s.onload = () => ok(window.JSZip);
+    s.onerror = () => { zipProm = null; mal(new Error('No se pudo cargar el compresor ZIP')); };
+    document.head.appendChild(s);
+  });
+  return zipProm;
+}
+
+export function descargarBlob(blob, nombre) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = nombre;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+export function aCSV(filas, columnas) {
+  const celda = v => {
+    const s = v === null || v === undefined ? '' : String(v);
+    return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const enc = columnas.map(c => celda(c[1])).join(';');
+  const cuerpo = filas.map(f => columnas.map(c => celda(typeof c[0] === 'function' ? c[0](f) : f[c[0]])).join(';'));
+  // BOM para que Excel abra bien los acentos; ";" porque Excel en español usa coma decimal
+  return new Blob(['﻿' + [enc, ...cuerpo].join('\r\n')], { type: 'text/csv;charset=utf-8' });
+}

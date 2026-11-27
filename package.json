@@ -1,0 +1,13 @@
+{
+  "name": "engel-crm",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "probar": "node tests/recorrido.mjs",
+    "probar-sql": "bash scripts/probar-sql.sh"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

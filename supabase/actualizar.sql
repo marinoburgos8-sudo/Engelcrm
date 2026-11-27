@@ -1,0 +1,466 @@
+-- =====================================================================
+-- CRM Engel — esquema completo de la base (Supabase / Postgres)
+--
+-- Este archivo es IDEMPOTENTE: se puede correr cuantas veces se quiera y
+-- deja la base en la ultima version sin borrar datos. Lo aplica solo la
+-- GitHub Action "Base de datos" al hacer push a main (ver README).
+--
+-- Si se cambia algo aca: subir VERSION_ESQUEMA (al final) y el valor
+-- ESQUEMA_REQUERIDO de web/js/config.js.
+-- =====================================================================
+
+-- gen_random_uuid() viene incluido en Postgres 13+ (no hace falta pgcrypto)
+
+-- ---------------------------------------------------------------------
+-- Usuarios del equipo
+-- ---------------------------------------------------------------------
+create table if not exists public.miembros (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  nombre  text not null default '',
+  email   text not null default '',
+  rol     text not null default 'vendedor' check (rol in ('admin','vendedor')),
+  activo  boolean not null default false,
+  creado  timestamptz not null default now()
+);
+
+create or replace function public.es_miembro() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.miembros where user_id = auth.uid() and activo);
+$$;
+
+create or replace function public.es_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.miembros where user_id = auth.uid() and activo and rol = 'admin');
+$$;
+
+-- Cada usuario nuevo de Auth queda como miembro. El PRIMERO es administrador
+-- activo; los demas quedan inactivos hasta que un administrador los activa
+-- (asi, aunque alguien se registrara por su cuenta, no ve nada).
+create or replace function public.nuevo_usuario() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare primero boolean;
+begin
+  primero := not exists (select 1 from public.miembros);
+  insert into public.miembros (user_id, email, nombre, rol, activo)
+  values (new.id, coalesce(new.email, ''), split_part(coalesce(new.email, ''), '@', 1),
+          case when primero then 'admin' else 'vendedor' end, primero)
+  on conflict (user_id) do nothing;
+  return new;
+end $$;
+
+drop trigger if exists al_crear_usuario on auth.users;
+create trigger al_crear_usuario after insert on auth.users
+  for each row execute function public.nuevo_usuario();
+
+-- Usuarios que ya existian antes de esta migracion
+insert into public.miembros (user_id, email, nombre, rol, activo)
+select u.id, coalesce(u.email, ''), split_part(coalesce(u.email, ''), '@', 1),
+       case when row_number() over (order by u.created_at) = 1
+             and not exists (select 1 from public.miembros) then 'admin' else 'vendedor' end,
+       not exists (select 1 from public.miembros) and row_number() over (order by u.created_at) = 1
+from auth.users u
+where not exists (select 1 from public.miembros m where m.user_id = u.id);
+
+-- ---------------------------------------------------------------------
+-- Vehiculos: TODO auto/moto vive aca (en stock, vendido o recibido como
+-- permuta). Los papeles, fotos y multas cuelgan del vehiculo, asi que al
+-- venderlo "pasan a la venta" solos y si se borra la venta vuelven al stock.
+-- ---------------------------------------------------------------------
+create table if not exists public.vehiculos (
+  id          uuid primary key default gen_random_uuid(),
+  dominio     text not null default '',
+  tipo        text not null default 'auto',
+  marca       text not null default '',
+  modelo      text not null default '',
+  version     text not null default '',
+  anio        int,
+  km          int,
+  color       text not null default '',
+  combustible text not null default '',
+  transmision text not null default '',
+  tenencia    text not null default 'propio',
+  titular     text not null default '',
+  consignante_contacto text not null default '',
+  notas       text not null default '',
+  archivado   boolean not null default false,
+  -- catalogo publico
+  publicado   boolean not null default false,
+  precio      numeric,
+  moneda      text not null default 'ARS',
+  precio_consultar boolean not null default false,
+  descripcion text not null default '',
+  -- otras publicaciones (carga manual del link y estado)
+  ml_estado   text not null default 'no',
+  ml_link     text not null default '',
+  mp_estado   text not null default 'no',
+  mp_link     text not null default '',
+  creado      timestamptz not null default now(),
+  actualizado timestamptz not null default now(),
+  creado_por  uuid default auth.uid()
+);
+
+do $$ begin
+  alter table public.vehiculos add constraint vehiculos_tipo_ck check (tipo in ('auto','camioneta','utilitario','moto'));
+exception when duplicate_object then null; end $$;
+do $$ begin
+  alter table public.vehiculos add constraint vehiculos_tenencia_ck check (tenencia in ('propio','consigna'));
+exception when duplicate_object then null; end $$;
+do $$ begin
+  alter table public.vehiculos add constraint vehiculos_moneda_ck check (moneda in ('ARS','USD'));
+exception when duplicate_object then null; end $$;
+do $$ begin
+  alter table public.vehiculos add constraint vehiculos_ml_ck check (ml_estado in ('no','publicado','pausado','finalizado'));
+exception when duplicate_object then null; end $$;
+do $$ begin
+  alter table public.vehiculos add constraint vehiculos_mp_ck check (mp_estado in ('no','publicado','pausado','finalizado'));
+exception when duplicate_object then null; end $$;
+
+create unique index if not exists vehiculos_dominio_unico
+  on public.vehiculos (upper(dominio)) where dominio <> '';
+
+-- ---------------------------------------------------------------------
+-- Interesados (clientes que buscan un auto). Lo que buscan son campos
+-- opcionales b_*: solo se filtra por los que esten cargados.
+-- ---------------------------------------------------------------------
+create table if not exists public.interesados (
+  id        uuid primary key default gen_random_uuid(),
+  nombre    text not null default '',
+  telefono  text not null default '',
+  email     text not null default '',
+  origen    text not null default 'salon',
+  estado    text not null default 'nuevo',
+  proximo_contacto date,
+  notas     text not null default '',
+  b_tipo    text not null default '',
+  b_marca   text not null default '',
+  b_modelo  text not null default '',
+  b_anio_desde int,
+  b_anio_hasta int,
+  b_km_max  int,
+  b_precio_max numeric,
+  b_moneda  text not null default 'ARS',
+  b_color   text not null default '',
+  b_combustible text not null default '',
+  b_transmision text not null default '',
+  b_otros   text not null default '',
+  creado      timestamptz not null default now(),
+  actualizado timestamptz not null default now(),
+  creado_por  uuid default auth.uid()
+);
+
+do $$ begin
+  alter table public.interesados add constraint interesados_estado_ck
+    check (estado in ('nuevo','contactado','seguimiento','compro','perdido'));
+exception when duplicate_object then null; end $$;
+
+-- ---------------------------------------------------------------------
+-- Ventas y permutas
+-- ---------------------------------------------------------------------
+create table if not exists public.ventas (
+  id            uuid primary key default gen_random_uuid(),
+  vehiculo_id   uuid not null references public.vehiculos(id) on delete restrict,
+  vendedor_id   uuid references public.miembros(user_id) on delete set null,
+  interesado_id uuid references public.interesados(id) on delete set null,
+  cliente_nombre   text not null default '',
+  cliente_contacto text not null default '',
+  fecha_venta   date not null default current_date,
+  fecha_entrega date,
+  estado        text not null default 'en_proceso',
+  notas         text not null default '',
+  creado      timestamptz not null default now(),
+  actualizado timestamptz not null default now(),
+  creado_por  uuid default auth.uid()
+);
+
+do $$ begin
+  alter table public.ventas add constraint ventas_estado_ck
+    check (estado in ('en_proceso','lista','entregado','cancelado'));
+exception when duplicate_object then null; end $$;
+
+-- Un auto no puede estar en dos ventas activas a la vez
+create unique index if not exists ventas_un_auto_activo
+  on public.ventas (vehiculo_id) where estado <> 'cancelado';
+
+create table if not exists public.permutas (
+  id          uuid primary key default gen_random_uuid(),
+  venta_id    uuid not null references public.ventas(id) on delete cascade,
+  vehiculo_id uuid not null references public.vehiculos(id) on delete restrict,
+  creado      timestamptz not null default now(),
+  unique (venta_id, vehiculo_id)
+);
+
+-- ---------------------------------------------------------------------
+-- Documentacion (checklist por vehiculo) y archivos adjuntos
+-- ---------------------------------------------------------------------
+create table if not exists public.documentos (
+  vehiculo_id   uuid not null references public.vehiculos(id) on delete cascade,
+  item          text not null,
+  estado        text not null default 'faltante',
+  observaciones text not null default '',
+  actualizado   timestamptz not null default now(),
+  primary key (vehiculo_id, item)
+);
+
+do $$ begin
+  alter table public.documentos add constraint documentos_estado_ck
+    check (estado in ('faltante','pedido','en_proceso','listo','no_aplica'));
+exception when duplicate_object then null; end $$;
+
+create table if not exists public.archivos (
+  id          uuid primary key default gen_random_uuid(),
+  vehiculo_id uuid not null references public.vehiculos(id) on delete cascade,
+  item        text not null default 'otros',
+  nombre      text not null default '',
+  path        text not null,
+  tamano      bigint,
+  tipo_mime   text not null default '',
+  creado      timestamptz not null default now(),
+  creado_por  uuid default auth.uid()
+);
+
+create table if not exists public.fotos (
+  id          uuid primary key default gen_random_uuid(),
+  vehiculo_id uuid not null references public.vehiculos(id) on delete cascade,
+  path        text not null,
+  orden       int not null default 0,
+  creado      timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------
+-- Infracciones (general: dominio + cantidad por municipio, sin montos)
+-- ---------------------------------------------------------------------
+create table if not exists public.infracciones (
+  id          uuid primary key default gen_random_uuid(),
+  dominio     text not null default '',
+  municipio   text not null default '',
+  cantidad    int not null default 1,
+  estado      text not null default 'impaga',
+  responsable text not null default '',
+  detalles    text not null default '',
+  creado      timestamptz not null default now(),
+  actualizado timestamptz not null default now()
+);
+
+do $$ begin
+  alter table public.infracciones add constraint infracciones_estado_ck
+    check (estado in ('impaga','en_gestion','pagada','anulada'));
+exception when duplicate_object then null; end $$;
+
+create table if not exists public.municipios (
+  id     uuid primary key default gen_random_uuid(),
+  nombre text not null default '',
+  url    text not null default '',
+  orden  int not null default 0
+);
+
+-- Paginas de consulta iniciales (solo si la lista esta vacia; se editan en Ajustes)
+insert into public.municipios (nombre, url, orden)
+select * from (values
+  ('Nacional (ANSV)', 'https://consultainfracciones.seguridadvial.gob.ar/', 1),
+  ('Provincia de Buenos Aires', 'https://infraccionesba.gba.gob.ar/consulta-infraccion', 2),
+  ('Ciudad de Buenos Aires', 'https://buenosaires.gob.ar/consulta-de-infracciones', 3)
+) v(nombre, url, orden)
+where not exists (select 1 from public.municipios);
+
+-- ---------------------------------------------------------------------
+-- Configuracion general (nombre, WhatsApp, etc. del catalogo)
+-- ---------------------------------------------------------------------
+create table if not exists public.config (
+  clave text primary key,
+  valor text not null default ''
+);
+
+insert into public.config (clave, valor) values
+  ('nombre', 'Engel Automotores'),
+  ('whatsapp', ''),
+  ('direccion', ''),
+  ('instagram', ''),
+  ('texto_catalogo', 'Estos son los vehículos que tenemos disponibles. Escribinos por WhatsApp por cualquier consulta.')
+on conflict (clave) do nothing;
+
+-- ---------------------------------------------------------------------
+-- Historial de cambios
+-- ---------------------------------------------------------------------
+create table if not exists public.auditoria (
+  id          bigserial primary key,
+  fecha       timestamptz not null default now(),
+  usuario     uuid,
+  tabla       text not null,
+  registro    text not null default '',
+  accion      text not null,
+  cambios     jsonb
+);
+create index if not exists auditoria_fecha on public.auditoria (fecha desc);
+
+create or replace function public.auditar() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  viejo jsonb; nuevo jsonb; dif jsonb := '{}'::jsonb; k text; reg text;
+begin
+  if tg_op = 'DELETE' then
+    viejo := to_jsonb(old);
+    reg := coalesce(viejo->>'id', viejo->>'vehiculo_id', viejo->>'clave', viejo->>'user_id', '');
+    insert into auditoria (usuario, tabla, registro, accion, cambios)
+    values (auth.uid(), tg_table_name, reg, 'borrar', viejo);
+    return old;
+  end if;
+  nuevo := to_jsonb(new);
+  reg := coalesce(nuevo->>'id', nuevo->>'vehiculo_id', nuevo->>'clave', nuevo->>'user_id', '');
+  if tg_table_name = 'documentos' then reg := reg || ':' || (nuevo->>'item'); end if;
+  if tg_op = 'INSERT' then
+    insert into auditoria (usuario, tabla, registro, accion, cambios)
+    values (auth.uid(), tg_table_name, reg, 'crear', nuevo);
+    return new;
+  end if;
+  viejo := to_jsonb(old);
+  for k in select jsonb_object_keys(nuevo) loop
+    if k not in ('actualizado') and (viejo->k) is distinct from (nuevo->k) then
+      dif := dif || jsonb_build_object(k, jsonb_build_object('antes', viejo->k, 'despues', nuevo->k));
+    end if;
+  end loop;
+  if dif <> '{}'::jsonb then
+    insert into auditoria (usuario, tabla, registro, accion, cambios)
+    values (auth.uid(), tg_table_name, reg, 'modificar', dif);
+  end if;
+  return new;
+end $$;
+
+create or replace function public.tocar_actualizado() returns trigger
+language plpgsql as $$
+begin new.actualizado := now(); return new; end $$;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['vehiculos','interesados','ventas','documentos','infracciones'] loop
+    execute format('drop trigger if exists tocar on public.%I', t);
+    execute format('create trigger tocar before update on public.%I for each row execute function public.tocar_actualizado()', t);
+  end loop;
+  foreach t in array array['miembros','vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','config'] loop
+    execute format('drop trigger if exists auditar on public.%I', t);
+    execute format('create trigger auditar after insert or update or delete on public.%I for each row execute function public.auditar()', t);
+  end loop;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Seguridad (RLS): solo miembros activos ven y cargan datos.
+-- ---------------------------------------------------------------------
+do $$
+declare t text;
+begin
+  foreach t in array array['miembros','vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','config','auditoria'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('revoke all on public.%I from anon', t);
+    execute format('grant select, insert, update, delete on public.%I to authenticated', t);
+  end loop;
+  foreach t in array array['vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios'] loop
+    execute format('drop policy if exists equipo on public.%I', t);
+    execute format('create policy equipo on public.%I for all to authenticated using (public.es_miembro()) with check (public.es_miembro())', t);
+  end loop;
+end $$;
+grant usage on all sequences in schema public to authenticated;
+
+drop policy if exists ver on public.miembros;
+create policy ver on public.miembros for select to authenticated
+  using (public.es_miembro() or user_id = auth.uid());
+drop policy if exists admin on public.miembros;
+create policy admin on public.miembros for all to authenticated
+  using (public.es_admin()) with check (public.es_admin());
+
+drop policy if exists ver on public.config;
+create policy ver on public.config for select to authenticated using (public.es_miembro());
+drop policy if exists admin on public.config;
+create policy admin on public.config for all to authenticated
+  using (public.es_admin()) with check (public.es_admin());
+
+drop policy if exists ver on public.auditoria;
+create policy ver on public.auditoria for select to authenticated using (public.es_miembro());
+
+-- Un administrador no se puede quitar a si mismo el rol ni desactivarse
+create or replace function public.proteger_admin() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if old.user_id = auth.uid() and (new.rol <> 'admin' or not new.activo) and old.rol = 'admin' then
+    raise exception 'No podes quitarte el rol de administrador ni desactivarte a vos mismo';
+  end if;
+  return new;
+end $$;
+drop trigger if exists proteger_admin on public.miembros;
+create trigger proteger_admin before update on public.miembros
+  for each row execute function public.proteger_admin();
+
+-- ---------------------------------------------------------------------
+-- Archivos (Storage): "documentos" privado, "fotos" publico (catalogo)
+-- ---------------------------------------------------------------------
+insert into storage.buckets (id, name, public) values ('documentos', 'documentos', false)
+  on conflict (id) do nothing;
+insert into storage.buckets (id, name, public) values ('fotos', 'fotos', true)
+  on conflict (id) do update set public = true;
+
+drop policy if exists engel_documentos on storage.objects;
+create policy engel_documentos on storage.objects for all to authenticated
+  using (bucket_id = 'documentos' and public.es_miembro())
+  with check (bucket_id = 'documentos' and public.es_miembro());
+
+drop policy if exists engel_fotos on storage.objects;
+create policy engel_fotos on storage.objects for all to authenticated
+  using (bucket_id = 'fotos' and public.es_miembro())
+  with check (bucket_id = 'fotos' and public.es_miembro());
+
+-- ---------------------------------------------------------------------
+-- Catalogo publico: lo UNICO que puede leer alguien sin usuario.
+-- Devuelve solo datos de publicacion (nunca titular, papeles, multas).
+-- ---------------------------------------------------------------------
+create or replace function public.catalogo_publico() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(x order by x->>'creado' desc), '[]'::jsonb) from (
+    select jsonb_build_object(
+      'id', v.id, 'tipo', v.tipo, 'marca', v.marca, 'modelo', v.modelo, 'version', v.version,
+      'anio', v.anio, 'km', v.km, 'color', v.color, 'combustible', v.combustible,
+      'transmision', v.transmision,
+      'precio', case when v.precio_consultar then null else v.precio end,
+      'moneda', v.moneda, 'descripcion', v.descripcion, 'creado', v.creado,
+      'fotos', coalesce((select jsonb_agg(f.path order by f.orden, f.creado)
+                         from fotos f where f.vehiculo_id = v.id), '[]'::jsonb)
+    ) x
+    from vehiculos v
+    where v.publicado and not v.archivado
+      and not exists (select 1 from ventas s where s.vehiculo_id = v.id and s.estado <> 'cancelado')
+  ) q;
+$$;
+
+create or replace function public.catalogo_config() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_object_agg(clave, valor), '{}'::jsonb) from config
+  where clave in ('nombre','whatsapp','direccion','instagram','texto_catalogo');
+$$;
+
+-- ---------------------------------------------------------------------
+-- Version del esquema (la web avisa si la base quedo atras)
+-- ---------------------------------------------------------------------
+create or replace function public.version_esquema() returns int
+language sql immutable as $$ select 1 $$;
+
+revoke all on function public.catalogo_publico() from public;
+revoke all on function public.catalogo_config() from public;
+grant execute on function public.catalogo_publico() to anon, authenticated;
+grant execute on function public.catalogo_config() to anon, authenticated;
+grant execute on function public.version_esquema() to anon, authenticated;
+grant execute on function public.es_miembro() to authenticated;
+grant execute on function public.es_admin() to authenticated;
+
+-- ---------------------------------------------------------------------
+-- Tiempo real: la pantalla se actualiza sola con los cambios de los demas
+-- ---------------------------------------------------------------------
+do $$
+declare t text;
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    foreach t in array array['miembros','vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','config'] loop
+      if not exists (select 1 from pg_publication_tables
+                     where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
+        execute format('alter publication supabase_realtime add table public.%I', t);
+      end if;
+    end loop;
+  end if;
+end $$;

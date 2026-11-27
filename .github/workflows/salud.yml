@@ -1,0 +1,28 @@
+# Cada 2 dias consulta la base. Sirve para dos cosas:
+#  1) Supabase gratis pausa el proyecto tras 7 dias sin uso: esta consulta lo mantiene activo.
+#  2) Si la base no responde, esta accion FALLA y GitHub te manda un mail.
+name: Control de la base
+on:
+  schedule:
+    - cron: '17 12 */2 * *'
+  workflow_dispatch:
+
+jobs:
+  consultar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Consultar Supabase
+        run: |
+          URL=$(sed -n "s/^export const SUPABASE_URL = '\(.*\)';/\1/p" web/js/config.js)
+          KEY=$(sed -n "s/^export const SUPABASE_ANON_KEY = '\(.*\)';/\1/p" web/js/config.js)
+          if [ -z "$URL" ]; then echo "Supabase todavia no esta configurado en web/js/config.js"; exit 0; fi
+          for i in 1 2 3; do
+            if R=$(curl -fsS --max-time 30 -X POST "$URL/rest/v1/rpc/version_esquema" \
+                 -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}'); then
+              echo "La base responde (version $R)"; exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::La base NO responde. Entra a supabase.com, abri el proyecto y toca 'Restore project'."
+          exit 1
