@@ -40,6 +40,33 @@ values ('10000000-0000-0000-0000-000000000001', 'AB123CD', 'Toyota', 'Corolla', 
 insert into documentos (vehiculo_id, item, estado) values ('10000000-0000-0000-0000-000000000001', 'titulo', 'listo');
 insert into fotos (vehiculo_id, path, orden) values ('10000000-0000-0000-0000-000000000001', 'x/1.jpg', 0);
 insert into interesados (nombre, b_marca) values ('Cliente', 'toyota');
+-- v2: alguien que quiere vender y una oportunidad comprador <-> vendedor
+insert into interesados (id, nombre, tipo, v_marca, v_modelo, v_anio) values
+  ('30000000-0000-0000-0000-000000000001', 'Quiere vender', 'vende', 'Toyota', 'Etios', 2018);
+insert into interesados (id, nombre, b_marca) values ('30000000-0000-0000-0000-000000000002', 'Comprador', 'toyota');
+insert into oportunidades (clave, comprador_id, oferente_id, estado)
+values ('30000000-0000-0000-0000-000000000002:o:30000000-0000-0000-0000-000000000001',
+        '30000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000001', 'contactado');
+do $$ begin
+  assert (select vendedor_id from interesados where nombre = 'Comprador') = '00000000-0000-0000-0000-00000000000b',
+    'el responsable por defecto es quien lo carga';
+  assert (select tipo from interesados where nombre = 'Cliente') = 'compra', 'por defecto quiere comprar';
+  begin
+    insert into interesados (nombre, tipo) values ('x', 'otro');
+    raise exception 'debio fallar';
+  exception when check_violation then null;
+  end;
+  begin
+    update oportunidades set estado = 'inventado';
+    raise exception 'debio fallar';
+  exception when check_violation then null;
+  end;
+end $$;
+-- Si se borra el comprador, se borran sus oportunidades
+delete from interesados where id = '30000000-0000-0000-0000-000000000002';
+do $$ begin
+  assert (select count(*) from oportunidades) = 0, 'oportunidades borradas en cascada';
+end $$;
 do $$ begin
   assert (select count(*) from vehiculos) = 3, 'el vendedor ve los autos';
   assert (select creado_por from vehiculos where dominio = 'AB123CD') = '00000000-0000-0000-0000-00000000000b';
@@ -108,6 +135,7 @@ do $$ begin
   assert (select count(*) from vehiculos) = 0, 'inactivo no ve autos';
   assert (select count(*) from interesados) = 0, 'inactivo no ve interesados';
   assert (select count(*) from auditoria) = 0, 'inactivo no ve historial';
+  assert (select count(*) from oportunidades) = 0, 'inactivo no ve oportunidades';
 end $$;
 
 -- Sin usuario (anon): solo el catalogo
@@ -121,7 +149,7 @@ do $$ begin
   end;
   assert jsonb_array_length(catalogo_publico()) = 2, 'anon ve el catalogo';
   assert catalogo_config()->>'nombre' is not null, 'anon ve el nombre de la concesionaria';
-  assert version_esquema() >= 1;
+  assert version_esquema() = 2;
 end $$;
 
 rollback;

@@ -148,6 +148,29 @@ create table if not exists public.interesados (
   creado_por  uuid default auth.uid()
 );
 
+-- v2: el interesado puede querer COMPRAR (b_*: lo que busca) o VENDER /
+-- dejar en consigna (v_*: el auto que ofrece, aunque todavia no este en el
+-- playon). Tiene un vendedor responsable al que se le avisan las oportunidades.
+alter table public.interesados add column if not exists tipo text not null default 'compra';
+alter table public.interesados add column if not exists vendedor_id uuid references public.miembros(user_id) on delete set null;
+alter table public.interesados add column if not exists vehiculo_id uuid references public.vehiculos(id) on delete set null;
+alter table public.interesados add column if not exists v_tipo text not null default 'auto';
+alter table public.interesados add column if not exists v_marca text not null default '';
+alter table public.interesados add column if not exists v_modelo text not null default '';
+alter table public.interesados add column if not exists v_version text not null default '';
+alter table public.interesados add column if not exists v_anio int;
+alter table public.interesados add column if not exists v_km int;
+alter table public.interesados add column if not exists v_color text not null default '';
+alter table public.interesados add column if not exists v_combustible text not null default '';
+alter table public.interesados add column if not exists v_transmision text not null default '';
+alter table public.interesados add column if not exists v_precio numeric;
+alter table public.interesados add column if not exists v_moneda text not null default 'ARS';
+alter table public.interesados alter column vendedor_id set default auth.uid();
+
+do $$ begin
+  alter table public.interesados add constraint interesados_tipo_ck check (tipo in ('compra','vende'));
+exception when duplicate_object then null; end $$;
+
 do $$ begin
   alter table public.interesados add constraint interesados_estado_ck
     check (estado in ('nuevo','contactado','seguimiento','compro','perdido'));
@@ -188,6 +211,28 @@ create table if not exists public.permutas (
   creado      timestamptz not null default now(),
   unique (venta_id, vehiculo_id)
 );
+
+-- ---------------------------------------------------------------------
+-- Oportunidades: un comprador interesado que coincide con un auto en stock
+-- (propio o consigna) o con alguien que quiere vender. Los cruces se calculan
+-- en la web; aca se guarda solo lo que el vendedor hizo con cada uno.
+-- clave = '<comprador>:v:<vehiculo>' o '<comprador>:o:<oferente>'
+-- ---------------------------------------------------------------------
+create table if not exists public.oportunidades (
+  clave        text primary key,
+  comprador_id uuid not null references public.interesados(id) on delete cascade,
+  vehiculo_id  uuid references public.vehiculos(id) on delete cascade,
+  oferente_id  uuid references public.interesados(id) on delete cascade,
+  estado       text not null default 'nueva',
+  notas        text not null default '',
+  actualizado  timestamptz not null default now(),
+  actualizado_por uuid default auth.uid()
+);
+
+do $$ begin
+  alter table public.oportunidades add constraint oportunidades_estado_ck
+    check (estado in ('nueva','contactado','negociando','concretada','descartada'));
+exception when duplicate_object then null; end $$;
 
 -- ---------------------------------------------------------------------
 -- Documentacion (checklist por vehiculo) y archivos adjuntos
@@ -299,13 +344,13 @@ declare
 begin
   if tg_op = 'DELETE' then
     viejo := to_jsonb(old);
-    reg := coalesce(viejo->>'id', viejo->>'vehiculo_id', viejo->>'clave', viejo->>'user_id', '');
+    reg := coalesce(viejo->>'id', viejo->>'clave', viejo->>'vehiculo_id', viejo->>'user_id', '');
     insert into auditoria (usuario, tabla, registro, accion, cambios)
     values (auth.uid(), tg_table_name, reg, 'borrar', viejo);
     return old;
   end if;
   nuevo := to_jsonb(new);
-  reg := coalesce(nuevo->>'id', nuevo->>'vehiculo_id', nuevo->>'clave', nuevo->>'user_id', '');
+  reg := coalesce(nuevo->>'id', nuevo->>'clave', nuevo->>'vehiculo_id', nuevo->>'user_id', '');
   if tg_table_name = 'documentos' then reg := reg || ':' || (nuevo->>'item'); end if;
   if tg_op = 'INSERT' then
     insert into auditoria (usuario, tabla, registro, accion, cambios)
@@ -332,11 +377,11 @@ begin new.actualizado := now(); return new; end $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['vehiculos','interesados','ventas','documentos','infracciones'] loop
+  foreach t in array array['vehiculos','interesados','ventas','documentos','infracciones','oportunidades'] loop
     execute format('drop trigger if exists tocar on public.%I', t);
     execute format('create trigger tocar before update on public.%I for each row execute function public.tocar_actualizado()', t);
   end loop;
-  foreach t in array array['miembros','vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','config'] loop
+  foreach t in array array['miembros','vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','config','oportunidades'] loop
     execute format('drop trigger if exists auditar on public.%I', t);
     execute format('create trigger auditar after insert or update or delete on public.%I for each row execute function public.auditar()', t);
   end loop;
@@ -348,12 +393,12 @@ end $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['miembros','vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','config','auditoria'] loop
+  foreach t in array array['miembros','vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','config','auditoria','oportunidades'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon', t);
     execute format('grant select, insert, update, delete on public.%I to authenticated', t);
   end loop;
-  foreach t in array array['vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios'] loop
+  foreach t in array array['vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','oportunidades'] loop
     execute format('drop policy if exists equipo on public.%I', t);
     execute format('create policy equipo on public.%I for all to authenticated using (public.es_miembro()) with check (public.es_miembro())', t);
   end loop;
@@ -439,7 +484,7 @@ $$;
 -- Version del esquema (la web avisa si la base quedo atras)
 -- ---------------------------------------------------------------------
 create or replace function public.version_esquema() returns int
-language sql immutable as $$ select 1 $$;
+language sql immutable as $$ select 2 $$;
 
 revoke all on function public.catalogo_publico() from public;
 revoke all on function public.catalogo_config() from public;
@@ -456,7 +501,7 @@ do $$
 declare t text;
 begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
-    foreach t in array array['miembros','vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','config'] loop
+    foreach t in array array['miembros','vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','config','oportunidades'] loop
       if not exists (select 1 from pg_publication_tables
                      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
         execute format('alter publication supabase_realtime add table public.%I', t);

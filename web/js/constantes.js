@@ -25,9 +25,18 @@ export const INFRACCION_ESTADOS = {
   impaga: 'Impaga', en_gestion: 'En gestión', pagada: 'Pagada', anulada: 'Anulada',
 };
 
+export const INTERESADO_TIPOS = { compra: 'Quiere comprar', vende: 'Quiere vender / consignar' };
 export const INTERESADO_ESTADOS = {
-  nuevo: 'Nuevo', contactado: 'Contactado', seguimiento: 'En seguimiento', compro: 'Compró', perdido: 'No compró',
+  nuevo: 'Nuevo', contactado: 'Contactado', seguimiento: 'En seguimiento', compro: 'Cerrado', perdido: 'Perdido',
 };
+// Como se lee el estado "cerrado" segun el tipo
+export const estadoInteresado = i => (i.estado === 'compro' ? (i.tipo === 'vende' ? 'Vendió / consignó' : 'Compró') : INTERESADO_ESTADOS[i.estado]);
+
+export const OPORTUNIDAD_ESTADOS = {
+  nueva: 'Nueva: hay que contactar', contactado: 'Contacté a ambos', negociando: 'Negociando',
+  concretada: 'Concretada', descartada: 'Descartada',
+};
+export const OPORTUNIDAD_PENDIENTES = ['nueva', 'contactado', 'negociando'];
 export const INTERESADO_ACTIVOS = ['nuevo', 'contactado', 'seguimiento'];
 
 export const ORIGENES = {

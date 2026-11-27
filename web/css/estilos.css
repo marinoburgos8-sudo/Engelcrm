@@ -268,3 +268,29 @@ main { margin-left: var(--menu-ancho); padding: 1rem 16px 4rem; max-width: calc(
 .aviso-error { background: #b71c1c; }
 .aviso-info { background: #37474f; }
 @keyframes entrar { from { opacity: 0; transform: translateY(8px); } }
+
+/* --- Oportunidades --- */
+.oportunidad { border-left: 4px solid var(--verde); padding: .8rem; }
+.oportunidad.op-nueva { border-left-color: var(--rojo); }
+.oportunidad.op-contactado, .oportunidad.op-negociando { border-left-color: var(--naranja); }
+.oportunidad.op-descartada, .oportunidad.op-concretada { opacity: .75; }
+.op-cab { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; margin-bottom: .6rem; }
+.op-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: .6rem; align-items: stretch; }
+.op-lado { display: flex; flex-direction: column; gap: .25rem; align-items: flex-start; background: var(--fondo); border-radius: 8px; padding: .6rem .7rem; min-width: 0; }
+.op-lado .btn { margin-top: .3rem; }
+.op-rol { font-size: .78rem; font-weight: 600; color: var(--texto-suave); text-transform: uppercase; letter-spacing: .02em; }
+.op-flecha { align-self: center; font-size: 1.4rem; color: var(--texto-suave); }
+.op-pie { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .7rem; align-items: flex-end; }
+.op-pie .campo:first-child { flex: 1 1 230px; }
+.op-pie .crece { flex: 1 1 220px; }
+.insignia.op-e-nueva { background: var(--rojo-claro); color: var(--rojo); }
+.insignia.op-e-contactado, .insignia.op-e-negociando { background: var(--naranja-claro); color: var(--naranja); }
+.insignia.op-e-concretada { background: var(--verde-claro); color: var(--verde); }
+.insignia.op-e-descartada { background: var(--fondo); color: var(--texto-suave); }
+.insignia.compra { background: var(--azul-claro); color: var(--azul); }
+.insignia.vende { background: #efe7fb; color: #6a3fb5; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .insignia.vende { background: #2d2340; color: #c9a8ff; } }
+@media (max-width: 640px) {
+  .op-cuerpo { grid-template-columns: minmax(0, 1fr); }
+  .op-flecha { transform: rotate(90deg); justify-self: center; }
+}

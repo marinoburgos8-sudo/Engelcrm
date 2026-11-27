@@ -1,0 +1,117 @@
+// Tarjeta de una oportunidad (comprador <-> auto) y sus acciones.
+import { guardar, buscar, filas } from './datos.js';
+import { esc, linkWhatsApp, debounce, fmtKm, fmtPlata, aviso, $$ } from './util.js';
+import { OPORTUNIDAD_ESTADOS } from './constantes.js';
+import {
+  contraparte, autoDeOportunidad, responsablesDe, textoBusqueda, textoParaInteresado, textoCompradorOferta,
+  textoParaQuienVende, etiquetaVehiculo, nombreVehiculo, oportunidades,
+} from './negocio.js';
+import { insignia } from './componentes.js';
+
+const nombreMiembro = id => {
+  const m = buscar('miembros', x => x.user_id === id);
+  return m ? m.nombre || m.email : '';
+};
+
+function botonWA(tel, texto, etiqueta) {
+  if (!tel) return '<small class="naranja">sin teléfono cargado</small>';
+  return `<a class="btn btn-wa btn-chico" data-wa target="_blank" rel="noopener" href="${esc(linkWhatsApp(tel, texto))}">${esc(etiqueta)}</a>`;
+}
+
+export function tarjetaOportunidad(op) {
+  const c = op.comprador;
+  const auto = autoDeOportunidad(op);
+  const otra = contraparte(op);
+  const msgComprador = op.vehiculo ? textoParaInteresado(c, [op.vehiculo]) : textoCompradorOferta(c, op.oferente);
+  const resp = responsablesDe(op).map(nombreMiembro).filter(Boolean);
+  const datosAuto = [fmtKm(auto.km), auto.color, auto.precio != null && !auto.precio_consultar ? fmtPlata(auto.precio, auto.moneda) : '']
+    .filter(Boolean).join(' · ');
+
+  const ladoComprador = `<div class="op-lado">
+      <div class="op-rol">🙋 Quiere comprar</div>
+      <a href="#/interesado/${c.id}"><strong>${esc(c.nombre || 'Sin nombre')}</strong></a>
+      <small>Busca: ${esc(textoBusqueda(c))}</small>
+      ${botonWA(c.telefono, msgComprador, 'WhatsApp al comprador')}
+    </div>`;
+
+  let ladoAuto;
+  if (op.vehiculo) {
+    ladoAuto = `<div class="op-lado">
+      <div class="op-rol">🚗 ${op.vehiculo.tenencia === 'consigna' ? 'En stock · consigna' : 'En stock · propio'}</div>
+      <a href="#/vehiculo/${op.vehiculo.id}"><strong>${esc(etiquetaVehiculo(op.vehiculo))}</strong></a>
+      ${datosAuto ? `<small>${esc(datosAuto)}</small>` : ''}
+      ${otra ? `<small>Consignante: ${esc(otra.nombre)}</small>${botonWA(otra.telefono, textoParaQuienVende(otra.nombre, auto), 'WhatsApp al consignante')}`
+        : '<small>Auto propio: solo hay que contactar al comprador.</small>'}
+    </div>`;
+  } else {
+    ladoAuto = `<div class="op-lado">
+      <div class="op-rol">🔑 Quiere vender (todavía no está en stock)</div>
+      <a href="#/interesado/${op.oferente.id}"><strong>${esc(op.oferente.nombre || 'Sin nombre')}</strong></a>
+      <small>Ofrece: ${esc(nombreVehiculo(auto))}${datosAuto ? ` · ${esc(datosAuto)}` : ''}</small>
+      ${botonWA(op.oferente.telefono, textoParaQuienVende(op.oferente.nombre, auto), 'WhatsApp a quien vende')}
+    </div>`;
+  }
+
+  return `<article class="tarjeta oportunidad op-${op.estado}" data-clave="${esc(op.clave)}">
+    <div class="op-cab">
+      ${insignia(op.estado === 'nueva' ? '🔔 Nueva' : OPORTUNIDAD_ESTADOS[op.estado], `op-e-${op.estado}`)}
+      ${resp.length ? `<small>Responsable: ${esc(resp.join(' y '))}</small>` : '<small>Sin responsable asignado</small>'}
+    </div>
+    <div class="op-cuerpo">
+      ${ladoComprador}
+      <div class="op-flecha" aria-hidden="true">⇄</div>
+      ${ladoAuto}
+    </div>
+    <div class="op-pie">
+      <div class="campo"><label>Estado</label><select data-op="estado">${Object.entries(OPORTUNIDAD_ESTADOS).map(([k, t]) =>
+        `<option value="${k}" ${k === op.estado ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div class="campo crece"><label>Notas</label><input data-op="notas" value="${esc(op.notas)}" placeholder="Ej: el comprador lo viene a ver el sábado"></div>
+    </div>
+  </article>`;
+}
+
+function guardarOp(clave, cambios) {
+  if (filas('oportunidades').some(o => o.clave === clave)) {
+    guardar('oportunidades', { clave, ...cambios });
+    return;
+  }
+  const op = oportunidades().find(o => o.clave === clave);
+  if (!op) return;
+  guardar('oportunidades', {
+    clave, comprador_id: op.comprador.id, vehiculo_id: op.vehiculo?.id || null, oferente_id: op.oferente?.id || null,
+    estado: op.estado, notas: op.notas, ...cambios,
+  });
+}
+
+// Escucha los cambios de estado/notas de todas las tarjetas dentro de "cont"
+export function enlazarOportunidades(cont) {
+  cont.addEventListener('change', e => {
+    const sel = e.target.closest('[data-op=estado]');
+    if (!sel) return;
+    const card = sel.closest('[data-clave]');
+    for (const k of Object.keys(OPORTUNIDAD_ESTADOS)) card.classList.remove(`op-${k}`);
+    card.classList.add(`op-${sel.value}`);
+    guardarOp(card.dataset.clave, { estado: sel.value });
+  });
+  const demoras = new Map();
+  cont.addEventListener('input', e => {
+    const el = e.target.closest('[data-op=notas]');
+    if (!el) return;
+    const clave = el.closest('[data-clave]').dataset.clave;
+    if (!demoras.has(clave)) demoras.set(clave, debounce(v => guardarOp(clave, { notas: v }), 700));
+    demoras.get(clave)(el.value);
+  });
+  // Cuando se escribio a todos los de una oportunidad nueva, pasa sola a "Contacté a ambos"
+  cont.addEventListener('click', e => {
+    const wa = e.target.closest('[data-wa]');
+    if (!wa) return;
+    wa.dataset.usado = '1';
+    const card = wa.closest('[data-clave]');
+    const sel = card.querySelector('[data-op=estado]');
+    if (sel.value === 'nueva' && $$('[data-wa]', card).every(b => b.dataset.usado)) {
+      sel.value = 'contactado';
+      guardarOp(card.dataset.clave, { estado: 'contactado' });
+      aviso('Marcada como "Contacté a ambos"');
+    }
+  });
+}

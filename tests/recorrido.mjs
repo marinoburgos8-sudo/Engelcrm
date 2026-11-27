@@ -40,6 +40,7 @@ const cuidar = p => {
 async function correr(viewport) {
   const ctx = await navegador.newContext({ viewport, deviceScaleFactor: 1 });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await ctx.route(/wa\.me/, r => r.fulfill({ body: 'whatsapp' }));
   const page = await ctx.newPage();
   cuidar(page);
   page.on('dialog', d => d.accept());
@@ -79,6 +80,7 @@ async function correr(viewport) {
   await page.selectOption('[data-c=tenencia]', 'consigna');
   await page.waitForSelector('[data-c=consignante_contacto]');
   await page.fill('[data-c=titular]', 'Pérez SECRETO');
+  await page.fill('[data-c=consignante_contacto]', '11 2222 9999');
   await page.click('main h1');
   await guardado();
   await sinScroll('ficha vehiculo');
@@ -119,16 +121,62 @@ async function correr(viewport) {
   await page.fill('#f-busca [data-c=b_km_max]', '90000');
   await page.click('main h1');
   await page.waitForSelector('#coinciden a:has-text("Toyota Corolla 2019")');
-  const wa = await page.getAttribute('#coinciden a.btn-wa', 'href');
+  const wa = await page.getAttribute('#coinciden a:has-text("WhatsApp al comprador")', 'href');
   assert.match(wa, /^https:\/\/wa\.me\/5491167890123\?text=/, `link de WhatsApp: ${wa}`);
   await page.fill('#f-busca [data-c=b_km_max]', '50000');
   await page.click('main h1');
-  await page.waitForSelector('#coinciden:has-text("no hay nada en stock")');
+  await page.waitForSelector('#coinciden:has-text("no hay nada que coincida")');
   await page.fill('#f-busca [data-c=b_km_max]', '');
   await page.click('main h1');
   await guardado();
+
+  paso = 'alguien quiere vender';
+  await enMenu('Interesados');
+  await page.click('#nuevo');
+  await page.selectOption('dialog select[name=tipo]', 'vende');
+  await page.fill('dialog input[name=nombre]', 'Roberto Sánchez');
+  await page.fill('dialog input[name=telefono]', '11 3333 4444');
+  await page.click('dialog button[value=ok]');
+  await page.waitForSelector('#f-auto');
+  await page.fill('#f-auto [data-c=v_marca]', 'Toyota');
+  await page.fill('#f-auto [data-c=v_modelo]', 'Etios');
+  await page.fill('#f-auto [data-c=v_anio]', '2019');
+  await page.click('main h1');
+  await page.waitForSelector('#coinciden .oportunidad:has-text("Carlos Pérez")');
+  assert.equal(await page.locator('#coinciden .oportunidad [data-wa]').count(), 2, 'desde quien vende: WhatsApp a las dos partes');
+  await guardado();
+  await page.waitForFunction(() => document.querySelector('#cont-oportunidades').textContent === '2');
+
+  paso = 'oportunidades';
+  await enMenu('Oportunidades');
+  await page.waitForFunction(() => document.querySelectorAll('.oportunidad').length === 2).catch(() => {});
+  assert.equal(await page.locator('.oportunidad').count(), 2, 'Carlos coincide con el Corolla en consigna y con el Etios de Roberto');
+  const corolla = page.locator('.oportunidad:has-text("Corolla")');
+  assert.equal(await corolla.locator('[data-wa]').count(), 2, 'consigna: WhatsApp al comprador y al consignante');
+  assert.match(await corolla.locator('a:has-text("WhatsApp al consignante")').getAttribute('href'), /wa\.me\/5491122229999/);
+  const etios = page.locator('.oportunidad:has-text("Roberto")');
+  assert.match(await etios.locator('a:has-text("WhatsApp a quien vende")').getAttribute('href'), /wa\.me\/5491133334444/);
+  assert.doesNotMatch(await etios.locator('a:has-text("WhatsApp al comprador")').getAttribute('href'), /Roberto|3333/, 'al comprador no se le pasan los datos de quien vende');
+  for (const b of await etios.locator('[data-wa]').all()) await b.click();
+  await page.waitForFunction(() => document.querySelector('.oportunidad.op-contactado'));
+  await guardado();
+  await page.waitForFunction(() => document.querySelector('#cont-oportunidades').textContent === '1');
   await enMenu('Panel');
-  await page.waitForSelector('text=Autos que coinciden con interesados');
+  await page.waitForSelector('text=Oportunidades nuevas para contactar');
+
+  paso = 'ingresar al stock';
+  await page.goto(`${BASE}/index.html?demo#/interesados`);
+  await page.click('.pestanas a[data-tipo=vende]');
+  await page.click('a:has-text("Roberto Sánchez")');
+  await page.click('#ingresar');
+  await page.fill('dialog input[name=dominio]', 'AC111BB');
+  await page.click('dialog button[value=ok]');
+  await page.waitForSelector('#titulo:has-text("Toyota Etios 2019")');
+  assert.equal(await page.inputValue('[data-c=tenencia]'), 'consigna');
+  await page.click('.pestanas a:has-text("Interesados")');
+  await page.waitForSelector('.oportunidad:has-text("Carlos Pérez")');
+  assert.equal(await page.inputValue('.oportunidad [data-op=estado]'), 'contactado', 'se mantiene lo hecho en la oportunidad');
+  await guardado();
 
   paso = 'catalogo publico';
   const cat = await ctx.newPage();

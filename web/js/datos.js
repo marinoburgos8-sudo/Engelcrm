@@ -5,8 +5,8 @@ import { explicarError } from './db.js';
 import { aviso } from './util.js';
 
 export const TABLAS = ['miembros', 'vehiculos', 'interesados', 'ventas', 'permutas', 'documentos',
-  'archivos', 'fotos', 'infracciones', 'municipios', 'config'];
-const CLAVES = { documentos: ['vehiculo_id', 'item'], config: ['clave'], miembros: ['user_id'] };
+  'archivos', 'fotos', 'infracciones', 'municipios', 'config', 'oportunidades'];
+const CLAVES = { documentos: ['vehiculo_id', 'item'], config: ['clave'], miembros: ['user_id'], oportunidades: ['clave'] };
 export const clavesDe = t => CLAVES[t] || ['id'];
 const claveFila = (t, f) => clavesDe(t).map(k => f[k]).join('|');
 
