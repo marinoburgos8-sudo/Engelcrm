@@ -31,6 +31,21 @@ do $$ begin
   end;
 end $$;
 
+-- El admin le pone una contraseña nueva al vendedor
+select admin_cambiar_clave('00000000-0000-0000-0000-00000000000b', 'nueva123');
+reset role;
+do $$ begin
+  assert (select encrypted_password = extensions.crypt('nueva123', encrypted_password) from auth.users
+          where id = '00000000-0000-0000-0000-00000000000b'), 'la contraseña nueva funciona';
+end $$;
+set local role authenticated;
+do $$ begin
+  begin
+    perform admin_cambiar_clave('00000000-0000-0000-0000-00000000000b', '123');
+    raise exception 'debio fallar';
+  exception when others then assert sqlerrm like '%al menos 6%', sqlerrm; end;
+end $$;
+
 -- El vendedor carga autos, papeles, interesados y una venta
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
 insert into vehiculos (id, dominio, marca, modelo, anio, titular, publicado, precio, moneda)
@@ -70,6 +85,14 @@ end $$;
 do $$ begin
   assert (select count(*) from vehiculos) = 3, 'el vendedor ve los autos';
   assert (select creado_por from vehiculos where dominio = 'AB123CD') = '00000000-0000-0000-0000-00000000000b';
+end $$;
+
+-- Un vendedor NO puede cambiar contraseñas de otros
+do $$ begin
+  begin
+    perform admin_cambiar_clave('00000000-0000-0000-0000-00000000000a', 'hackeo123');
+    raise exception 'debio fallar';
+  exception when others then assert sqlerrm like 'Solo un administrador%', sqlerrm; end;
 end $$;
 
 -- Dominio repetido (sin importar mayusculas) se rechaza
@@ -149,7 +172,7 @@ do $$ begin
   end;
   assert jsonb_array_length(catalogo_publico()) = 2, 'anon ve el catalogo';
   assert catalogo_config()->>'nombre' is not null, 'anon ve el nombre de la concesionaria';
-  assert version_esquema() = 2;
+  assert version_esquema() = 3;
 end $$;
 
 rollback;

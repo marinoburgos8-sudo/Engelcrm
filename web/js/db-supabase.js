@@ -15,6 +15,8 @@ export function crearMotor({ url, anonKey }) {
   // La sesion se guarda con el id del proyecto: si se cambia de proyecto,
   // no se mezcla con sesiones viejas (leccion aprendida en la v1).
   const ref = new URL(url).hostname.split('.')[0];
+  // ¿Se entro desde el link del mail de "olvide mi contraseña"? (se mira antes de que Supabase limpie la direccion)
+  const recuperando = /type=recovery/.test(location.hash + location.search);
   const opciones = { auth: { storageKey: `engel-crm-${ref}`, persistSession: true, autoRefreshToken: true } };
   const sb = createClient(url, anonKey, opciones);
 
@@ -27,6 +29,7 @@ export function crearMotor({ url, anonKey }) {
 
   return {
     modo: 'supabase',
+    recuperando,
 
     async sesion() {
       const { data, error } = await sb.auth.getSession();
@@ -46,6 +49,14 @@ export function crearMotor({ url, anonKey }) {
     async entrar(email, clave) {
       const d = await q(sb.auth.signInWithPassword({ email, password: clave }));
       return { userId: d.user.id, email: d.user.email };
+    },
+    // Manda el mail con el link para elegir una contraseña nueva
+    async pedirRecuperacion(email) {
+      await q(sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }));
+    },
+    // Un administrador le pone una contraseña nueva a otro usuario
+    async adminCambiarClave(userId, clave) {
+      await q(sb.rpc('admin_cambiar_clave', { p_usuario: userId, p_clave: clave }));
     },
     async salir() { await sb.auth.signOut({ scope: 'local' }).catch(() => {}); },
     async cambiarClave(clave) { await q(sb.auth.updateUser({ password: clave })); },

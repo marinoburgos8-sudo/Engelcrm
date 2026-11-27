@@ -120,6 +120,9 @@ export function crearMotor() {
     async entrar() { localStorage.setItem('engel-demo-sesion', '1'); return USUARIO; },
     async salir() { localStorage.removeItem('engel-demo-sesion'); },
     async cambiarClave() { /* en prueba no hay contraseñas */ },
+    recuperando: false,
+    async pedirRecuperacion() { /* en prueba no se mandan mails */ },
+    async adminCambiarClave() { /* en prueba no hay contraseñas */ },
     async crearUsuario(email) {
       const id = uuid();
       db.miembros.push({ user_id: id, nombre: email.split('@')[0], email, rol: 'vendedor', activo: false, creado: new Date().toISOString() });
@@ -183,7 +186,8 @@ export function crearMotor() {
     },
 
     async rpc(nombre) {
-      if (nombre === 'version_esquema') return 2;
+      if (nombre === 'version_esquema') return 3;
+      if (nombre === 'admin_cambiar_clave') return null;
       if (nombre === 'catalogo_config') {
         return Object.fromEntries(db.config.filter(c => ['nombre', 'whatsapp', 'direccion', 'instagram', 'texto_catalogo'].includes(c.clave)).map(c => [c.clave, c.valor]));
       }

@@ -64,12 +64,70 @@ async function arrancar() {
       <button class="btn" onclick="location.reload()">Reintentar</button></div>`;
     return;
   }
-  if (sesion) await entrarConSesion(sesion);
+  if (sesion && app.motor.recuperando) mostrarNuevaClave(sesion);
+  else if (sesion) await entrarConSesion(sesion);
   else mostrarLogin();
+}
+
+function verFormulario(id) {
+  for (const f of ['form-login', 'form-olvide', 'form-nueva-clave']) $(`#${f}`).hidden = f !== id;
+}
+
+// Llego desde el link del mail: elige la contraseña nueva y entra
+function mostrarNuevaClave(sesion) {
+  mostrar('login');
+  verFormulario('form-nueva-clave');
+  history.replaceState(null, '', location.pathname + location.search);
+  const form = $('#form-nueva-clave');
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const err = $('#nueva-error');
+    err.hidden = true;
+    if ($('#nueva1').value !== $('#nueva2').value) {
+      err.textContent = 'Las dos contraseñas no coinciden.';
+      err.hidden = false;
+      return;
+    }
+    try {
+      await app.motor.cambiarClave($('#nueva1').value);
+      verFormulario('form-login');
+      await entrarConSesion(sesion);
+    } catch (ex) {
+      err.textContent = explicarError(ex);
+      err.hidden = false;
+    }
+  };
+  $('#nueva1').focus();
 }
 
 function mostrarLogin() {
   mostrar('login');
+  verFormulario('form-login');
+  $('#ir-olvide').onclick = e => {
+    e.preventDefault();
+    $('#email-olvide').value = $('#email').value;
+    $('#olvide-msg').hidden = true;
+    verFormulario('form-olvide');
+    $('#email-olvide').focus();
+  };
+  $('#volver-login').onclick = e => { e.preventDefault(); verFormulario('form-login'); };
+  $('#form-olvide').onsubmit = async e => {
+    e.preventDefault();
+    const msg = $('#olvide-msg');
+    const btn = e.target.querySelector('button');
+    btn.disabled = true;
+    try {
+      await app.motor.pedirRecuperacion($('#email-olvide').value.trim());
+      msg.className = 'nota bueno';
+      msg.textContent = 'Listo. Si ese email tiene usuario, te llega un mail con el link (fijate también en Spam). Abrilo en este mismo dispositivo.';
+    } catch (ex) {
+      msg.className = 'error';
+      msg.textContent = explicarError(ex);
+    } finally {
+      msg.hidden = false;
+      btn.disabled = false;
+    }
+  };
   const form = $('#form-login');
   form.onsubmit = async e => {
     e.preventDefault();

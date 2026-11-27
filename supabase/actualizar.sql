@@ -9,7 +9,8 @@
 -- ESQUEMA_REQUERIDO de web/js/config.js.
 -- =====================================================================
 
--- gen_random_uuid() viene incluido en Postgres 13+ (no hace falta pgcrypto)
+-- gen_random_uuid() viene incluido en Postgres 13+; pgcrypto se usa para las contraseñas
+create extension if not exists pgcrypto with schema extensions;
 
 -- ---------------------------------------------------------------------
 -- Usuarios del equipo
@@ -434,6 +435,26 @@ drop trigger if exists proteger_admin on public.miembros;
 create trigger proteger_admin before update on public.miembros
   for each row execute function public.proteger_admin();
 
+-- Un administrador le pone una contraseña nueva a un usuario (para cuando
+-- alguien se la olvida y no le llega el mail). La contraseña no queda en el historial.
+create or replace function public.admin_cambiar_clave(p_usuario uuid, p_clave text) returns void
+language plpgsql security definer set search_path = public, extensions, auth as $$
+begin
+  if not public.es_admin() then
+    raise exception 'Solo un administrador puede cambiar contraseñas';
+  end if;
+  if length(coalesce(p_clave, '')) < 6 then
+    raise exception 'La contraseña tiene que tener al menos 6 caracteres';
+  end if;
+  update auth.users set encrypted_password = crypt(p_clave, gen_salt('bf')), updated_at = now()
+  where id = p_usuario;
+  if not found then
+    raise exception 'Usuario no encontrado';
+  end if;
+end $$;
+revoke all on function public.admin_cambiar_clave(uuid, text) from public, anon;
+grant execute on function public.admin_cambiar_clave(uuid, text) to authenticated;
+
 -- ---------------------------------------------------------------------
 -- Archivos (Storage): "documentos" privado, "fotos" publico (catalogo)
 -- ---------------------------------------------------------------------
@@ -484,7 +505,7 @@ $$;
 -- Version del esquema (la web avisa si la base quedo atras)
 -- ---------------------------------------------------------------------
 create or replace function public.version_esquema() returns int
-language sql immutable as $$ select 2 $$;
+language sql immutable as $$ select 3 $$;
 
 revoke all on function public.catalogo_publico() from public;
 revoke all on function public.catalogo_config() from public;
