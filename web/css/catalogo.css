@@ -2,12 +2,12 @@
 /* COLORES DE LA MARCA: los mismos que en estilos.css */
 :root {
   --azul: #1b2a41; --acento: #b3202a; --texto: #1f2933; --suave: #5b6670; --borde: #e1e5ea;
-  --fondo: #f5f6f8; --tarjeta: #fff; --wa: #128c4a; color-scheme: light;
+  --fondo: #f3f4f6; --tarjeta: #fff; --wa: #1a7d47; color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --azul: #0f1c2e; --acento: #ff6b74; --texto: #e6e9ec; --suave: #a3acb5; --borde: #333b44; --fondo: #121519; --tarjeta: #1c2127; --wa: #1f9d5a; color-scheme: dark; }
+  :root:not([data-theme="light"]) { --azul: #0f1c2e; --acento: #ff6b74; --texto: #e6e9ec; --suave: #a2acb7; --borde: #2b333d; --fondo: #0f1317; --tarjeta: #171c22; --wa: #1a7d47; color-scheme: dark; }
 }
-:root[data-theme="dark"] { --azul: #0f1c2e; --acento: #ff6b74; --texto: #e6e9ec; --suave: #a3acb5; --borde: #333b44; --fondo: #121519; --tarjeta: #1c2127; --wa: #1f9d5a; color-scheme: dark; }
+:root[data-theme="dark"] { --azul: #0f1c2e; --acento: #ff6b74; --texto: #e6e9ec; --suave: #a2acb7; --borde: #2b333d; --fondo: #0f1317; --tarjeta: #171c22; --wa: #1a7d47; color-scheme: dark; }
 
 * { box-sizing: border-box; }
 body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--texto); background: var(--fondo); overflow-x: hidden; }
