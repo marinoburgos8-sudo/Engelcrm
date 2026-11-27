@@ -1,5 +1,5 @@
 // Motor de datos real: Supabase. Version de la biblioteca FIJA (nunca "@2").
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/+esm';
 
 function errorDe(error, status) {
   const msg = error?.message || String(error || 'Error');

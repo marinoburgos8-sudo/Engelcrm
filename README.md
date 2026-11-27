@@ -14,7 +14,7 @@ CRM interno de la concesionaria más un **catálogo público** para mandarle a l
 
 ## Probarlo ya, sin instalar nada
 
-Mientras `web/js/config.js` no tenga los datos de Supabase, el sistema funciona en **modo prueba**: los datos se guardan solo en ese navegador. En **Ajustes → Cargar datos de ejemplo** se cargan autos, una venta e interesados para ver cómo funciona.
+Agregando `?demo` a la dirección (ej. `https://engelcrm.pages.dev/?demo`), o mientras `web/js/config.js` no tenga los datos de Supabase, el sistema funciona en **modo prueba**: los datos se guardan solo en ese navegador. En **Ajustes → Cargar datos de ejemplo** se cargan autos, una venta e interesados para ver cómo funciona.
 
 ---
 
@@ -84,7 +84,7 @@ Para correrla a mano: GitHub → pestaña **Actions** → **Base de datos** → 
 
 ## Para desarrolladores
 
-- `web/`: web estática, JavaScript sin framework (módulos ES). Bibliotecas de CDN con **versión fija** (`supabase-js@2.45.4`, `jszip@3.10.1`).
+- `web/`: web estática, JavaScript sin framework (módulos ES). Bibliotecas de CDN con **versión fija** (`supabase-js@2.58.0`, `jszip@3.10.1`).
 - `supabase/actualizar.sql`: esquema completo e **idempotente** (se puede correr muchas veces). Seguridad con RLS (`es_miembro()`, `es_admin()`); el catálogo sale de `catalogo_publico()`, única función disponible sin usuario. Si se cambia el esquema, subir `version_esquema()` y `ESQUEMA_REQUERIDO` en `web/js/config.js`.
 - Pruebas: `bash scripts/probar-sql.sh` (base en Postgres local) y `node tests/recorrido.mjs` (recorrido completo en Chromium, en modo prueba, en compu y celular).
 - `?demo` en la dirección fuerza el modo prueba aunque Supabase esté configurado.
