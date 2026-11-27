@@ -9,4 +9,4 @@ export const SUPABASE_URL = '';
 export const SUPABASE_ANON_KEY = '';
 
 // Version de la base que necesita esta web (ver final de supabase/actualizar.sql)
-export const ESQUEMA_REQUERIDO = 1;
+export const ESQUEMA_REQUERIDO = 2;

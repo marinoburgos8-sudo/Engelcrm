@@ -3,8 +3,9 @@ import { esc, fmtFecha, copiar, aviso, confirmar, linkWhatsApp, dominioValido } 
 import { TIPOS, COMBUSTIBLES, TRANSMISIONES, MONEDAS, PUBLI_ESTADOS, INFRACCION_ESTADOS } from '../constantes.js';
 import {
   nombreVehiculo, estadoVehiculo, ventaActivaDe, permutaDe, interesadosPara, linkCatalogo, textoMercadoLibre,
-  textoMarketplace, tituloPublicacion, textoParaInteresado, textoBusqueda, etiquetaVehiculo,
+  textoMarketplace, tituloPublicacion, etiquetaVehiculo, armarOportunidad,
 } from '../negocio.js';
+import { tarjetaOportunidad, enlazarOportunidades } from '../oportunidad-ui.js';
 import {
   camposHTML, enlazar, refrescarCampos, documentacionHTML, enlazarDocumentacion, fotosHTML, enlazarFotos,
   zipFotos, redibujarSiLibre, fmtDominio, insignia, fotosDe,
@@ -271,19 +272,15 @@ function interesados(cuerpo, id) {
     const lista = interesadosPara(v);
     const vendido = ventaActivaDe(id);
     cuerpo.innerHTML = `<section class="tarjeta">
-      <h2>Interesados que buscan algo así</h2>
+      <h2>Compradores que buscan algo así</h2>
+      ${v.tenencia === 'consigna' ? '<p class="chico">Está en consigna: cada oportunidad tiene el WhatsApp del comprador y del consignante.</p>' : ''}
       ${vendido ? '<p class="chico">El vehículo ya está vendido.</p>' : !lista.length
         ? '<p class="chico">Ningún interesado activo busca algo que coincida con este vehículo. Revisá que tenga marca, modelo, año y km cargados.</p>'
-        : `<ul class="lista-filas">${lista.map(i => `<li>
-            <div><a href="#/interesado/${i.id}"><strong>${esc(i.nombre || 'Sin nombre')}</strong></a><br>
-              <small>Busca: ${esc(textoBusqueda(i))}</small></div>
-            ${i.telefono ? `<a class="btn btn-wa btn-chico" target="_blank" rel="noopener"
-              href="${esc(linkWhatsApp(i.telefono, textoParaInteresado(i, [v])))}">WhatsApp</a>` : '<small>sin teléfono</small>'}
-          </li>`).join('')}</ul>`}
-      ${!vendido && !porId('vehiculos', id).publicado ? '<p class="nota">Tip: publicalo en el catálogo para que el mensaje incluya el link con fotos.</p>' : ''}
+        : `<div id="ops">${lista.map(i => tarjetaOportunidad(armarOportunidad(i, { vehiculo: v }))).join('')}</div>`}
+      ${!vendido && !v.publicado ? '<p class="nota">Tip: publicalo en el catálogo para que el mensaje al comprador incluya el link con fotos.</p>' : ''}
     </section>`;
   };
+  enlazarOportunidades(cuerpo);
   dibujar();
-  return { actualizar: dibujar };
+  return { actualizar: () => redibujarSiLibre(cuerpo, dibujar) };
 }
-

@@ -65,14 +65,34 @@ export function textoBusqueda(i) {
   return p.join(' · ') || 'Sin definir';
 }
 
-// Solo filtra por lo que el interesado cargo. Si al auto le falta un dato
+export const esComprador = i => (i.tipo || 'compra') === 'compra';
+export const esOferente = i => i.tipo === 'vende';
+export const interesadoActivo = i => INTERESADO_ACTIVOS.includes(i.estado);
+// Alguien que quiere vender y cuyo auto todavia no entro al stock
+export const oferenteActivo = o => esOferente(o) && interesadoActivo(o) && !o.vehiculo_id;
+const compradorActivo = i => esComprador(i) && interesadoActivo(i) && tieneBusqueda(i);
+
+// El auto que ofrece un particular, con la misma forma que un vehiculo
+export function autoDeOferente(o) {
+  return {
+    id: o.id, tipo: o.v_tipo, marca: o.v_marca, modelo: o.v_modelo, version: o.v_version, anio: o.v_anio, km: o.v_km,
+    color: o.v_color, combustible: o.v_combustible, transmision: o.v_transmision, precio: o.v_precio, moneda: o.v_moneda,
+    precio_consultar: false,
+  };
+}
+export function textoOferta(o) {
+  const a = autoDeOferente(o);
+  const t = [nombreVehiculo(a), a.km != null ? fmtKm(a.km) : '', a.color, a.precio != null ? `pide ${fmtPlata(a.precio, a.moneda)}` : ''];
+  return a.marca || a.modelo ? t.filter(Boolean).join(' · ') : 'Sin definir';
+}
+
+// Solo filtra por lo que el comprador cargo. Si al auto le falta un dato
 // (ej. no tiene km cargados) no se lo descarta.
-export function coincide(i, v) {
-  if (!tieneBusqueda(i) || !enStock(v)) return false;
+function coincideDatos(i, v) {
   const contiene = (a, b) => normTexto(a).includes(normTexto(b)) || normTexto(b).includes(normTexto(a));
-  if (i.b_tipo && v.tipo !== i.b_tipo) return false;
+  if (i.b_tipo && v.tipo && v.tipo !== i.b_tipo) return false;
   if (i.b_marca && !(v.marca && contiene(v.marca, i.b_marca))) return false;
-  if (i.b_modelo && !(v.modelo && contiene(`${v.modelo} ${v.version}`, i.b_modelo))) return false;
+  if (i.b_modelo && !(v.modelo && contiene(`${v.modelo} ${v.version || ''}`, i.b_modelo))) return false;
   if (i.b_anio_desde && v.anio && v.anio < i.b_anio_desde) return false;
   if (i.b_anio_hasta && v.anio && v.anio > i.b_anio_hasta) return false;
   if (i.b_km_max && v.km != null && v.km > i.b_km_max) return false;
@@ -82,9 +102,50 @@ export function coincide(i, v) {
   if (i.b_transmision && v.transmision && v.transmision !== i.b_transmision) return false;
   return true;
 }
-export const interesadoActivo = i => INTERESADO_ACTIVOS.includes(i.estado);
+export function coincide(i, v) {
+  return esComprador(i) && tieneBusqueda(i) && enStock(v) && coincideDatos(i, v);
+}
 export const autosPara = i => filas('vehiculos').filter(v => coincide(i, v));
 export const interesadosPara = v => filas('interesados').filter(i => interesadoActivo(i) && coincide(i, v));
+export const oferentesPara = i => (compradorActivo(i) ? filas('interesados').filter(o => oferenteActivo(o) && o.id !== i.id && coincideDatos(i, autoDeOferente(o))) : []);
+export const compradoresPara = o => (esOferente(o) ? filas('interesados').filter(i => compradorActivo(i) && i.id !== o.id && coincideDatos(i, autoDeOferente(o))) : []);
+
+// ---------------------------------------------------------------------
+// Oportunidades: comprador <-> auto en stock, o comprador <-> quien vende.
+// Se calculan en el momento; en la tabla "oportunidades" solo queda lo que el
+// vendedor hizo (estado y notas). Sin fila = nueva.
+// ---------------------------------------------------------------------
+export function armarOportunidad(c, { vehiculo, oferente }) {
+  const clave = vehiculo ? `${c.id}:v:${vehiculo.id}` : `${c.id}:o:${oferente.id}`;
+  const fila = filas('oportunidades').find(x => x.clave === clave);
+  return { clave, comprador: c, vehiculo, oferente, estado: fila?.estado || 'nueva', notas: fila?.notas || '', fila };
+}
+export function oportunidades() {
+  const lista = [];
+  const stock = filas('vehiculos').filter(enStock);
+  const oferentes = filas('interesados').filter(oferenteActivo);
+  for (const c of filas('interesados').filter(compradorActivo)) {
+    for (const v of stock) if (coincideDatos(c, v)) lista.push(armarOportunidad(c, { vehiculo: v }));
+    for (const o of oferentes) if (o.id !== c.id && coincideDatos(c, autoDeOferente(o))) lista.push(armarOportunidad(c, { oferente: o }));
+  }
+  return lista;
+}
+// La otra persona a contactar (consignante o particular). Si el auto es propio, no hay.
+export function contraparte(op) {
+  if (op.oferente) return { nombre: op.oferente.nombre || 'Quien vende', telefono: op.oferente.telefono, tipo: 'Quiere vender', id: op.oferente.id };
+  const v = op.vehiculo;
+  if (v.tenencia === 'consigna') return { nombre: v.titular || 'Consignante', telefono: v.consignante_contacto, tipo: 'Consignante' };
+  return null;
+}
+export const autoDeOportunidad = op => op.vehiculo || autoDeOferente(op.oferente);
+export function responsablesDe(op) {
+  return [...new Set([op.comprador.vendedor_id, op.oferente?.vendedor_id].filter(Boolean))];
+}
+// Sin responsable asignado, la oportunidad es de todos
+export function esMia(op, userId) {
+  const r = responsablesDe(op);
+  return !r.length || r.includes(userId);
+}
 
 // ---------------------------------------------------------------------
 // Catalogo y textos para publicar
@@ -138,4 +199,17 @@ export function textoParaInteresado(i, autos) {
   const lista = autos.map(v => `• ${nombreVehiculo(v)}${v.km != null ? ` · ${fmtKm(v.km)}` : ''} · ${precioTexto(v)}${v.publicado ? `\n  ${linkCatalogo(v.id)}` : ''}`).join('\n');
   return `Hola${nombre ? ' ' + nombre : ''}! Te escribo de ${config('nombre') || 'la concesionaria'}. ` +
     `Entró ${autos.length > 1 ? 'algo' : 'un auto'} que puede interesarte:\n\n${lista}\n\n¿Querés venir a verlo?`;
+}
+
+// Al comprador, por un auto que ofrece un particular (sin dar datos del dueño)
+export function textoCompradorOferta(c, o) {
+  const nombre = (c.nombre || '').split(' ')[0];
+  return `Hola${nombre ? ' ' + nombre : ''}! Te escribo de ${config('nombre') || 'la concesionaria'}. ` +
+    `Nos ofrecieron un ${textoOferta(o).replace(/ · pide .*/, '')} que coincide con lo que buscás. ¿Te interesa que lo veamos?`;
+}
+// A quien vende (consignante o particular): hay un comprador para su auto
+export function textoParaQuienVende(nombreDueño, auto) {
+  const nombre = (nombreDueño || '').split(' ')[0];
+  return `Hola${nombre ? ' ' + nombre : ''}! Te escribo de ${config('nombre') || 'la concesionaria'}. ` +
+    `Tenemos un cliente interesado en un auto como tu ${nombreVehiculo(auto)}. ¿Lo seguís vendiendo? Coordinemos para mostrarlo.`;
 }

@@ -1,7 +1,7 @@
 import { filas, porId, guardar, borrar } from '../datos.js';
 import { esc, hoy, normDominio, dominioValido, uuid, aviso, confirmar, dialogo, linkWhatsApp, $$, debounce } from '../util.js';
 import { VENTA_ESTADOS, TIPOS } from '../constantes.js';
-import { etiquetaVehiculo, vehiculoPorDominio, ventaActivaDe, resumenDocs, interesadoActivo, textoBusqueda } from '../negocio.js';
+import { etiquetaVehiculo, vehiculoPorDominio, ventaActivaDe, resumenDocs, interesadoActivo, textoBusqueda, esComprador } from '../negocio.js';
 import {
   camposHTML, enlazar, refrescarCampos, documentacionHTML, enlazarDocumentacion, buscadorDominio, redibujarSiLibre, insignia,
 } from '../componentes.js';
@@ -16,7 +16,7 @@ const opcionesVendedor = () => ({
 });
 const opcionesInteresado = actual => ({
   '': '— Ninguno —',
-  ...Object.fromEntries(filas('interesados').filter(i => interesadoActivo(i) || i.id === actual)
+  ...Object.fromEntries(filas('interesados').filter(i => (esComprador(i) && interesadoActivo(i)) || i.id === actual)
     .map(i => [i.id, `${i.nombre || 'Sin nombre'} (busca: ${textoBusqueda(i)})`])),
 });
 
@@ -160,7 +160,7 @@ function nueva(cont) {
       fecha_venta: v.fecha_venta || hoy(), fecha_entrega: v.fecha_entrega || null, estado: v.estado || 'en_proceso',
       notas: v.notas || '',
     });
-    if (v.interesado_id) guardar('interesados', { id: v.interesado_id, estado: 'compro' });
+    if (v.interesado_id) marcarCompra(v.interesado_id, vehiculoId);
     localStorage.removeItem(BORRADOR);
     aviso('Venta guardada');
     location.hash = `#/venta/${ventaId}`;
@@ -215,7 +215,7 @@ function detalle(cont, id) {
     ]);
     enlazar(fVenta, 'ventas', { id }, (c, valor) => {
       if (c === 'estado') cab();
-      if (c === 'interesado_id' && valor) guardar('interesados', { id: valor, estado: 'compro' });
+      if (c === 'interesado_id' && valor) marcarCompra(valor, porId('ventas', id).vehiculo_id);
     });
   };
 
@@ -321,3 +321,9 @@ function detalle(cont, id) {
   };
 }
 
+// El interesado compro: se cierra y, si habia una oportunidad con este auto, queda concretada
+function marcarCompra(interesadoId, vehiculoId) {
+  guardar('interesados', { id: interesadoId, estado: 'compro' });
+  const clave = `${interesadoId}:v:${vehiculoId}`;
+  guardar('oportunidades', { clave, comprador_id: interesadoId, vehiculo_id: vehiculoId, oferente_id: null, estado: 'concretada' });
+}

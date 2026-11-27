@@ -7,7 +7,7 @@ import { explicarError } from '../db.js';
 
 const NOMBRES = {
   vehiculos: 'Vehículo', ventas: 'Venta', permutas: 'Permuta', documentos: 'Papeles', archivos: 'Archivo', fotos: 'Foto',
-  interesados: 'Interesado', infracciones: 'Infracción', municipios: 'Página de multas', config: 'Ajuste', miembros: 'Usuario',
+  interesados: 'Interesado', infracciones: 'Infracción', municipios: 'Página de multas', config: 'Ajuste', miembros: 'Usuario', oportunidades: 'Oportunidad',
 };
 const CAMPOS_OCULTOS = ['id', 'creado', 'actualizado', 'creado_por', 'vehiculo_id', 'venta_id'];
 
@@ -50,6 +50,11 @@ function queCosa(f) {
   const v = vehId ? porId('vehiculos', vehId) : null;
   if (f.tabla === 'documentos') return `${DOC_ITEMS[f.registro.split(':')[1]] || ''} de ${v ? etiquetaVehiculo(v) : 'un vehículo'}`;
   if (f.tabla === 'interesados') return porId('interesados', f.registro)?.nombre || c.nombre || '';
+  if (f.tabla === 'oportunidades') {
+    const [comp, tipo, otro] = f.registro.split(':');
+    const lado = tipo === 'v' ? etiquetaVehiculo(porId('vehiculos', otro)) : porId('interesados', otro)?.nombre || '';
+    return `${porId('interesados', comp)?.nombre || 'comprador'} ⇄ ${lado}`;
+  }
   if (f.tabla === 'ventas') {
     const s = porId('ventas', f.registro);
     return s ? `${etiquetaVehiculo(porId('vehiculos', s.vehiculo_id))} a ${s.cliente_nombre}` : c.cliente_nombre || '';

@@ -4,8 +4,9 @@ import { iniciarDatos, cargarTodo, alCambiar, alEstado, cambioRemoto, filas, hay
 import { app } from './estado-app.js';
 import { ESQUEMA_REQUERIDO } from './config.js';
 import { $, $$, esc } from './util.js';
-import { interesadoActivo, tieneBusqueda, autosPara } from './negocio.js';
+import { interesadoActivo } from './negocio.js';
 import { hoy } from './util.js';
+import { crearAvisador } from './avisos-oportunidades.js';
 
 import panel from './vistas/panel.js';
 import vehiculos from './vistas/vehiculos.js';
@@ -14,6 +15,7 @@ import ventas from './vistas/ventas.js';
 import venta from './vistas/venta.js';
 import interesados from './vistas/interesados.js';
 import interesado from './vistas/interesado.js';
+import oportunidades from './vistas/oportunidades.js';
 import infracciones from './vistas/infracciones.js';
 import catalogo from './vistas/catalogo.js';
 import historial from './vistas/historial.js';
@@ -21,10 +23,11 @@ import ajustes from './vistas/ajustes.js';
 import usuarios from './vistas/usuarios.js';
 import cuenta from './vistas/cuenta.js';
 
-const RUTAS = { panel, vehiculos, vehiculo, ventas, venta, interesados, interesado, infracciones, catalogo, historial, ajustes, usuarios, cuenta };
+const RUTAS = { panel, vehiculos, vehiculo, ventas, venta, interesados, interesado, oportunidades, infracciones, catalogo, historial, ajustes, usuarios, cuenta };
 const SOLO_ADMIN = ['ajustes', 'usuarios'];
 
 let vistaActual = null;
+let revisarOportunidades = () => 0;
 let rutaActual = '';
 
 function mostrar(id) {
@@ -113,6 +116,7 @@ async function entrarConSesion(s) {
   if (app.motor.modo === 'demo') {
     avisoFijo('banda-demo', 'Modo prueba: los datos se guardan solo en este navegador. Para usarlo en serio hay que conectar Supabase (ver README).', 'info');
   }
+  revisarOportunidades = crearAvisador(s.userId);
   iniciarMenu();
   iniciarEstadoGuardado();
   app.motor.escuchar(cambioRemoto);
@@ -193,9 +197,10 @@ function alCambiarDatos(tabla, origen) {
 function actualizarContadores() {
   const conMultas = new Set(filas('infracciones').filter(i => i.estado === 'impaga' || i.estado === 'en_gestion').map(i => i.dominio));
   $('#cont-multas').textContent = conMultas.size || '';
-  const avisar = filas('interesados').filter(i => interesadoActivo(i) &&
-    ((i.proximo_contacto && i.proximo_contacto <= hoy()) || (tieneBusqueda(i) && autosPara(i).length))).length;
-  $('#cont-interesados').textContent = avisar || '';
+  const llamar = filas('interesados').filter(i => interesadoActivo(i) && i.proximo_contacto && i.proximo_contacto <= hoy()).length;
+  $('#cont-interesados').textContent = llamar || '';
+  // Oportunidades nuevas del usuario: contador + aviso si aparece una nueva
+  $('#cont-oportunidades').textContent = revisarOportunidades() || '';
 }
 
 async function revisarEsquema() {
