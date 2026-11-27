@@ -4,8 +4,8 @@
 name: Base de datos
 on:
   push:
-    branches: [main]
-    paths: ['supabase/**']
+    branches: [main, claude/brave-cray-eeo5fq]
+    paths: ['supabase/**', '.github/workflows/base-de-datos.yml']
   workflow_dispatch:
 
 concurrency: base-de-datos

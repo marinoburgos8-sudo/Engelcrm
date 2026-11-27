@@ -5,8 +5,8 @@
 //
 // Si SUPABASE_URL queda vacio, el sistema funciona en MODO PRUEBA: los
 // datos se guardan solo en este navegador (sirve para probarlo).
-export const SUPABASE_URL = '';
-export const SUPABASE_ANON_KEY = '';
+export const SUPABASE_URL = 'https://wwvwpygwhghrvhjiqstb.supabase.co';
+export const SUPABASE_ANON_KEY = 'sb_publishable_Y89mQ5XpHeM1GpI9Z5Y-DA_MrywWQ_U';
 
 // Version de la base que necesita esta web (ver final de supabase/actualizar.sql)
 export const ESQUEMA_REQUERIDO = 2;
