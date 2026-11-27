@@ -1,4 +1,5 @@
 import { filas, porId, buscar } from '../datos.js';
+import { icono } from '../iconos.js';
 import { esc, fmtFecha, diasHasta, normTexto, normDominio, aCSV, descargarBlob, hoy } from '../util.js';
 import { VENTA_ESTADOS } from '../constantes.js';
 import { etiquetaVehiculo, resumenDocs } from '../negocio.js';
@@ -11,7 +12,7 @@ export default function ventas(cont) {
     <div class="cabecera">
       <h1>Ventas</h1>
       <div class="acciones">
-        <button class="btn" id="csv">⬇ CSV</button>
+        <button class="btn" id="csv">${icono('descargar')} CSV</button>
         <a class="btn btn-primario" href="#/venta/nueva">+ Nueva venta</a>
       </div>
     </div>

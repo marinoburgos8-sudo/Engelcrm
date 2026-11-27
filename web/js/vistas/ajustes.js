@@ -1,4 +1,5 @@
 import { filas, guardar, borrar, TABLAS, config, porId } from '../datos.js';
+import { icono } from '../iconos.js';
 import { uuid, aviso, confirmar, descargarBlob, hoy, aCSV, sumarDias, $$ } from '../util.js';
 import { DOC_ITEMS, DOC_ESTADOS } from '../constantes.js';
 import { etiquetaVehiculo } from '../negocio.js';
@@ -14,8 +15,8 @@ export default function ajustes(cont) {
     <section class="tarjeta"><h2>Copias de seguridad</h2>
       <p class="chico">Descargá una copia completa de los datos de vez en cuando y guardala en tu compu o en Google Drive. (Los archivos adjuntos y fotos quedan en Supabase.)</p>
       <div class="acciones">
-        <button class="btn" id="copia">⬇ Copia completa (JSON)</button>
-        <button class="btn" id="csv-docs">⬇ Documentación (CSV)</button>
+        <button class="btn" id="copia">${icono('descargar')} Copia completa (JSON)</button>
+        <button class="btn" id="csv-docs">${icono('descargar')} Documentación (CSV)</button>
       </div></section>
     ${app.motor.modo === 'demo' ? `<section class="tarjeta"><h2>Modo prueba</h2>
       <div class="acciones"><button class="btn" id="ejemplo">Cargar datos de ejemplo</button>

@@ -1,5 +1,6 @@
 // Piezas reutilizables de las pantallas.
 import { filas, guardar, borrar, porId } from './datos.js';
+import { icono } from './iconos.js';
 import { DOC_ITEMS, DOC_ESTADOS } from './constantes.js';
 import {
   esc, debounce, fmtNum, leerNum, normDominio, fmtDominio, aviso, uuid, achicarImagen,
@@ -172,14 +173,14 @@ export function documentacionHTML(vehiculoId) {
       </div>
       <input data-doc="observaciones" value="${esc(d.observaciones)}" placeholder="Observaciones" aria-label="Observaciones de ${esc(nombre)}">
       <div class="adjuntos">
-        ${arch.map(a => `<span class="adjunto"><a href="#" data-abrir="${a.id}">📎 ${esc(a.nombre)}</a>
-          <button class="btn-icono" data-borrar-arch="${a.id}" title="Borrar archivo" aria-label="Borrar ${esc(a.nombre)}">✕</button></span>`).join('')}
-        <label class="btn btn-chico">+ Adjuntar<input type="file" multiple accept="image/*,application/pdf" data-subir hidden></label>
+        ${arch.map(a => `<span class="adjunto"><a href="#" data-abrir="${a.id}">${icono('adjunto')} ${esc(a.nombre)}</a>
+          <button class="btn-icono" data-borrar-arch="${a.id}" title="Borrar archivo" aria-label="Borrar ${esc(a.nombre)}">${icono('cerrar')}</button></span>`).join('')}
+        <label class="btn btn-chico">${icono('adjunto')} Adjuntar<input type="file" multiple accept="image/*,application/pdf" data-subir hidden></label>
       </div>
     </div>`;
   }).join('');
   return `<div class="docs" data-docs="${vehiculoId}">${items}</div>
-    <div class="acciones"><button class="btn" data-zip>⬇ Descargar todo (ZIP)</button></div>`;
+    <div class="acciones"><button class="btn" data-zip>${icono('descargar')} Descargar todo (ZIP)</button></div>`;
 }
 
 export function enlazarDocumentacion(cont, vehiculoId) {
@@ -266,12 +267,12 @@ export function fotosHTML(vehiculoId) {
       <img src="${esc(app.motor.urlPublica('fotos', f.path))}" alt="Foto ${i + 1}" loading="lazy">
       ${i === 0 ? '<span class="portada">Portada</span>' : ''}
       <div class="foto-acc">
-        <button class="btn-icono" data-mover="-1" ${i === 0 ? 'disabled' : ''} aria-label="Mover a la izquierda">◀</button>
-        <button class="btn-icono" data-mover="1" ${i === fotos.length - 1 ? 'disabled' : ''} aria-label="Mover a la derecha">▶</button>
-        <button class="btn-icono" data-borrar-foto aria-label="Borrar foto">✕</button>
+        <button class="btn-icono" data-mover="-1" ${i === 0 ? 'disabled' : ''} aria-label="Mover a la izquierda">${icono('izquierda')}</button>
+        <button class="btn-icono" data-mover="1" ${i === fotos.length - 1 ? 'disabled' : ''} aria-label="Mover a la derecha">${icono('derecha')}</button>
+        <button class="btn-icono" data-borrar-foto aria-label="Borrar foto">${icono('cerrar')}</button>
       </div>
     </figure>`).join('')}
-    <label class="foto foto-nueva">＋<span>Agregar fotos</span><input type="file" accept="image/*" multiple data-fotos hidden></label>
+    <label class="foto foto-nueva">${icono('mas')}<span>Agregar fotos</span><input type="file" accept="image/*" multiple data-fotos hidden></label>
   </div>`;
 }
 

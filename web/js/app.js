@@ -1,5 +1,6 @@
 // Arranque: login, menu, navegacion, tiempo real y actualizaciones.
 import { obtenerMotor, explicarError } from './db.js';
+import { icono, ponerIconos } from './iconos.js';
 import { iniciarDatos, cargarTodo, alCambiar, alEstado, cambioRemoto, filas, hayPendientes, procesar } from './datos.js';
 import { app } from './estado-app.js';
 import { ESQUEMA_REQUERIDO } from './config.js';
@@ -188,6 +189,7 @@ async function entrarConSesion(s) {
 }
 
 function iniciarMenu() {
+  ponerIconos();
   const btn = $('#btn-menu');
   btn.onclick = () => {
     const abierto = document.body.classList.toggle('menu-abierto');
@@ -203,7 +205,7 @@ function iniciarEstadoGuardado() {
   alEstado(e => {
     if (e.error && e.pendientes) {
       el.className = 'guardado sin-conexion';
-      el.textContent = `⚠ Sin conexión · ${e.pendientes} cambio${e.pendientes > 1 ? 's' : ''} por guardar`;
+      el.innerHTML = `${icono('alerta')} Sin conexión · ${e.pendientes} cambio${e.pendientes > 1 ? 's' : ''} por guardar`;
       el.title = e.error;
     } else if (e.pendientes) {
       el.className = 'guardado guardando';
@@ -211,7 +213,7 @@ function iniciarEstadoGuardado() {
       el.title = '';
     } else {
       el.className = 'guardado ok';
-      el.textContent = '✓ Guardado';
+      el.innerHTML = `${icono('ok')} Guardado`;
       el.title = '';
     }
   });

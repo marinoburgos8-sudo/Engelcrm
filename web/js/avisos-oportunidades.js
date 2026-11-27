@@ -18,11 +18,11 @@ export function crearAvisador(userId) {
     const sinVer = nuevas.filter(op => !vistas.has(op.clave));
     if (sinVer.length) {
       if (primera) {
-        aviso(`🔔 Tenés ${sinVer.length} oportunidad${sinVer.length > 1 ? 'es nuevas' : ' nueva'} para contactar (menú Oportunidades)`, 'info', 7000);
+        aviso(`Tenés ${sinVer.length} oportunidad${sinVer.length > 1 ? 'es nuevas' : ' nueva'} para contactar (menú Oportunidades)`, 'info', 7000);
       } else {
         for (const op of sinVer.slice(0, 3)) {
           const texto = `${op.comprador.nombre || 'Un cliente'} busca algo como ${nombreVehiculo(autoDeOportunidad(op))}${op.oferente ? ` que ofrece ${op.oferente.nombre || 'un particular'}` : ''}`;
-          aviso(`🔔 Oportunidad nueva: ${texto}`, 'info', 8000);
+          aviso(`Oportunidad nueva: ${texto}`, 'info', 8000);
           notificar('Oportunidad nueva', texto);
         }
       }

@@ -43,16 +43,16 @@ export default function panel(cont) {
       </div>
 
       <div class="columnas">
-        ${bloque('🚨 Entregas vencidas', vencidas.map(s => linea(`#/venta/${s.id}`, nombreVenta(s), ` <span class="rojo">· era el ${fmtFecha(s.fecha_entrega)}</span>`)), 'alerta')}
-        ${bloque('📅 Entregas de los próximos 7 días', proximas.map(s => linea(`#/venta/${s.id}`, nombreVenta(s), ` · ${fmtFecha(s.fecha_entrega)}`)))}
-        ${bloque('🔔 Oportunidades nuevas para contactar', nuevas.map(op => linea('#/oportunidades',
-          `${esc(op.comprador.nombre || 'Un cliente')} ⇄ ${esc(op.vehiculo ? etiquetaVehiculo(op.vehiculo) : nombreVehiculo(autoDeOportunidad(op)))}`,
+        ${bloque('Entregas vencidas', vencidas.map(s => linea(`#/venta/${s.id}`, nombreVenta(s), ` <span class="rojo">· era el ${fmtFecha(s.fecha_entrega)}</span>`)), 'alerta')}
+        ${bloque('Entregas de los próximos 7 días', proximas.map(s => linea(`#/venta/${s.id}`, nombreVenta(s), ` · ${fmtFecha(s.fecha_entrega)}`)))}
+        ${bloque('Oportunidades nuevas para contactar', nuevas.map(op => linea('#/oportunidades',
+          `${esc(op.comprador.nombre || 'Un cliente')} — ${esc(op.vehiculo ? etiquetaVehiculo(op.vehiculo) : nombreVehiculo(autoDeOportunidad(op)))}`,
           op.oferente ? ` · lo vende ${esc(op.oferente.nombre || 'un particular')}` : op.vehiculo.tenencia === 'consigna' ? ' · en consigna' : ' · en stock')), 'bueno')}
-        ${bloque('📞 Interesados para contactar hoy', llamar.map(i => linea(`#/interesado/${i.id}`, esc(i.nombre || 'Sin nombre'),
+        ${bloque('Interesados para contactar hoy', llamar.map(i => linea(`#/interesado/${i.id}`, esc(i.nombre || 'Sin nombre'),
           ` · ${esc(esOferente(i) ? 'vende: ' + textoOferta(i) : textoBusqueda(i))}`)))}
-        ${bloque('⏸ Vendidos que siguen publicados', despublicar.map(v => linea(`#/vehiculo/${v.id}/publicar`, esc(etiquetaVehiculo(v)),
+        ${bloque('Vendidos que siguen publicados', despublicar.map(v => linea(`#/vehiculo/${v.id}/publicar`, esc(etiquetaVehiculo(v)),
           ` · pausar en ${[v.ml_estado === 'publicado' && 'MercadoLibre', v.mp_estado === 'publicado' && 'Marketplace'].filter(Boolean).join(' y ')}`)), 'alerta')}
-        ${bloque('📄 Ventas con papeles pendientes', papeles.map(x => linea(`#/venta/${x.s.id}`, nombreVenta(x.s), ` · ${x.r.ok}/${x.r.total} listos`)))}
+        ${bloque('Ventas con papeles pendientes', papeles.map(x => linea(`#/venta/${x.s.id}`, nombreVenta(x.s), ` · ${x.r.ok}/${x.r.total} listos`)))}
       </div>`;
     cont.querySelector('#copiar-cat').onclick = async () => {
       if (await copiar(linkCatalogo())) aviso('Link copiado. Pegalo en WhatsApp para mandarlo.');

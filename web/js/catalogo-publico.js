@@ -1,6 +1,7 @@
 // Catalogo publico (sin usuario). Solo usa catalogo_publico() y catalogo_config(),
 // que devuelven datos de publicacion: nunca titulares, papeles ni multas.
 import { obtenerMotor } from './db.js';
+import { icono } from './iconos.js';
 import { esc, fmtKm, fmtPlata, linkWhatsApp, normTexto, copiar } from './util.js';
 import { TIPOS } from './constantes.js';
 
@@ -38,9 +39,9 @@ async function iniciar() {
   }
   $('#pie').innerHTML = `<div class="cont">
     <strong>${esc(cfg.nombre || '')}</strong>
-    ${cfg.direccion ? `<div>📍 ${esc(cfg.direccion)}</div>` : ''}
-    ${cfg.whatsapp ? `<div>📲 <a href="${esc(linkWhatsApp(cfg.whatsapp))}" target="_blank" rel="noopener">${esc(cfg.whatsapp)}</a></div>` : ''}
-    ${cfg.instagram ? `<div>📷 <a href="https://instagram.com/${esc(cfg.instagram.replace(/^@/, ''))}" target="_blank" rel="noopener">${esc(cfg.instagram)}</a></div>` : ''}
+    ${cfg.direccion ? `<div>${icono('ubicacion')} ${esc(cfg.direccion)}</div>` : ''}
+    ${cfg.whatsapp ? `<div>${icono('telefono')} <a href="${esc(linkWhatsApp(cfg.whatsapp))}" target="_blank" rel="noopener">${esc(cfg.whatsapp)}</a></div>` : ''}
+    ${cfg.instagram ? `<div>${icono('instagram')} <a href="https://instagram.com/${esc(cfg.instagram.replace(/^@/, ''))}" target="_blank" rel="noopener">${esc(cfg.instagram)}</a></div>` : ''}
   </div>`;
   $('#inicio').href = `?${extra().replace(/&$/, '')}`;
   window.addEventListener('popstate', mostrar);
@@ -103,7 +104,7 @@ function dibujarGrilla() {
   $('#cantidad').textContent = autos.length ? `${vs.length} vehículo${vs.length === 1 ? '' : 's'}` : '';
   $('#grilla').innerHTML = vs.length ? vs.map(a => `
     <a class="auto" href="?${extra()}auto=${a.id}" data-id="${a.id}">
-      <div class="auto-img">${a.fotos[0] ? `<img src="${esc(foto(a.fotos[0]))}" alt="${esc(nombre(a))}" loading="lazy">` : `<span>${a.tipo === 'moto' ? '🏍️' : '🚗'}</span>`}</div>
+      <div class="auto-img">${a.fotos[0] ? `<img src="${esc(foto(a.fotos[0]))}" alt="${esc(nombre(a))}" loading="lazy">` : icono('auto', 'ic-vacio')}</div>
       <div class="auto-txt">
         <h2>${esc(nombre(a))}</h2>
         <div class="datos">${[a.anio, fmtKm(a.km), a.combustible].filter(Boolean).map(esc).join(' · ')}</div>
@@ -120,7 +121,7 @@ function dibujarGrilla() {
 // ------------------------------ Detalle ------------------------------
 function detalle(id) {
   const a = autos.find(x => x.id === id);
-  const volver = `<a class="volver" href="?${extra().replace(/&$/, '')}" id="volver">← Ver todos los vehículos</a>`;
+  const volver = `<a class="volver" href="?${extra().replace(/&$/, '')}" id="volver">${icono('atras')} Ver todos los vehículos</a>`;
   if (!a) {
     $('#contenido').innerHTML = `${volver}<div class="vacio"><h1>Este vehículo ya no está disponible</h1>
       <p>Puede que se haya vendido. Mirá los demás o escribinos.</p></div>`;
@@ -136,8 +137,8 @@ function detalle(id) {
     <article class="ficha">
       <div class="galeria">
         <div class="principal">
-          ${a.fotos.length ? `<img id="foto-grande" src="${esc(foto(a.fotos[0]))}" alt="${esc(nombre(a))}">` : `<span class="sin-foto">${a.tipo === 'moto' ? '🏍️' : '🚗'}</span>`}
-          ${a.fotos.length > 1 ? '<button class="flecha izq" id="ant" aria-label="Foto anterior">‹</button><button class="flecha der" id="sig" aria-label="Foto siguiente">›</button><span class="num-foto" id="num-foto"></span>' : ''}
+          ${a.fotos.length ? `<img id="foto-grande" src="${esc(foto(a.fotos[0]))}" alt="${esc(nombre(a))}">` : icono('auto', 'ic-vacio')}
+          ${a.fotos.length > 1 ? `<button class="flecha izq" id="ant" aria-label="Foto anterior">${icono('izquierda')}</button><button class="flecha der" id="sig" aria-label="Foto siguiente">${icono('derecha')}</button><span class="num-foto" id="num-foto"></span>` : ''}
         </div>
         ${a.fotos.length > 1 ? `<div class="miniaturas">${a.fotos.map((p, i) => `<button data-i="${i}" aria-label="Foto ${i + 1}"><img src="${esc(foto(p))}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}
       </div>

@@ -1,4 +1,5 @@
 import { porId, borrar, guardar, config, filas } from '../datos.js';
+import { icono } from '../iconos.js';
 import { esc, linkWhatsApp, confirmar, sumarDias, hoy, copiar, aviso, uuid, dialogo } from '../util.js';
 import {
   INTERESADO_ESTADOS, INTERESADO_TIPOS, ORIGENES, TIPOS, COMBUSTIBLES, TRANSMISIONES, estadoInteresado,
@@ -26,7 +27,7 @@ export default function interesado(cont, [id]) {
   }
   const vende = esOferente(i0);
   cont.innerHTML = `
-    <a class="volver" href="#/interesados">← Interesados</a>
+    <a class="volver" href="#/interesados">${icono('atras')} Interesados</a>
     <div class="cabecera"><div><h1 id="titulo"></h1><div class="subtitulo" id="sub"></div></div><div class="acciones" id="acc"></div></div>
     <section class="tarjeta"><h2>Contacto</h2><div id="f-contacto"></div>
     <div class="acciones">
@@ -141,7 +142,7 @@ export default function interesado(cont, [id]) {
     const el = cont.querySelector('#ingreso');
     const v = i.vehiculo_id && porId('vehiculos', i.vehiculo_id);
     el.innerHTML = v
-      ? `<p class="nota bueno">✔ Ya ingresó al stock: <a href="#/vehiculo/${v.id}">${esc(etiquetaVehiculo(v))}</a></p>`
+      ? `<p class="nota bueno">Ya ingresó al stock: <a href="#/vehiculo/${v.id}">${esc(etiquetaVehiculo(v))}</a></p>`
       : '<button class="btn btn-primario" id="ingresar">Ingresar al stock (consigna o compra)</button>';
     el.querySelector('#ingresar')?.addEventListener('click', () => ingresarAlStock(id));
   };
