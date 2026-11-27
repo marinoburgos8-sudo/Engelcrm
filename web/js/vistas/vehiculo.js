@@ -1,4 +1,5 @@
 import { porId, filas, borrar } from '../datos.js';
+import { icono } from '../iconos.js';
 import { esc, fmtFecha, copiar, aviso, confirmar, linkWhatsApp, dominioValido } from '../util.js';
 import { TIPOS, COMBUSTIBLES, TRANSMISIONES, MONEDAS, PUBLI_ESTADOS, INFRACCION_ESTADOS } from '../constantes.js';
 import {
@@ -40,7 +41,7 @@ export default function vehiculo(cont, [id, pestana = 'datos']) {
   if (!PESTANAS[pestana]) pestana = 'datos';
 
   cont.innerHTML = `
-    <a class="volver" href="#/vehiculos">← Vehículos</a>
+    <a class="volver" href="#/vehiculos">${icono('atras')} Vehículos</a>
     <div class="cabecera">
       <div><h1 id="titulo"></h1><div id="subtitulo" class="subtitulo"></div></div>
     </div>
@@ -174,7 +175,7 @@ function publicar(cuerpo, id) {
       <h2>Fotos</h2>
       <p class="chico">La primera es la portada. Se achican solas antes de subirse.</p>
       <div id="fotos"></div>
-      <div class="acciones"><button class="btn" id="zip-fotos">⬇ Descargar fotos (ZIP)</button></div>
+      <div class="acciones"><button class="btn" id="zip-fotos">${icono('descargar')} Descargar fotos (ZIP)</button></div>
     </section>
     <section class="tarjeta">
       <h2>MercadoLibre</h2>

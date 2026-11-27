@@ -1,4 +1,5 @@
 import { filas, guardar, borrar, porId } from '../datos.js';
+import { icono } from '../iconos.js';
 import { esc, normDominio, uuid, copiar, aviso, confirmar, $$ } from '../util.js';
 import { INFRACCION_ESTADOS } from '../constantes.js';
 import { vehiculoPorDominio, nombreVehiculo } from '../negocio.js';
@@ -39,7 +40,7 @@ export default function infracciones(cont, [dominioIni = '']) {
   const municipios = () => {
     const ms = [...filas('municipios')].sort((a, b) => a.orden - b.orden);
     cont.querySelector('#municipios').innerHTML = ms.length
-      ? ms.map(m => `<button class="btn" data-url="${esc(m.url)}">🔎 ${esc(m.nombre)}</button>`).join('')
+      ? ms.map(m => `<button class="btn" data-url="${esc(m.url)}">${icono('buscar')} ${esc(m.nombre)}</button>`).join('')
       : '<p class="chico">No hay páginas cargadas. Un administrador las agrega en Ajustes.</p>';
     const nombres = new Set([...ms.map(m => m.nombre), ...filas('infracciones').map(i => i.municipio)].filter(Boolean));
     cont.querySelector('#lista-mun').innerHTML = [...nombres].map(n => `<option value="${esc(n)}">`).join('');

@@ -21,7 +21,7 @@ export default function catalogo(cont) {
           <a class="btn" href="${esc(linkCatalogo())}" target="_blank" rel="noopener">Ver catálogo</a>
         </div>
       </section>
-      ${vendidosPublicados.length ? `<section class="tarjeta bloque alerta"><h2>⏸ Vendidos que siguen publicados</h2>
+      ${vendidosPublicados.length ? `<section class="tarjeta bloque alerta"><h2>Vendidos que siguen publicados</h2>
         <ul class="lista-simple">${vendidosPublicados.map(v => `<li><a href="#/vehiculo/${v.id}/publicar">${esc(etiquetaVehiculo(v))}</a>
         — ${[v.ml_estado === 'publicado' && 'MercadoLibre', v.mp_estado === 'publicado' && 'Marketplace'].filter(Boolean).join(' y ')}</li>`).join('')}</ul></section>` : ''}
       <p class="chico">Tildá "Catálogo" para mostrarlo a los clientes. Para fotos, precio y textos de MercadoLibre/Marketplace, tocá el vehículo.</p>

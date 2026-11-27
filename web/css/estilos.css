@@ -1,8 +1,14 @@
 /* Engel CRM — estilos. Pensado primero para celular. */
+/* COLORES DE LA MARCA: cambiar solo estas tres lineas */
 :root {
-  --azul: #1d3557;
-  --azul-medio: #457b9d;
-  --azul-claro: #e8f1f8;
+  --marca: #1b2a41;        /* color principal (barra superior, botones) */
+  --marca-acento: #b3202a; /* detalle (linea bajo la barra, precios) */
+  --marca-texto: #ffffff;  /* texto sobre el color principal */
+}
+:root {
+  --azul: var(--marca);
+  --azul-medio: #3d5a80;
+  --azul-claro: #eef2f7;
   --rojo: #c62828;
   --rojo-claro: #fdecea;
   --naranja: #b45309;
@@ -13,9 +19,9 @@
   --texto: #1f2933;
   --texto-suave: #5b6670;
   --borde: #d5dbe1;
-  --fondo: #f3f5f7;
+  --fondo: #f4f5f7;
   --tarjeta: #ffffff;
-  --radio: 10px;
+  --radio: 6px;
   --sombra: 0 1px 3px rgba(0, 0, 0, .08);
   --menu-ancho: 230px;
   color-scheme: light;
@@ -40,11 +46,11 @@
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body {
-  margin: 0; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  margin: 0; font: 15.5px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: var(--texto); background: var(--fondo); overflow-x: hidden;
 }
-h1 { font-size: 1.45rem; margin: .2rem 0 .8rem; line-height: 1.2; }
-h2 { font-size: 1.08rem; margin: 0 0 .7rem; }
+h1 { font-size: 1.4rem; margin: .2rem 0 .8rem; line-height: 1.2; font-weight: 600; letter-spacing: -.01em; }
+h2 { font-size: .82rem; margin: 0 0 .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--texto-suave); display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 h3 { font-size: 1rem; margin: 1rem 0 .5rem; }
 a { color: var(--azul-medio); }
 img { max-width: 100%; }
@@ -60,13 +66,13 @@ small, .chico { color: var(--texto-suave); font-size: .86rem; }
 /* --- Botones y formularios --- */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
-  min-height: 42px; padding: .5rem .95rem; border-radius: 8px; border: 1px solid var(--borde);
+  min-height: 40px; padding: .5rem .95rem; border-radius: 5px; font-weight: 500; border: 1px solid var(--borde);
   background: var(--tarjeta); color: var(--texto); font: inherit; font-size: .95rem; text-decoration: none;
   cursor: pointer; white-space: nowrap;
 }
 .btn:hover { border-color: var(--azul-medio); }
 .btn:disabled { opacity: .5; cursor: default; }
-.btn-primario { background: var(--azul); color: #fff; border-color: var(--azul); font-weight: 600; }
+.btn-primario { background: var(--marca); color: var(--marca-texto); border-color: var(--marca); font-weight: 600; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .btn-primario { color: #10161d; } }
 .btn-peligro { color: var(--rojo); border-color: color-mix(in srgb, var(--rojo) 40%, transparent); }
 .btn-wa { background: var(--wa); border-color: var(--wa); color: #fff; }
@@ -107,23 +113,30 @@ input[type=checkbox] { width: 20px; height: 20px; min-height: 0; accent-color: v
 
 .barra {
   position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: .5rem;
-  background: var(--azul); color: #fff; padding: .45rem 16px; padding-top: max(.45rem, env(safe-area-inset-top));
-  min-height: 54px;
+  background: var(--marca); color: var(--marca-texto); padding: .45rem 16px; padding-top: max(.45rem, env(safe-area-inset-top));
+  min-height: 54px; border-bottom: 3px solid var(--marca-acento);
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .barra { background: #0f1c2e; } }
-.marca { display: flex; align-items: center; gap: .5rem; color: #fff; text-decoration: none; font-weight: 700; font-size: 1.05rem; }
-.guardado { margin-left: auto; font-size: .82rem; padding: .2rem .6rem; border-radius: 99px; background: rgba(255, 255, 255, .14); white-space: nowrap; }
+.marca { display: flex; align-items: center; gap: .6rem; color: var(--marca-texto); text-decoration: none; }
+.marca img { height: 34px; width: auto; display: block; }
+.marca-texto { font-weight: 700; letter-spacing: .14em; font-size: 1rem; text-transform: uppercase; line-height: 1.1; }
+.marca-texto small { display: block; font-weight: 500; font-size: .6rem; letter-spacing: .32em; opacity: .8; }
+.marca-sep { width: 1px; height: 26px; background: rgba(255, 255, 255, .3); }
+.marca-crm { font-size: .78rem; letter-spacing: .12em; text-transform: uppercase; opacity: .85; }
+.guardado { margin-left: auto; display: inline-flex; align-items: center; gap: .35rem; font-size: .8rem; padding: .2rem .6rem; border-radius: 3px; background: rgba(255, 255, 255, .14); white-space: nowrap; }
 .guardado.sin-conexion { background: #ffb74d; color: #3a2400; }
-.menu-movil { color: #fff; font-size: 1.4rem; }
+.menu-movil { color: var(--marca-texto); font-size: 1.3rem; display: inline-flex; align-items: center; justify-content: center; }
 
 .menu {
-  position: fixed; top: 54px; bottom: 0; left: 0; width: var(--menu-ancho); background: var(--tarjeta);
+  position: fixed; top: 57px; bottom: 0; left: 0; width: var(--menu-ancho); background: var(--tarjeta);
   border-right: 1px solid var(--borde); padding: .7rem .5rem; overflow-y: auto; z-index: 15;
   display: flex; flex-direction: column; gap: 2px;
 }
-.menu a { display: flex; align-items: center; gap: .3rem; padding: .62rem .75rem; border-radius: 8px; color: var(--texto); text-decoration: none; font-size: .95rem; }
+.menu a { display: flex; align-items: center; gap: .7rem; padding: .6rem .75rem; border-radius: 4px; color: var(--texto); text-decoration: none; font-size: .93rem; border-left: 3px solid transparent; }
+.menu a .ic { color: var(--texto-suave); width: 18px; height: 18px; }
 .menu a:hover { background: var(--azul-claro); }
-.menu a.activo { background: var(--azul-claro); color: var(--azul); font-weight: 600; }
+.menu a.activo { background: var(--azul-claro); color: var(--marca); font-weight: 600; border-left-color: var(--marca-acento); }
+.menu a.activo .ic { color: var(--marca); }
 .menu .contador { margin-left: auto; }
 .solo-admin { display: none !important; }
 .es-admin .solo-admin { display: flex !important; }
@@ -138,7 +151,7 @@ main { margin-left: var(--menu-ancho); padding: 1rem 16px 4rem; max-width: calc(
   .menu { transform: translateX(-105%); transition: transform .2s; width: min(280px, 85vw); box-shadow: 4px 0 20px rgba(0, 0, 0, .2); }
   .menu-abierto .menu { transform: none; }
   main, #avisos-fijos { margin-left: 0; }
-  .marca span { display: none; }
+  .marca-sep, .marca-crm { display: none; }
 }
 @media (max-width: 360px) { .guardado { font-size: .74rem; } }
 
@@ -156,7 +169,7 @@ main { margin-left: var(--menu-ancho); padding: 1rem 16px 4rem; max-width: calc(
 .pestanas a.activa { color: var(--azul); border-bottom-color: var(--azul-medio); }
 
 /* --- Insignias y contadores --- */
-.insignia { display: inline-block; font-size: .76rem; padding: .12rem .5rem; border-radius: 99px; background: var(--azul-claro); color: var(--azul); font-weight: 600; white-space: nowrap; }
+.insignia { display: inline-block; font-size: .74rem; padding: .1rem .45rem; border-radius: 3px; background: var(--azul-claro); color: var(--azul); font-weight: 600; white-space: nowrap; }
 .insignia.ok, .insignia.bueno, .insignia.entregado, .insignia.publicado, .insignia.compro, .insignia.p-publicado { background: var(--verde-claro); color: var(--verde); }
 .insignia.pendiente, .insignia.en_proceso, .insignia.consigna, .insignia.en_gestion, .insignia.p-pausado, .insignia.seguimiento { background: var(--naranja-claro); color: var(--naranja); }
 .insignia.impaga, .insignia.cancelado, .insignia.vendido { background: var(--rojo-claro); color: var(--rojo); }
@@ -168,7 +181,7 @@ main { margin-left: var(--menu-ancho); padding: 1rem 16px 4rem; max-width: calc(
 /* --- Panel --- */
 .numeros { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .7rem; margin-bottom: 1rem; }
 .numero { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: var(--radio); padding: .85rem 1rem; text-decoration: none; color: var(--texto); }
-.numero b { display: block; font-size: 1.7rem; color: var(--azul); }
+.numero b { display: block; font-size: 1.7rem; color: var(--marca); font-weight: 600; }
 .numero span { font-size: .88rem; color: var(--texto-suave); }
 .columnas { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0 1rem; align-items: start; }
 .bloque.alerta { border-left: 4px solid var(--rojo); }
@@ -232,7 +245,7 @@ main { margin-left: var(--menu-ancho); padding: 1rem 16px 4rem; max-width: calc(
 .fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: .6rem; }
 .foto { position: relative; margin: 0; border-radius: 8px; overflow: hidden; aspect-ratio: 4 / 3; background: var(--fondo); }
 .foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.portada { position: absolute; top: 6px; left: 6px; background: var(--azul); color: #fff; font-size: .72rem; padding: .1rem .45rem; border-radius: 99px; }
+.portada { position: absolute; top: 6px; left: 6px; background: var(--marca); color: var(--marca-texto); font-size: .72rem; padding: .1rem .45rem; border-radius: 3px; }
 .foto-acc { position: absolute; bottom: 0; left: 0; right: 0; display: flex; justify-content: space-between; background: rgba(0, 0, 0, .55); }
 .foto-acc .btn-icono { color: #fff; }
 .foto-nueva { display: flex; flex-direction: column; align-items: center; justify-content: center; border: 2px dashed var(--borde); cursor: pointer; font-size: 1.8rem; color: var(--texto-suave); }
@@ -297,3 +310,16 @@ main { margin-left: var(--menu-ancho); padding: 1rem 16px 4rem; max-width: calc(
 
 .link-chico { font-size: .92rem; text-align: center; }
 #login { flex-direction: column; }
+.login-marca { background: var(--marca); color: var(--marca-texto); border-bottom: 3px solid var(--marca-acento); margin: -1rem -1rem .4rem; padding: 1.3rem 1rem; border-radius: var(--radio) var(--radio) 0 0; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; font-size: 1.3rem; }
+.login-marca small { display: block; font-size: .62rem; letter-spacing: .36em; font-weight: 500; opacity: .85; }
+.login h1 { font-size: 1.1rem; }
+
+/* --- Iconos de linea --- */
+.ic { width: 1.05em; height: 1.05em; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.16em; flex: 0 0 auto; }
+.btn .ic { width: 16px; height: 16px; }
+.btn-icono .ic { width: 18px; height: 18px; }
+.ic-vacio { width: 40%; height: 40%; color: var(--borde); stroke-width: 1.3; }
+.foto-nueva .ic { width: 28px; height: 28px; }
+.volver { display: inline-flex; align-items: center; gap: .35rem; }
+.op-flecha .ic { width: 22px; height: 22px; }
+.adjunto .ic { width: 14px; height: 14px; }

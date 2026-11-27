@@ -53,7 +53,7 @@ function queCosa(f) {
   if (f.tabla === 'oportunidades') {
     const [comp, tipo, otro] = f.registro.split(':');
     const lado = tipo === 'v' ? etiquetaVehiculo(porId('vehiculos', otro)) : porId('interesados', otro)?.nombre || '';
-    return `${porId('interesados', comp)?.nombre || 'comprador'} ⇄ ${lado}`;
+    return `${porId('interesados', comp)?.nombre || 'comprador'} / ${lado}`;
   }
   if (f.tabla === 'ventas') {
     const s = porId('ventas', f.registro);

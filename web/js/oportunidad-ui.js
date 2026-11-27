@@ -1,5 +1,6 @@
 // Tarjeta de una oportunidad (comprador <-> auto) y sus acciones.
 import { guardar, buscar, filas } from './datos.js';
+import { icono } from './iconos.js';
 import { esc, linkWhatsApp, debounce, fmtKm, fmtPlata, aviso, $$ } from './util.js';
 import { OPORTUNIDAD_ESTADOS } from './constantes.js';
 import {
@@ -28,7 +29,7 @@ export function tarjetaOportunidad(op) {
     .filter(Boolean).join(' · ');
 
   const ladoComprador = `<div class="op-lado">
-      <div class="op-rol">🙋 Quiere comprar</div>
+      <div class="op-rol">Quiere comprar</div>
       <a href="#/interesado/${c.id}"><strong>${esc(c.nombre || 'Sin nombre')}</strong></a>
       <small>Busca: ${esc(textoBusqueda(c))}</small>
       ${botonWA(c.telefono, msgComprador, 'WhatsApp al comprador')}
@@ -37,7 +38,7 @@ export function tarjetaOportunidad(op) {
   let ladoAuto;
   if (op.vehiculo) {
     ladoAuto = `<div class="op-lado">
-      <div class="op-rol">🚗 ${op.vehiculo.tenencia === 'consigna' ? 'En stock · consigna' : 'En stock · propio'}</div>
+      <div class="op-rol">${op.vehiculo.tenencia === 'consigna' ? 'En stock · consigna' : 'En stock · propio'}</div>
       <a href="#/vehiculo/${op.vehiculo.id}"><strong>${esc(etiquetaVehiculo(op.vehiculo))}</strong></a>
       ${datosAuto ? `<small>${esc(datosAuto)}</small>` : ''}
       ${otra ? `<small>Consignante: ${esc(otra.nombre)}</small>${botonWA(otra.telefono, textoParaQuienVende(otra.nombre, auto), 'WhatsApp al consignante')}`
@@ -45,7 +46,7 @@ export function tarjetaOportunidad(op) {
     </div>`;
   } else {
     ladoAuto = `<div class="op-lado">
-      <div class="op-rol">🔑 Quiere vender (todavía no está en stock)</div>
+      <div class="op-rol">Quiere vender (todavía no está en stock)</div>
       <a href="#/interesado/${op.oferente.id}"><strong>${esc(op.oferente.nombre || 'Sin nombre')}</strong></a>
       <small>Ofrece: ${esc(nombreVehiculo(auto))}${datosAuto ? ` · ${esc(datosAuto)}` : ''}</small>
       ${botonWA(op.oferente.telefono, textoParaQuienVende(op.oferente.nombre, auto), 'WhatsApp a quien vende')}
@@ -54,12 +55,12 @@ export function tarjetaOportunidad(op) {
 
   return `<article class="tarjeta oportunidad op-${op.estado}" data-clave="${esc(op.clave)}">
     <div class="op-cab">
-      ${insignia(op.estado === 'nueva' ? '🔔 Nueva' : OPORTUNIDAD_ESTADOS[op.estado], `op-e-${op.estado}`)}
+      ${insignia(op.estado === 'nueva' ? 'Nueva' : OPORTUNIDAD_ESTADOS[op.estado], `op-e-${op.estado}`)}
       ${resp.length ? `<small>Responsable: ${esc(resp.join(' y '))}</small>` : '<small>Sin responsable asignado</small>'}
     </div>
     <div class="op-cuerpo">
       ${ladoComprador}
-      <div class="op-flecha" aria-hidden="true">⇄</div>
+      <div class="op-flecha">${icono('intercambio')}</div>
       ${ladoAuto}
     </div>
     <div class="op-pie">

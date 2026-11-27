@@ -1,4 +1,5 @@
 import { filas, porId, guardar, borrar } from '../datos.js';
+import { icono } from '../iconos.js';
 import { esc, hoy, normDominio, dominioValido, uuid, aviso, confirmar, dialogo, linkWhatsApp, $$, debounce } from '../util.js';
 import { VENTA_ESTADOS, TIPOS } from '../constantes.js';
 import { etiquetaVehiculo, vehiculoPorDominio, ventaActivaDe, resumenDocs, interesadoActivo, textoBusqueda, esComprador } from '../negocio.js';
@@ -38,7 +39,7 @@ function nueva(cont) {
   const hayBorrador = Object.keys(b).length > 0;
 
   cont.innerHTML = `
-    <a class="volver" href="#/ventas">← Ventas</a>
+    <a class="volver" href="#/ventas">${icono('atras')} Ventas</a>
     <h1>Nueva venta</h1>
     ${hayBorrador ? '<p class="nota">Se recuperó un borrador sin terminar. <button class="btn btn-chico" id="descartar">Descartar borrador</button></p>' : ''}
     <form id="form" class="pila" novalidate>
@@ -94,7 +95,7 @@ function nueva(cont) {
       const r = resumenDocs(autoExistente.id);
       info.innerHTML = otra
         ? `<p class="error">Este vehículo ya tiene una venta activa. <a href="#/venta/${otra.id}">Ver esa venta</a></p>`
-        : `<p class="nota bueno">✔ <b>${esc(etiquetaVehiculo(autoExistente))}</b> ya está cargado: la venta usa sus datos y sus papeles (${r.ok}/${r.total} listos).</p>`;
+        : `<p class="nota bueno"><b>${esc(etiquetaVehiculo(autoExistente))}</b> ya está cargado: la venta usa sus datos y sus papeles (${r.ok}/${r.total} listos).</p>`;
       camposAuto.innerHTML = '';
     } else {
       info.innerHTML = d && !dominioValido(d) ? '<p class="nota">Ojo: no parece una patente argentina (ABC123 o AB123CD).</p>' : '';
@@ -178,7 +179,7 @@ function detalle(cont, id) {
     return null;
   }
   cont.innerHTML = `
-    <a class="volver" href="#/ventas">← Ventas</a>
+    <a class="volver" href="#/ventas">${icono('atras')} Ventas</a>
     <div class="cabecera"><div><h1 id="titulo"></h1><div id="sub" class="subtitulo"></div></div></div>
     <section class="tarjeta"><h2>Datos de la venta</h2><div id="f-venta"></div></section>
     <section class="tarjeta"><h2>Vehículo vendido</h2><div id="auto"></div></section>

@@ -1,4 +1,5 @@
 import { filas, guardar, recargar } from '../datos.js';
+import { icono } from '../iconos.js';
 import { esc, dialogo, aviso } from '../util.js';
 import { app } from '../estado-app.js';
 import { explicarError } from '../db.js';
@@ -20,10 +21,10 @@ export default function usuarios(cont) {
               <option value="vendedor" ${m.rol === 'vendedor' ? 'selected' : ''}>Vendedor</option>
               <option value="admin" ${m.rol === 'admin' ? 'selected' : ''}>Administrador</option></select></td>
             <td data-e="Activo"><label class="check"><input type="checkbox" data-campo="activo" ${m.activo ? 'checked' : ''} ${yo ? 'disabled' : ''}> Activo</label></td>
-            <td><button class="btn btn-chico" data-clave="${m.user_id}">🔑 Nueva contraseña</button></td>
+            <td><button class="btn btn-chico" data-clave="${m.user_id}">${icono('clave')} Nueva contraseña</button></td>
           </tr>`;
         }).join('')}</tbody></table></div>
-      <p class="chico">¿Alguien se olvidó la contraseña? Tocá <b>🔑 Nueva contraseña</b> en su fila, inventale una y pasásela. Después la puede cambiar en <b>Mi cuenta</b>.</p>`;
+      <p class="chico">¿Alguien se olvidó la contraseña? Tocá <b>Nueva contraseña</b> en su fila, inventale una y pasásela. Después la puede cambiar en <b>Mi cuenta</b>.</p>`;
     cont.querySelector('#nuevo').onclick = nuevo;
     for (const b of cont.querySelectorAll('[data-clave]')) b.onclick = () => nuevaClave(b.dataset.clave);
     for (const el of cont.querySelectorAll('[data-campo]')) {

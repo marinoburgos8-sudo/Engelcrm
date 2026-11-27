@@ -1,4 +1,5 @@
 import { filas, guardar } from '../datos.js';
+import { icono } from '../iconos.js';
 import { esc, normTexto, fmtFecha, hoy, dialogo, uuid, aCSV, descargarBlob, linkWhatsApp, diasHasta } from '../util.js';
 import { INTERESADO_TIPOS, ORIGENES, estadoInteresado } from '../constantes.js';
 import {
@@ -20,7 +21,7 @@ export default function interesados(cont) {
     <div class="cabecera">
       <h1>Interesados</h1>
       <div class="acciones">
-        <button class="btn" id="csv">⬇ CSV</button>
+        <button class="btn" id="csv">${icono('descargar')} CSV</button>
         <button class="btn btn-primario" id="nuevo">+ Nuevo interesado</button>
       </div>
     </div>

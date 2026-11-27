@@ -1,4 +1,5 @@
 import { filas, guardar } from '../datos.js';
+import { icono } from '../iconos.js';
 import { esc, fmtKm, fmtPlata, normDominio, dominioValido, dialogo, uuid, aCSV, descargarBlob, hoy, normTexto, aviso } from '../util.js';
 import { TIPOS } from '../constantes.js';
 import { estadoVehiculo, nombreVehiculo, resumenDocs, vehiculoPorDominio, interesadosPara } from '../negocio.js';
@@ -12,7 +13,7 @@ export default function vehiculos(cont) {
     <div class="cabecera">
       <h1>Vehículos</h1>
       <div class="acciones">
-        <button class="btn" id="csv">⬇ CSV</button>
+        <button class="btn" id="csv">${icono('descargar')} CSV</button>
         <button class="btn btn-primario" id="nuevo">+ Cargar vehículo</button>
       </div>
     </div>
@@ -44,7 +45,7 @@ export default function vehiculos(cont) {
       const foto = fotosDe(v.id)[0];
       const nInt = e.clave === 'stock' ? interesadosPara(v).length : 0;
       return `<a class="tarjeta auto" href="#/vehiculo/${v.id}">
-        <div class="auto-foto">${foto ? `<img src="${esc(app.motor.urlPublica('fotos', foto.path))}" alt="" loading="lazy">` : `<span>${v.tipo === 'moto' ? '🏍️' : '🚗'}</span>`}</div>
+        <div class="auto-foto">${foto ? `<img src="${esc(app.motor.urlPublica('fotos', foto.path))}" alt="" loading="lazy">` : icono('auto', 'ic-vacio')}</div>
         <div class="auto-info">
           <strong>${esc(nombreVehiculo(v))}</strong>
           <div class="dominio">${esc(fmtDominio(v.dominio) || 'Sin dominio')}</div>

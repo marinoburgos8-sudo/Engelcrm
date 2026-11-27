@@ -160,11 +160,11 @@ export function linkCatalogo(vehiculoId) {
 
 function lineasAuto(v) {
   const l = [];
-  if (v.anio) l.push(`📅 Año: ${v.anio}`);
-  if (v.km != null && v.km !== '') l.push(`🛣️ Kilometraje: ${fmtKm(v.km)}`);
+  if (v.anio) l.push(`Año: ${v.anio}`);
+  if (v.km != null && v.km !== '') l.push(`Kilometraje: ${fmtKm(v.km)}`);
   const motor = [v.combustible, v.transmision].filter(Boolean).join(' · ');
-  if (motor) l.push(`⛽ ${motor}`);
-  if (v.color) l.push(`🎨 Color: ${v.color}`);
+  if (motor) l.push(`Motor: ${motor}`);
+  if (v.color) l.push(`Color: ${v.color}`);
   return l;
 }
 const precioTexto = v => (v.precio_consultar || v.precio == null ? 'Consultar' : fmtPlata(v.precio, v.moneda));
@@ -185,13 +185,13 @@ export function textoMarketplace(v) {
   const wa = config('whatsapp');
   const dir = config('direccion');
   return [
-    `🚗 ${tituloPublicacion(v)}`,
-    `💲 Precio: ${precioTexto(v)}`, '',
+    tituloPublicacion(v),
+    `Precio: ${precioTexto(v)}`, '',
     ...lineasAuto(v), '',
     v.descripcion || '', '',
-    dir ? `📍 ${dir}` : '',
-    wa ? `📲 WhatsApp: ${wa}` : '',
-    v.publicado ? `🔗 Más fotos: ${linkCatalogo(v.id)}` : '',
+    dir ? `Dirección: ${dir}` : '',
+    wa ? `WhatsApp: ${wa}` : '',
+    v.publicado ? `Más fotos: ${linkCatalogo(v.id)}` : '',
   ].filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n').trim();
 }
 export function textoParaInteresado(i, autos) {
