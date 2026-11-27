@@ -20,6 +20,13 @@ update miembros set activo = true, nombre = 'Juan' where email = 'vendedor@engel
 do $$ begin
   assert (select activo from miembros where email = 'vendedor@engel.com'), 'el admin puede activar usuarios';
 end $$;
+reset role;
+do $$ begin
+  assert (select email_confirmed_at from auth.users where email = 'vendedor@engel.com') is not null, 'al activarlo queda confirmado';
+  assert (select email_confirmed_at from auth.users where email = 'admin@engel.com') is not null, 'el primer usuario queda confirmado';
+  assert (select email_confirmed_at from auth.users where email = 'extrano@otro.com') is null, 'un inactivo no se confirma';
+end $$;
+set local role authenticated;
 
 -- El admin no se puede sacar el rol a si mismo
 do $$ begin
@@ -172,7 +179,7 @@ do $$ begin
   end;
   assert jsonb_array_length(catalogo_publico()) = 2, 'anon ve el catalogo';
   assert catalogo_config()->>'nombre' is not null, 'anon ve el nombre de la concesionaria';
-  assert version_esquema() = 3;
+  assert version_esquema() = 4;
 end $$;
 
 rollback;

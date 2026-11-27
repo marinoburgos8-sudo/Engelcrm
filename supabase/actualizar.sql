@@ -422,6 +422,24 @@ create policy admin on public.config for all to authenticated
 drop policy if exists ver on public.auditoria;
 create policy ver on public.auditoria for select to authenticated using (public.es_miembro());
 
+-- Un usuario ACTIVO queda confirmado en Supabase Auth, aunque este prendido
+-- "Confirm email" (asi el administrador no depende de mails de confirmacion).
+create or replace function public.confirmar_si_activo() returns trigger
+language plpgsql security definer set search_path = public, auth as $$
+begin
+  if new.activo then
+    update auth.users set email_confirmed_at = coalesce(email_confirmed_at, now())
+    where id = new.user_id and email_confirmed_at is null;
+  end if;
+  return new;
+end $$;
+drop trigger if exists confirmar_si_activo on public.miembros;
+create trigger confirmar_si_activo after insert or update of activo on public.miembros
+  for each row execute function public.confirmar_si_activo();
+-- Los que ya estaban activos y quedaron sin confirmar
+update auth.users set email_confirmed_at = now()
+where email_confirmed_at is null and id in (select user_id from public.miembros where activo);
+
 -- Un administrador no se puede quitar a si mismo el rol ni desactivarse
 create or replace function public.proteger_admin() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -446,7 +464,8 @@ begin
   if length(coalesce(p_clave, '')) < 6 then
     raise exception 'La contraseña tiene que tener al menos 6 caracteres';
   end if;
-  update auth.users set encrypted_password = crypt(p_clave, gen_salt('bf')), updated_at = now()
+  update auth.users set encrypted_password = crypt(p_clave, gen_salt('bf')), updated_at = now(),
+         email_confirmed_at = coalesce(email_confirmed_at, now())
   where id = p_usuario;
   if not found then
     raise exception 'Usuario no encontrado';
@@ -505,7 +524,7 @@ $$;
 -- Version del esquema (la web avisa si la base quedo atras)
 -- ---------------------------------------------------------------------
 create or replace function public.version_esquema() returns int
-language sql immutable as $$ select 3 $$;
+language sql immutable as $$ select 4 $$;
 
 revoke all on function public.catalogo_publico() from public;
 revoke all on function public.catalogo_config() from public;
