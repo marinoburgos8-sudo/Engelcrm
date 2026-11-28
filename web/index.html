@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#1b2a41">
+  <meta name="theme-color" content="#383d60">
   <title>Engel CRM</title>
-  <link rel="icon" href="img/icono.svg" type="image/svg+xml">
+  <link rel="icon" href="img/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="stylesheet" href="css/estilos.css">
 </head>
 <body>
@@ -14,7 +15,7 @@
 
   <section id="login" class="pantalla-centro" hidden>
     <form id="form-login" class="tarjeta login">
-      <div class="login-marca">Engel<small>Automotores</small></div>
+      <img class="login-logo" src="img/logo-256.png" alt="Engel Automotores" width="132" height="132">
       <h1>Ingreso al CRM</h1>
       <p id="login-demo" class="nota" hidden>Modo prueba: los datos quedan guardados solo en este navegador. Entrá con cualquier email y contraseña.</p>
       <div class="campo"><label for="email">Email</label><input id="email" type="email" autocomplete="username" required></div>
@@ -46,7 +47,7 @@
   <div id="app" hidden>
     <header class="barra">
       <button id="btn-menu" class="btn-icono menu-movil" aria-label="Abrir menú" aria-expanded="false"><i data-ic="menu"></i></button>
-      <a href="#/panel" class="marca" aria-label="Engel Automotores, inicio"><span class="marca-texto">Engel<small>Automotores</small></span><span class="marca-sep"></span><span class="marca-crm">CRM</span></a>
+      <a href="#/panel" class="marca" aria-label="Engel Automotores, inicio"><img class="logo-barra" src="img/logo-128.png" alt="" width="44" height="44"><span class="marca-texto">Engel<small>Automotores</small></span><span class="marca-sep"></span><span class="marca-crm">CRM</span></a>
       <span id="estado-guardado" class="guardado" aria-live="polite"></span>
     </header>
     <div id="avisos-fijos"></div>
