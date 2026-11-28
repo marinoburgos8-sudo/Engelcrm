@@ -1,13 +1,13 @@
 /* Catalogo publico */
 /* COLORES DE LA MARCA: los mismos que en estilos.css */
 :root {
-  --azul: #1b2a41; --acento: #b3202a; --texto: #1f2933; --suave: #5b6670; --borde: #e1e5ea;
+  --azul: #383d60; --acento: #e9a542; --precio: #383d60; --texto: #1f2933; --suave: #5b6670; --borde: #e1e5ea;
   --fondo: #f3f4f6; --tarjeta: #fff; --wa: #1a7d47; color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --azul: #0f1c2e; --acento: #ff6b74; --texto: #e6e9ec; --suave: #a2acb7; --borde: #2b333d; --fondo: #0f1317; --tarjeta: #171c22; --wa: #1a7d47; color-scheme: dark; }
+  :root:not([data-theme="light"]) { --azul: #262a43; --acento: #e9a542; --precio: #f0b45c; --texto: #e6e9ec; --suave: #a2acb7; --borde: #2b333d; --fondo: #0f1317; --tarjeta: #171c22; --wa: #1a7d47; color-scheme: dark; }
 }
-:root[data-theme="dark"] { --azul: #0f1c2e; --acento: #ff6b74; --texto: #e6e9ec; --suave: #a2acb7; --borde: #2b333d; --fondo: #0f1317; --tarjeta: #171c22; --wa: #1a7d47; color-scheme: dark; }
+:root[data-theme="dark"] { --azul: #262a43; --acento: #e9a542; --precio: #f0b45c; --texto: #e6e9ec; --suave: #a2acb7; --borde: #2b333d; --fondo: #0f1317; --tarjeta: #171c22; --wa: #1a7d47; color-scheme: dark; }
 
 * { box-sizing: border-box; }
 body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--texto); background: var(--fondo); overflow-x: hidden; }
@@ -40,7 +40,7 @@ main.cont { padding-top: 1rem; padding-bottom: 3rem; min-height: 60vh; }
 .auto-txt { padding: .8rem 1rem 1rem; }
 .auto-txt h2 { font-size: 1.05rem; margin: 0 0 .2rem; line-height: 1.3; }
 .datos { color: var(--suave); font-size: .9rem; }
-.precio { font-weight: 700; font-size: 1.2rem; margin-top: .4rem; color: var(--acento); }
+.precio { font-weight: 700; font-size: 1.2rem; margin-top: .4rem; color: var(--precio); }
 .precio.grande { font-size: 1.7rem; margin: .2rem 0 1rem; }
 
 .volver { display: inline-block; margin-bottom: .8rem; text-decoration: none; color: var(--suave); }
@@ -76,3 +76,4 @@ main.cont { padding-top: 1rem; padding-bottom: 3rem; min-height: 60vh; }
 .ic-vacio { width: 30%; height: 30%; color: var(--suave); stroke-width: 1.2; opacity: .5; }
 .pie .ic { color: var(--suave); margin-right: .3rem; }
 .volver { display: inline-flex; align-items: center; gap: .35rem; }
+.cab-logo { width: 44px; height: 44px; display: block; flex: 0 0 auto; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .25)); }

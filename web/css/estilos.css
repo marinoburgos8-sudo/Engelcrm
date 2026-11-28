@@ -2,15 +2,16 @@
 
 /* COLORES DE LA MARCA: cambiar solo estas tres lineas */
 :root {
-  --marca: #1b2a41;        /* barra superior */
-  --marca-acento: #b3202a; /* linea bajo la barra y detalles */
+  --marca: #383d60;        /* azul Engel: barra superior */
+  --marca-acento: #e9a542; /* naranja Engel: linea bajo la barra y detalles */
+  --marca-celeste: #60b3c1;/* celeste Engel */
   --marca-texto: #ffffff;  /* texto sobre la barra */
 }
 
 /* Modo claro */
 :root {
-  --enfasis: #1b2a41; --enfasis-fondo: #e8edf4; --link: #2c5a8c;
-  --primario: #1b2a41; --primario-texto: #ffffff; --primario-hover: #2a3d5a;
+  --enfasis: #383d60; --enfasis-fondo: #eceef5; --link: #236e7d;
+  --primario: #383d60; --primario-texto: #ffffff; --primario-hover: #2c3150;
   --rojo: #b42318; --rojo-claro: #fdecea; --naranja: #9a4a06; --naranja-claro: #fff3e0;
   --verde: #18794e; --verde-claro: #e5f4ec; --contador: #c62828; --wa: #1a7d47;
   --texto: #1c2430; --texto-suave: #5d6875; --borde: #e1e5ea; --borde-fuerte: #c9d0d8;
@@ -25,8 +26,8 @@
 /* Modo oscuro (automatico segun el celular/compu) */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-  --enfasis: #b3cdee; --enfasis-fondo: #1c2838; --link: #8db7e8;
-  --primario: #3b6aa3; --primario-texto: #ffffff; --primario-hover: #4677b3;
+  --enfasis: #c9cdea; --enfasis-fondo: #23273b; --link: #86cfdb;
+  --primario: #4d5a9a; --primario-texto: #ffffff; --primario-hover: #5966a8;
   --rojo: #ff9b92; --rojo-claro: #3b1d1d; --naranja: #f5b456; --naranja-claro: #3a2b12;
   --verde: #7fd1a0; --verde-claro: #17321f; --contador: #d93a3a; --wa: #1a7d47;
   --texto: #e6e9ed; --texto-suave: #a2acb7; --borde: #2b333d; --borde-fuerte: #3a4450;
@@ -36,8 +37,8 @@
   }
 }
 :root[data-theme="dark"] {
-  --enfasis: #b3cdee; --enfasis-fondo: #1c2838; --link: #8db7e8;
-  --primario: #3b6aa3; --primario-texto: #ffffff; --primario-hover: #4677b3;
+  --enfasis: #c9cdea; --enfasis-fondo: #23273b; --link: #86cfdb;
+  --primario: #4d5a9a; --primario-texto: #ffffff; --primario-hover: #5966a8;
   --rojo: #ff9b92; --rojo-claro: #3b1d1d; --naranja: #f5b456; --naranja-claro: #3a2b12;
   --verde: #7fd1a0; --verde-claro: #17321f; --contador: #d93a3a; --wa: #1a7d47;
   --texto: #e6e9ed; --texto-suave: #a2acb7; --borde: #2b333d; --borde-fuerte: #3a4450;
@@ -122,7 +123,7 @@ input[type=checkbox] { width: 20px; height: 20px; min-height: 0; accent-color: v
   background: var(--marca); color: var(--marca-texto); padding: .45rem 16px; padding-top: max(.45rem, env(safe-area-inset-top));
   min-height: 54px; border-bottom: 3px solid var(--marca-acento);
 }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .barra { background: #0f1c2e; } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .barra { background: #262a43; } }
 .marca { display: flex; align-items: center; gap: .6rem; color: var(--marca-texto); text-decoration: none; }
 .marca img { height: 34px; width: auto; display: block; }
 .marca-texto { font-weight: 700; letter-spacing: .14em; font-size: 1rem; text-transform: uppercase; line-height: 1.1; }
@@ -337,3 +338,7 @@ main { margin-left: var(--menu-ancho); padding: 1rem 16px 4rem; max-width: calc(
 .bloque h2 .contador { margin-left: auto; }
 .bloque.alerta, .bloque.bueno { border-left-width: 3px; }
 .bloque h2 { flex-wrap: nowrap; align-items: flex-start; justify-content: space-between; }
+
+/* --- Logo --- */
+.logo-barra { width: 44px; height: 44px; display: block; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .25)); }
+.login-logo { width: 132px; height: 132px; margin: .2rem auto 0; display: block; }

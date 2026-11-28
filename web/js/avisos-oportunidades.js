@@ -37,7 +37,7 @@ export function crearAvisador(userId) {
 function notificar(titulo, cuerpo) {
   if (!('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return;
   try {
-    const n = new Notification(titulo, { body: cuerpo, icon: 'img/icono.svg', tag: 'engel-oportunidad' });
+    const n = new Notification(titulo, { body: cuerpo, icon: 'img/favicon.png', tag: 'engel-oportunidad' });
     n.onclick = () => { window.focus(); location.hash = '#/oportunidades'; n.close(); };
   } catch { /* algunos celulares no permiten notificaciones sin instalar la app */ }
 }
