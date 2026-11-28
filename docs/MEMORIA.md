@@ -186,3 +186,29 @@ La idea es la misma (CRM interno), sumando cada vez mas cosas. Lo primero:
 - Pendiente: integracion real con la API de MercadoLibre (necesita app en
   developers.mercadolibre.com.ar + una funcion en Supabase/Cloudflare para
   guardar el token), precios de compra/gastos solo admin, importar datos de la v1.
+
+## 9. Estado al 28/11/2026 (en produccion)
+
+- **Funcionando**: Supabase (proyecto en Sao Paulo, esquema version 4) +
+  Cloudflare Pages. El usuario ya entra con su administrador y otro usuario.
+- **Rama de produccion**: `claude/brave-cray-eeo5fq` (todavia no existe
+  `main`). Cloudflare publica esa rama y la accion "Base de datos" tambien
+  corre en ella. Si se crea `main`, cambiar la rama en Cloudflare.
+- Secreto `SUPABASE_DB_URL` cargado en GitHub (Session pooler). Si falla
+  "password authentication failed", revisar corchetes/espacios o resetear la
+  contraseña de la base (solo letras y numeros).
+- Clave publica `sb_publishable_...` en `web/js/config.js` (supabase-js 2.58.0).
+- Usuarios: activar en el CRM confirma el usuario en Auth (aunque "Confirm
+  email" este prendido). El admin puede poner contraseña nueva desde Usuarios.
+- Marca: logo en `web/img/logo-*.png`; colores azul #383d60, naranja #e9a542,
+  celeste #60b3c1 (variables al principio de `estilos.css` y `catalogo.css`).
+  Estilo formal, sin emojis (iconos de linea en `web/js/iconos.js`).
+
+### Pendientes conversados
+- Dominio propio (ej. engelautomotores.com.ar): ver si ya tienen uno.
+- Crear la rama `main`.
+- Importar datos del CRM v1 (si hay copia).
+- Publicacion directa en MercadoLibre (API).
+- Avisos al celular con el CRM cerrado (web push).
+- Configurar "Site URL" y "Redirect URLs" en Supabase para el mail de
+  recuperacion (si no se hizo).
