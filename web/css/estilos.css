@@ -183,7 +183,17 @@ main { margin-left: var(--menu-ancho); padding: 1rem 16px 4rem; max-width: calc(
 .insignia.gris, .insignia.archivado, .insignia.p-no, .insignia.p-finalizado, .insignia.perdido { background: var(--fondo); color: var(--texto-suave); }
 .insignias { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .4rem; }
 .contador:not(:empty) { background: var(--contador); color: #fff; border-radius: 99px; font-size: .72rem; padding: .05rem .45rem; font-weight: 700; }
-.dominio { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-weight: 600; letter-spacing: .03em; font-size: .9rem; }
+/* Dominio: etiqueta celeste (color del logo) para identificarlo rapido */
+.dominio {
+  display: inline-block; font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-weight: 700;
+  letter-spacing: .06em; font-size: .86rem; line-height: 1.35; white-space: nowrap;
+  background: var(--marca-celeste); color: #141a2e; padding: .05rem .45rem; border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--marca-celeste) 70%, #000);
+  text-decoration: none; vertical-align: .05em;
+}
+a .dominio { text-decoration: none; }
+h2 .dominio { font-size: .9rem; letter-spacing: .08em; }
+#subtitulo .dominio { font-size: .95rem; }
 
 /* --- Panel --- */
 .numeros { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .7rem; margin-bottom: 1rem; }

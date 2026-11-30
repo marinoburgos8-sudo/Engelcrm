@@ -4,9 +4,9 @@ import { esc, linkWhatsApp, confirmar, sumarDias, hoy, copiar, aviso, uuid, dial
 import {
   INTERESADO_ESTADOS, INTERESADO_TIPOS, ORIGENES, TIPOS, COMBUSTIBLES, TRANSMISIONES, estadoInteresado,
 } from '../constantes.js';
-import {
+import { etiquetaHTML,
   autosPara, oferentesPara, compradoresPara, tieneBusqueda, linkCatalogo, interesadoActivo, esOferente,
-  armarOportunidad, etiquetaVehiculo,
+  armarOportunidad, 
 } from '../negocio.js';
 import { camposHTML, enlazar, refrescarCampos, redibujarSiLibre } from '../componentes.js';
 import { tarjetaOportunidad, enlazarOportunidades } from '../oportunidad-ui.js';
@@ -142,7 +142,7 @@ export default function interesado(cont, [id]) {
     const el = cont.querySelector('#ingreso');
     const v = i.vehiculo_id && porId('vehiculos', i.vehiculo_id);
     el.innerHTML = v
-      ? `<p class="nota bueno">Ya ingresó al stock: <a href="#/vehiculo/${v.id}">${esc(etiquetaVehiculo(v))}</a></p>`
+      ? `<p class="nota bueno">Ya ingresó al stock: <a href="#/vehiculo/${v.id}">${etiquetaHTML(v)}</a></p>`
       : '<button class="btn btn-primario" id="ingresar">Ingresar al stock (consigna o compra)</button>';
     el.querySelector('#ingresar')?.addEventListener('click', () => ingresarAlStock(id));
   };

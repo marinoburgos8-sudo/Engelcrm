@@ -6,7 +6,7 @@ import {
   esc, debounce, fmtNum, leerNum, normDominio, fmtDominio, aviso, uuid, achicarImagen,
   nombreArchivoSeguro, cargarJSZip, descargarBlob, confirmar, $$,
 } from './util.js';
-import { etiquetaVehiculo } from './negocio.js';
+import { etiquetaHTML } from './negocio.js';
 import { explicarError } from './db.js';
 import { app } from './estado-app.js';
 
@@ -129,7 +129,7 @@ export function buscadorDominio(input, { alElegir, filtro = () => true } = {}) {
     opciones = filas('vehiculos').filter(filtro).filter(v =>
       (q && normDominio(v.dominio).includes(q)) || (qt.length > 2 && `${v.marca} ${v.modelo}`.toLowerCase().includes(qt))).slice(0, 8);
     sel = -1;
-    lista.innerHTML = opciones.map((v, i) => `<li data-i="${i}">${esc(etiquetaVehiculo(v))}</li>`).join('');
+    lista.innerHTML = opciones.map((v, i) => `<li data-i="${i}">${etiquetaHTML(v)}</li>`).join('');
     lista.hidden = !opciones.length;
   };
   const elegir = i => {
@@ -331,5 +331,5 @@ export async function zipFotos(vehiculoId) {
 }
 
 export const insignia = (texto, clase = '') => `<span class="insignia ${clase}">${esc(texto)}</span>`;
-export const linkVehiculo = v => `<a href="#/vehiculo/${v.id}">${esc(etiquetaVehiculo(v))}</a>`;
+export const linkVehiculo = v => `<a href="#/vehiculo/${v.id}">${etiquetaHTML(v)}</a>`;
 export { fmtDominio };

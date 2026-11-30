@@ -2,7 +2,7 @@ import { filas, porId, buscar } from '../datos.js';
 import { icono } from '../iconos.js';
 import { esc, fmtFecha, diasHasta, normTexto, normDominio, aCSV, descargarBlob, hoy } from '../util.js';
 import { VENTA_ESTADOS } from '../constantes.js';
-import { etiquetaVehiculo, resumenDocs } from '../negocio.js';
+import { etiquetaHTML, etiquetaVehiculo, resumenDocs } from '../negocio.js';
 import { insignia } from '../componentes.js';
 
 const filtro = { texto: '', estado: 'activas' };
@@ -55,7 +55,7 @@ export default function ventas(cont) {
         const vend = buscar('miembros', m => m.user_id === s.vendedor_id);
         return `<tr data-href="#/venta/${s.id}">
           <td data-e="Fecha">${fmtFecha(s.fecha_venta)}</td>
-          <td data-e="Vehículo"><a href="#/venta/${s.id}">${esc(etiquetaVehiculo(v))}</a>${nPerm ? ` <small>+${nPerm} permuta${nPerm > 1 ? 's' : ''}</small>` : ''}</td>
+          <td data-e="Vehículo"><a href="#/venta/${s.id}">${etiquetaHTML(v)}</a>${nPerm ? ` <small>+${nPerm} permuta${nPerm > 1 ? 's' : ''}</small>` : ''}</td>
           <td data-e="Cliente">${esc(s.cliente_nombre)}${vend ? `<br><small>Vendió: ${esc(vend.nombre)}</small>` : ''}</td>
           <td data-e="Entrega" class="${claseEnt}">${fmtFecha(s.fecha_entrega)}</td>
           <td data-e="Estado">${insignia(VENTA_ESTADOS[s.estado], s.estado)}</td>

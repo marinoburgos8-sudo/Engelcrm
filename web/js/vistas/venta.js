@@ -2,7 +2,7 @@ import { filas, porId, guardar, borrar } from '../datos.js';
 import { icono } from '../iconos.js';
 import { esc, hoy, normDominio, dominioValido, uuid, aviso, confirmar, dialogo, linkWhatsApp, $$, debounce } from '../util.js';
 import { VENTA_ESTADOS, TIPOS } from '../constantes.js';
-import { etiquetaVehiculo, vehiculoPorDominio, ventaActivaDe, resumenDocs, interesadoActivo, textoBusqueda, esComprador } from '../negocio.js';
+import { etiquetaHTML, etiquetaVehiculo, vehiculoPorDominio, ventaActivaDe, resumenDocs, interesadoActivo, textoBusqueda, esComprador } from '../negocio.js';
 import {
   camposHTML, enlazar, refrescarCampos, documentacionHTML, enlazarDocumentacion, buscadorDominio, redibujarSiLibre, insignia,
 } from '../componentes.js';
@@ -95,7 +95,7 @@ function nueva(cont) {
       const r = resumenDocs(autoExistente.id);
       info.innerHTML = otra
         ? `<p class="error">Este vehículo ya tiene una venta activa. <a href="#/venta/${otra.id}">Ver esa venta</a></p>`
-        : `<p class="nota bueno"><b>${esc(etiquetaVehiculo(autoExistente))}</b> ya está cargado: la venta usa sus datos y sus papeles (${r.ok}/${r.total} listos).</p>`;
+        : `<p class="nota bueno"><b>${etiquetaHTML(autoExistente)}</b> ya está cargado: la venta usa sus datos y sus papeles (${r.ok}/${r.total} listos).</p>`;
       camposAuto.innerHTML = '';
     } else {
       info.innerHTML = d && !dominioValido(d) ? '<p class="nota">Ojo: no parece una patente argentina (ABC123 o AB123CD).</p>' : '';
@@ -224,7 +224,7 @@ function detalle(cont, id) {
   const dibujarAuto = () => {
     const s = porId('ventas', id);
     const v = porId('vehiculos', s.vehiculo_id);
-    autoCont.innerHTML = `<p><a href="#/vehiculo/${v.id}"><b>${esc(etiquetaVehiculo(v))}</b></a>
+    autoCont.innerHTML = `<p><a href="#/vehiculo/${v.id}"><b>${etiquetaHTML(v)}</b></a>
       · ${v.tenencia === 'consigna' ? `Consigna${v.titular ? ` de ${esc(v.titular)}` : ''}` : 'Propio'}
       · <a href="#/vehiculo/${v.id}">Editar datos del auto</a></p>
       <h3>Papeles</h3><div class="docs-cont">${documentacionHTML(v.id)}</div>`;
@@ -238,7 +238,7 @@ function detalle(cont, id) {
       const v = porId('vehiculos', p.vehiculo_id);
       const r = resumenDocs(p.vehiculo_id);
       return `<details class="permuta" data-perm="${p.id}">
-        <summary><b>${esc(etiquetaVehiculo(v))}</b> ${insignia(`Papeles ${r.ok}/${r.total}`, r.completo ? 'ok' : 'pendiente')}</summary>
+        <summary><b>${etiquetaHTML(v)}</b> ${insignia(`Papeles ${r.ok}/${r.total}`, r.completo ? 'ok' : 'pendiente')}</summary>
         <p><a href="#/vehiculo/${p.vehiculo_id}">Ver / editar el auto</a> · <button class="btn btn-chico" data-quitar="${p.id}">Quitar permuta</button></p>
         <div class="docs-cont" data-veh="${p.vehiculo_id}">${documentacionHTML(p.vehiculo_id)}</div>
       </details>`;

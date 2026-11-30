@@ -1,7 +1,7 @@
 import { filas, porId } from '../datos.js';
 import { esc, fmtFecha, diasHasta, hoy, copiar, aviso } from '../util.js';
-import {
-  enStock, etiquetaVehiculo, ventaActivaDe, resumenDocs, interesadoActivo, textoBusqueda, textoOferta, linkCatalogo,
+import { etiquetaHTML,
+  enStock, ventaActivaDe, resumenDocs, interesadoActivo, textoBusqueda, textoOferta, linkCatalogo,
   esOferente, autoDeOportunidad, nombreVehiculo,
 } from '../negocio.js';
 import { oportunidadesNuevasDe } from '../avisos-oportunidades.js';
@@ -23,7 +23,7 @@ export default function panel(cont) {
     const papeles = activas.map(s => ({ s, r: resumenDocs(s.vehiculo_id) })).filter(x => !x.r.completo);
 
     const linea = (href, texto, extra = '') => `<li><a href="${href}">${texto}</a>${extra}</li>`;
-    const nombreVenta = s => `${esc(etiquetaVehiculo(porId('vehiculos', s.vehiculo_id)))} — ${esc(s.cliente_nombre || 'sin cliente')}`;
+    const nombreVenta = s => `${etiquetaHTML(porId('vehiculos', s.vehiculo_id))} — ${esc(s.cliente_nombre || 'sin cliente')}`;
 
     cont.innerHTML = `
       <h1>Hola${app.miembro?.nombre ? ', ' + esc(app.miembro.nombre) : ''}</h1>
@@ -46,11 +46,11 @@ export default function panel(cont) {
         ${bloque('Entregas vencidas', vencidas.map(s => linea(`#/venta/${s.id}`, nombreVenta(s), ` <span class="rojo">· era el ${fmtFecha(s.fecha_entrega)}</span>`)), 'alerta')}
         ${bloque('Entregas de los próximos 7 días', proximas.map(s => linea(`#/venta/${s.id}`, nombreVenta(s), ` · ${fmtFecha(s.fecha_entrega)}`)))}
         ${bloque('Oportunidades nuevas para contactar', nuevas.map(op => linea('#/oportunidades',
-          `${esc(op.comprador.nombre || 'Un cliente')} — ${esc(op.vehiculo ? etiquetaVehiculo(op.vehiculo) : nombreVehiculo(autoDeOportunidad(op)))}`,
+          `${esc(op.comprador.nombre || 'Un cliente')} — ${op.vehiculo ? etiquetaHTML(op.vehiculo) : esc(nombreVehiculo(autoDeOportunidad(op)))}`,
           op.oferente ? ` · lo vende ${esc(op.oferente.nombre || 'un particular')}` : op.vehiculo.tenencia === 'consigna' ? ' · en consigna' : ' · en stock')), 'bueno')}
         ${bloque('Interesados para contactar hoy', llamar.map(i => linea(`#/interesado/${i.id}`, esc(i.nombre || 'Sin nombre'),
           ` · ${esc(esOferente(i) ? 'vende: ' + textoOferta(i) : textoBusqueda(i))}`)))}
-        ${bloque('Vendidos que siguen publicados', despublicar.map(v => linea(`#/vehiculo/${v.id}/publicar`, esc(etiquetaVehiculo(v)),
+        ${bloque('Vendidos que siguen publicados', despublicar.map(v => linea(`#/vehiculo/${v.id}/publicar`, etiquetaHTML(v),
           ` · pausar en ${[v.ml_estado === 'publicado' && 'MercadoLibre', v.mp_estado === 'publicado' && 'Marketplace'].filter(Boolean).join(' y ')}`)), 'alerta')}
         ${bloque('Ventas con papeles pendientes', papeles.map(x => linea(`#/venta/${x.s.id}`, nombreVenta(x.s), ` · ${x.r.ok}/${x.r.total} listos`)))}
       </div>`;
