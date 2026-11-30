@@ -48,7 +48,7 @@ const DEFAULTS = {
   }),
   documentos: () => ({ estado: 'faltante', observaciones: '' }),
   infracciones: () => ({ dominio: '', municipio: '', cantidad: 1, estado: 'impaga', responsable: '', detalles: '' }),
-  archivos: () => ({ item: 'otros', nombre: '', tamano: null, tipo_mime: '' }),
+  archivos: () => ({ item: 'otros', nombre: '', tamano: null, tipo_mime: '', huella: null }),
   fotos: () => ({ orden: 0 }),
   municipios: () => ({ nombre: '', url: '', orden: 0 }),
 };
@@ -186,7 +186,7 @@ export function crearMotor() {
     },
 
     async rpc(nombre) {
-      if (nombre === 'version_esquema') return 4;
+      if (nombre === 'version_esquema') return 5;
       if (nombre === 'admin_cambiar_clave') return null;
       if (nombre === 'catalogo_config') {
         return Object.fromEntries(db.config.filter(c => ['nombre', 'whatsapp', 'direccion', 'instagram', 'texto_catalogo'].includes(c.clave)).map(c => [c.clave, c.valor]));

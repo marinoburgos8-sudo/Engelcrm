@@ -563,15 +563,25 @@ export default function importar(cont) {
     const res = $('#docs-res');
     let ok = 0;
     let repetidos = 0;
+    let movidos = 0;
     const faltan = new Map(); // patente -> cantidad de archivos
     const sinPatente = [];
     const errores = [];
     const vistos = new Set();
-    const huella = async f => {
+    const huella = async blob => {
       try {
-        const h = await crypto.subtle.digest('SHA-256', await f.arrayBuffer());
+        const h = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
         return [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join('');
-      } catch { return `${f.size}`; }
+      } catch { return `tam-${blob.size}`; }
+    };
+    // Huella de un archivo ya subido (los viejos no la tienen guardada: se calcula una vez)
+    const huellaGuardada = async x => {
+      if (x.huella) return x.huella;
+      try {
+        const h = await huella(await app.motor.bajarArchivo('documentos', x.path));
+        guardar('archivos', { id: x.id, huella: h });
+        return h;
+      } catch { return null; }
     };
     res.innerHTML = `<p class="chico">Revisando ${files.length} archivo${files.length === 1 ? '' : 's'}…</p>`;
     for (const [i, f] of files.entries()) {
@@ -580,16 +590,29 @@ export default function importar(cont) {
       const v = vehiculoPorDominio(pat.dominio);
       if (!v) { faltan.set(pat.dominio, (faltan.get(pat.dominio) || 0) + 1); continue; }
       // Repetidos: mismo contenido para el mismo vehiculo (en esta tanda o ya subido)
-      const k = `${v.id}:${await huella(f)}`;
-      const yaSubido = filas('archivos').some(x => x.vehiculo_id === v.id && Number(x.tamano) === f.size);
-      if (vistos.has(k) || yaSubido) { repetidos++; continue; }
-      vistos.add(k);
+      const h = await huella(f);
+      const k = `${v.id}:${h}`;
       const item = itemDeArchivo(f.name);
+      if (vistos.has(k)) { repetidos++; continue; }
+      vistos.add(k);
+      let yaSubido = null;
+      for (const x of filas('archivos').filter(y => y.vehiculo_id === v.id && Number(y.tamano) === f.size)) {
+        if (await huellaGuardada(x) === h) { yaSubido = x; break; }
+      }
+      if (yaSubido) {
+        // Ya estaba (ej. en "Otros" como "Documento 1"): si ahora se sabe el papel, se mueve ahi
+        if (item !== 'otros' && yaSubido.item !== item) {
+          guardar('archivos', { id: yaSubido.id, item, nombre: nombreLimpio(f.name, pat.texto, 1) });
+          guardar('documentos', { vehiculo_id: v.id, item, estado: 'listo' });
+          movidos++;
+        } else repetidos++;
+        continue;
+      }
       const nombre = nombreLimpio(f.name, pat.texto, filas('archivos').filter(x => x.vehiculo_id === v.id).length + 1);
       const path = `${v.id}/${item}/${uuid()}-${nombreArchivoSeguro(nombre)}`;
       try {
         await app.motor.subir('documentos', path, f);
-        guardar('archivos', { id: uuid(), vehiculo_id: v.id, item, nombre, path, tamano: f.size, tipo_mime: f.type });
+        guardar('archivos', { id: uuid(), vehiculo_id: v.id, item, nombre, path, tamano: f.size, tipo_mime: f.type, huella: h });
         if (item !== 'otros') guardar('documentos', { vehiculo_id: v.id, item, estado: 'listo' });
         ok++;
       } catch (err) {
@@ -598,7 +621,7 @@ export default function importar(cont) {
       res.innerHTML = `<p class="chico">Subiendo… ${i + 1} de ${files.length}</p>`;
     }
     const faltanTxt = [...faltan.keys()];
-    res.innerHTML = `<p class="nota ${errores.length || faltan.size ? '' : 'bueno'}">Se subieron ${ok} archivo${ok === 1 ? '' : 's'}${repetidos ? ` (se saltearon ${repetidos} repetido${repetidos === 1 ? '' : 's'})` : ''}.</p>
+    res.innerHTML = `<p class="nota ${errores.length || faltan.size ? '' : 'bueno'}">Se subieron ${ok} archivo${ok === 1 ? '' : 's'}${movidos ? `, se ${movidos === 1 ? 'pasó' : 'pasaron'} ${movidos} al papel que corresponde` : ''}${repetidos ? ` (se saltearon ${repetidos} repetido${repetidos === 1 ? '' : 's'})` : ''}.</p>
       ${faltan.size ? `<p class="error">Estos vehículos no están cargados en el CRM nuevo: <b>${faltanTxt.map(esc).join(', ')}</b>.<br>
         Primero importá el archivo <code>autos-crm-viejo.tsv</code> (pasos 1 a 3) y esperá a que arriba diga "Guardado"; después volvé a elegir los archivos acá (los ya subidos no se repiten).</p>` : ''}
       ${sinPatente.length ? `<p class="chico naranja">Sin patente en el nombre (no sé a qué vehículo van): ${sinPatente.map(esc).join(', ')}</p>` : ''}
@@ -617,16 +640,16 @@ function nombreLimpio(nombre, patenteTexto, n) {
   return base + ext;
 }
 
-// A que papel corresponde un archivo segun su nombre
+// A que papel corresponde un archivo segun su nombre (nombres usados en Argentina)
 function itemDeArchivo(nombre) {
-  const n = norm(nombre);
-  if (/\b08\b|formulario 08|f08/.test(n)) return 'f08';
-  if (/titulo/.test(n)) return 'titulo';
-  if (/cedula/.test(n)) return 'cedula';
-  if (/\bvtv\b|\bvtv/.test(n)) return 'vtv';
-  if (/verificac|policial/.test(n)) return 'verificacion';
-  if (/informe/.test(n)) return 'informe_dominio';
-  if (/multa|infracc/.test(n)) return 'multas';
-  if (/patente|rentas|arba|agip/.test(n)) return 'patentes';
+  const n = norm(nombre.replace(/^\s*[A-Z0-9]{6,7}\s*-\s*/i, '')); // sin la patente del principio
+  if (/\b0?8\b|formulario 0?8|\bf0?8\b|\b08d\b/.test(n)) return 'f08';
+  if (/titulo|\btit\b/.test(n)) return 'titulo';
+  if (/cedula|tarjeta verde|tarjeta azul/.test(n)) return 'cedula';
+  if (/\bvtv\b|\brto\b|revision tecnica|verificacion tecnica/.test(n)) return 'vtv';
+  if (/verificac|policial|formulario 12|\bf ?12\b|grabado/.test(n)) return 'verificacion';
+  if (/informe|historial de dominio|dominio historico/.test(n)) return 'informe_dominio';
+  if (/multa|infracc|libre deuda de infracc/.test(n)) return 'multas';
+  if (/patente|rentas|arba|agip|impuesto automotor|libre deuda/.test(n)) return 'patentes';
   return 'otros';
 }
