@@ -62,6 +62,19 @@ export const CODIGO_EXPORTAR = String.raw`(async () => {
       const prev = porRenglon.get(caja);
       if (!prev || (prefiere && !prev.prefiere)) porRenglon.set(caja, { a, prefiere });
     }
+    // Tipo de documento: el titulo del grupo o renglon (ej. "Título del automotor", "Formulario 08")
+    const tipoDe = caja => {
+      let el = caja;
+      for (let nivel = 0; el && el !== doc.body && nivel < 5; nivel++, el = el.parentElement) {
+        let sib = el.previousElementSibling;
+        for (let k = 0; sib && k < 15; k++, sib = sib.previousElementSibling) {
+          if (sib.querySelector && sib.querySelector('a[href]')) continue;
+          const tx = limpio(sib.innerText || sib.textContent);
+          if (tx && tx.length <= 60 && !genericos.test(tx)) return tx;
+        }
+      }
+      return '';
+    };
     return [...porRenglon.entries()].map(([caja, { a }]) => {
       // Texto del renglon sin los botones ("Ver", "download") ni el tamaño ("120 KB")
       let t = '\n' + (caja.innerText || caja.textContent || '') + '\n';
@@ -72,7 +85,10 @@ export const CODIGO_EXPORTAR = String.raw`(async () => {
       t = t.replace(/\b\d+([.,]\d+)?\s*(kb|mb|bytes)\b/gi, '\n');
       const textoCaja = t.split(/\n+/).map(limpio).filter(x => x && !genericos.test(x));
       const propio = limpio(a.getAttribute('download') || '') || (genericos.test(limpio(a.textContent)) ? '' : limpio(a.textContent));
-      const nombre = propio || textoCaja[0] || a.href.split('/').pop().split('?')[0] || 'Documento';
+      const base = propio || textoCaja.join(' - ') || a.href.split('/').pop().split('?')[0] || 'Documento';
+      const tipo = tipoDe(caja);
+      const sa = x => sinAcento(x).toLowerCase();
+      const nombre = tipo && !sa(base).includes(sa(tipo)) ? tipo + ' - ' + base : base;
       return { url: a.href, nombre };
     }).filter((d, i, arr) => arr.findIndex(x => x.url === d.url) === i);
   }

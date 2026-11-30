@@ -264,6 +264,9 @@ create table if not exists public.archivos (
   creado_por  uuid default auth.uid()
 );
 
+-- v5: huella (SHA-256) del contenido, para no subir dos veces el mismo archivo
+alter table public.archivos add column if not exists huella text;
+
 create table if not exists public.fotos (
   id          uuid primary key default gen_random_uuid(),
   vehiculo_id uuid not null references public.vehiculos(id) on delete cascade,
@@ -524,7 +527,7 @@ $$;
 -- Version del esquema (la web avisa si la base quedo atras)
 -- ---------------------------------------------------------------------
 create or replace function public.version_esquema() returns int
-language sql immutable as $$ select 4 $$;
+language sql immutable as $$ select 5 $$;
 
 revoke all on function public.catalogo_publico() from public;
 revoke all on function public.catalogo_config() from public;
