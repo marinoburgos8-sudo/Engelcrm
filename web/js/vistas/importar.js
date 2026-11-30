@@ -402,7 +402,7 @@ export default function importar(cont) {
       <p class="chico">Elegí todos los archivos juntos (PDF o fotos). Cada uno se agrega al vehículo cuya <b>patente</b> está en el nombre del archivo
         (ej. <code>AE901ZZ - titulo.pdf</code>). Si el nombre dice título, 08, cédula, VTV, verificación, informe, multas o patentes, va a ese papel; si no, a "Otros".
         Primero importá los vehículos (paso 3).</p>
-      <div class="acciones"><label class="btn">${icono('adjunto')} Elegir archivos<input type="file" id="docs" multiple accept="image/*,application/pdf" hidden></label></div>
+      <div class="acciones"><label class="btn">${icono('adjunto')} Elegir archivos<input type="file" id="docs" multiple hidden></label></div>
       <div id="docs-res"></div>
     </section>`;
 
@@ -584,7 +584,10 @@ export default function importar(cont) {
       } catch { return null; }
     };
     res.innerHTML = `<p class="chico">Revisando ${files.length} archivo${files.length === 1 ? '' : 's'}…</p>`;
-    for (const [i, f] of files.entries()) {
+    for (const [i, original] of files.entries()) {
+      if (/\.(tsv|csv|json|txt)$/i.test(original.name)) continue;
+      const f = await conExtension(original);
+      if (!f) { sinPatente.push(`${original.name} (no es PDF ni foto)`); continue; }
       const pat = buscarPatente(f.name.replace(/[_.]/g, ' '));
       if (!pat) { sinPatente.push(f.name); continue; }
       const v = vehiculoPorDominio(pat.dominio);
@@ -631,25 +634,53 @@ export default function importar(cont) {
   return { actualizar() {} };
 }
 
-// "AE903ZZ - download (3).pdf" -> "Documento 2.pdf"; "AE903ZZ - Titulo.pdf" -> "Titulo.pdf"
+// Archivos bajados sin extension (ej. "... 12 nov 2026 - Recibido"): se reconoce por
+// el contenido si es PDF o foto y se le pone la extension correcta
+async function conExtension(f) {
+  const cab = new Uint8Array(await f.slice(0, 12).arrayBuffer());
+  let ext = '';
+  let tipo = '';
+  if (cab[0] === 0x25 && cab[1] === 0x50 && cab[2] === 0x44 && cab[3] === 0x46) { ext = '.pdf'; tipo = 'application/pdf'; }
+  else if (cab[0] === 0xFF && cab[1] === 0xD8) { ext = '.jpg'; tipo = 'image/jpeg'; }
+  else if (cab[0] === 0x89 && cab[1] === 0x50) { ext = '.png'; tipo = 'image/png'; }
+  else if (cab[8] === 0x57 && cab[9] === 0x45 && cab[10] === 0x42 && cab[11] === 0x50) { ext = '.webp'; tipo = 'image/webp'; }
+  else if (/^image\//.test(f.type) || /\.(heic|heif|gif)$/i.test(f.name)) return f;
+  else return null;
+  const nombre = f.name.replace(/\.(pdf|jpe?g|png|webp)$/i, '').replace(/[\s.\-]+$/, '') + ext;
+  return nombre === f.name && f.type === tipo ? f : new File([f], nombre, { type: tipo });
+}
+
+// Nombre prolijo para mostrar:
+// "AE903ZZ - titu.pdf - Titulo o CAT - - vendedor de ejemplo, 12 nov 2026 - Recibido.pdf" -> "Titulo o CAT (titu.pdf)"
+// "AE903ZZ - download (3).pdf" -> "Documento 2.pdf"
 function nombreLimpio(nombre, patenteTexto, n) {
-  const ext = (nombre.match(/\.\w{2,4}$/) || [''])[0];
-  let base = nombre.slice(0, nombre.length - ext.length)
-    .replace(patenteTexto, '').replace(/\s*\(\d+\)\s*$/, '').replace(/^[\s\-_]+|[\s\-_]+$/g, '');
-  if (!base || /^(download|descarga[r]?|ver|archivo|file|documento|view|abrir)$/i.test(base)) base = `Documento ${n}`;
-  return base + ext;
+  const ext = (nombre.match(/\.(pdf|jpe?g|png|webp|heic|gif)$/i) || [''])[0];
+  const sinExt = nombre.slice(0, nombre.length - ext.length).replace(patenteTexto, '').replace(/\s*\(\d+\)\s*$/, '');
+  const relleno = x => !x || /^(download|descarga[r]?|ver|archivo|file|view|abrir|recibido|pendiente|aprobado|rechazado|vencido)$/i.test(x) ||
+    /\b\d{1,2}\s+(ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic)[a-z]*\.?(\s+\d{0,4})?$/i.test(x) || /\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/.test(x) ||
+    /,\s*\d{1,2}\s+[a-z]{3}/i.test(x);
+  const partes = sinExt.split(/\s+-\s+|\s+-$|^-\s+/).map(x => x.trim()).filter(x => !relleno(x));
+  const archivo = partes.find(x => /\.(pdf|jpe?g|png|webp|heic)$/i.test(x));
+  const resto = partes.filter(x => x !== archivo);
+  if (!resto.length && !archivo) return `Documento ${n}${ext}`;
+  if (!resto.length) return archivo;
+  const tipo = resto.join(' - ');
+  return archivo ? `${tipo} (${archivo})` : `${tipo}${ext}`;
 }
 
 // A que papel corresponde un archivo segun su nombre (nombres usados en Argentina)
 function itemDeArchivo(nombre) {
-  const n = norm(nombre.replace(/^\s*[A-Z0-9]{6,7}\s*-\s*/i, '')); // sin la patente del principio
+  // sin la patente del principio ni fechas ("12 nov 2026", "08/11/2026") que confunden con el 08
+  const n = norm(nombre.replace(/^\s*[A-Z0-9]{6,7}\s*-\s*/i, '')
+    .replace(/\b\d{1,2}\s+(ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic)[a-z]*\.?\s+\d{4}/gi, ' ')
+    .replace(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g, ' '));
   if (/\b0?8\b|formulario 0?8|\bf0?8\b|\b08d\b/.test(n)) return 'f08';
-  if (/titulo|\btit\b/.test(n)) return 'titulo';
+  if (/titulo|\btit\b|\btitu\b|\bcat\b/.test(n)) return 'titulo';
   if (/cedula|tarjeta verde|tarjeta azul/.test(n)) return 'cedula';
   if (/\bvtv\b|\brto\b|revision tecnica|verificacion tecnica/.test(n)) return 'vtv';
   if (/verificac|policial|formulario 12|\bf ?12\b|grabado/.test(n)) return 'verificacion';
-  if (/informe|historial de dominio|dominio historico/.test(n)) return 'informe_dominio';
-  if (/multa|infracc|libre deuda de infracc/.test(n)) return 'multas';
+  if (/multa|infracc|\bsuat\b/.test(n)) return 'multas';
+  if (/informe|certificado de dominio|historial de dominio|dominio historico/.test(n)) return 'informe_dominio';
   if (/patente|rentas|arba|agip|impuesto automotor|libre deuda/.test(n)) return 'patentes';
   return 'otros';
 }
