@@ -43,6 +43,11 @@ export const CODIGO_EXPORTAR = String.raw`(async () => {
   };
 
   // ---------- Documentacion: links a archivos ----------
+  const EXT = /\.(pdf|jpe?g|png|webp|heic|gif|docx?|xlsx?)$/i;
+  const TIPOS_DOC = /titulo|\b0?8\b|formulario|cedula|informe|dominio|infracc|multa|suat|\bvtv\b|\brto\b|verificac|policial|patente|libre deuda|cat\b/i;
+  // Lo que no sirve para el nombre: fechas, "Juan Perez, 12 nov 2026", estados
+  const esRelleno = x => /\b\d{1,2}\s+(ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic)[a-z]*\.?\s+\d{4}\b/i.test(x) ||
+    /\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/.test(x) || /,\s*\d{1,2}\s+[a-z]{3}/i.test(x) || /^(recibido|pendiente|aprobado|rechazado|vencido|cargado|subido|en revision|-)$/i.test(x);
   // Un archivo por documento: si hay "Ver" y "Descargar" juntos, se queda con uno,
   // y el nombre sale del renglon del documento (no del texto del boton)
   function linksDocumentos(doc) {
@@ -85,10 +90,13 @@ export const CODIGO_EXPORTAR = String.raw`(async () => {
       t = t.replace(/\b\d+([.,]\d+)?\s*(kb|mb|bytes)\b/gi, '\n');
       const textoCaja = t.split(/\n+/).map(limpio).filter(x => x && !genericos.test(x));
       const propio = limpio(a.getAttribute('download') || '') || (genericos.test(limpio(a.textContent)) ? '' : limpio(a.textContent));
-      const base = propio || textoCaja.join(' - ') || a.href.split('/').pop().split('?')[0] || 'Documento';
-      const tipo = tipoDe(caja);
-      const sa = x => sinAcento(x).toLowerCase();
-      const nombre = tipo && !sa(base).includes(sa(tipo)) ? tipo + ' - ' + base : base;
+      // Del renglon: el nombre del archivo ("titu.pdf") y el tipo de documento ("Titulo o CAT").
+      // Se descarta quién lo cargó, la fecha y el estado ("Recibido").
+      const partes = [propio, ...textoCaja].filter(Boolean).filter(x => !esRelleno(x));
+      const archivo = partes.find(x => EXT.test(x)) || '';
+      const tipoEnRenglon = partes.find(x => x !== archivo && TIPOS_DOC.test(sinAcento(x)));
+      const tipo = tipoEnRenglon || tipoDe(caja) || partes.find(x => x !== archivo) || '';
+      const nombre = [tipo, archivo].filter(Boolean).join(' - ') || a.href.split('/').pop().split('?')[0] || 'Documento';
       return { url: a.href, nombre };
     }).filter((d, i, arr) => arr.findIndex(x => x.url === d.url) === i);
   }
@@ -101,6 +109,11 @@ export const CODIGO_EXPORTAR = String.raw`(async () => {
       const r = await fetch(url, { credentials: 'include' });
       if (!r.ok) return false;
       const blob = await r.blob();
+      // Siempre con extension (.pdf, .jpg...) segun lo que es el archivo
+      const tipos = { 'application/pdf': '.pdf', 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/heic': '.heic' };
+      const cab = new Uint8Array(await blob.slice(0, 4).arrayBuffer());
+      const ext = cab[0] === 0x25 && cab[1] === 0x50 ? '.pdf' : cab[0] === 0xFF && cab[1] === 0xD8 ? '.jpg' : cab[0] === 0x89 && cab[1] === 0x50 ? '.png' : (tipos[blob.type] || '');
+      nombre = nombre.replace(EXT, '').replace(/[\s.\-]+$/, '') + (ext || (nombre.match(EXT) || [''])[0]);
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = nombre;
@@ -134,7 +147,7 @@ export const CODIGO_EXPORTAR = String.raw`(async () => {
     for (const d of linksDocumentos(doc)) {
       const ext = (d.url.split('?')[0].match(/\.\w{2,4}$/) || [''])[0];
       // Sin acentos: algunos navegadores descartan nombres con acentos y lo bajan como "download"
-      const nombre = sinAcento(patente + ' - ' + d.nombre).replace(/[\\/:*?"<>|]+/g, '-').replace(/[^\x20-\x7E]/g, '').slice(0, 90) + (d.nombre.includes('.') ? '' : ext);
+      const nombre = sinAcento(patente + ' - ' + d.nombre).replace(/[\\/:*?"<>|]+/g, '-').replace(/[^\x20-\x7E]/g, '').slice(0, 90) + (EXT.test(d.nombre) ? '' : ext);
       if (await bajar(d.url, nombre)) ok++; else mal++;
     }
     return { ok, mal };

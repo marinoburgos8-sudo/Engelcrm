@@ -33,13 +33,13 @@ function viejo(req, res, ruta) {
     const a = GALA[m[1]];
     return html(`<h1>${a.Marca} ${a.Modelo}</h1><button onclick="document.getElementById('docs').hidden=false">Documentación</button>
       <div id="datos">${Object.entries(a).map(([k, v]) => `<div><span class="l">${k}</span><p class="v">${v}</p></div>`).join('')}</div>
-      <div id="docs" hidden>
-        <h4>Título del automotor</h4><div class="fila-doc"><span>escaneo.pdf</span> <small>120 KB</small>
-          <a href="/viejo/archivos/${m[1]}-titulo.pdf?ver=1">Ver</a> <a href="/viejo/archivos/${m[1]}-titulo.pdf" download>download</a></div>
-        <h4>Cédula verde</h4><div class="fila-doc"><span>frente.pdf</span>
-          <a href="/viejo/archivos/${m[1]}-cedula.pdf?ver=1">Ver</a> <a href="/viejo/archivos/${m[1]}-cedula.pdf" download>download</a></div></div>`);
+      <div id="docs" hidden><h3>Documentación</h3>
+        <div class="fila-doc"><div>titu.pdf</div><div>Titulo o CAT</div><div>-</div><div>juan cruz burgos, 8 nov 2026</div><div>Recibido</div>
+          <a href="/viejo/archivos/${m[1]}-titulo?ver=1">Ver</a> <a href="/viejo/archivos/${m[1]}-titulo" download>download</a></div>
+        <div class="fila-doc"><div>Scanned Document.pdf</div><div>Informe de infracciones</div><div>juan cruz burgos, 12 nov 2026</div><div>Recibido</div>
+          <a href="/viejo/archivos/${m[1]}-multas?ver=1">Ver</a> <a href="/viejo/archivos/${m[1]}-multas" download>download</a></div></div>`);
   }
-  if (/^viejo\/archivos\/.+\.pdf$/.test(ruta)) { res.writeHead(200, { 'content-type': 'application/pdf' }); res.end(`%PDF-1.1 ${ruta}`); return true; }
+  if (/^viejo\/archivos\//.test(ruta)) { res.writeHead(200, { 'content-type': 'application/octet-stream' }); res.end(`%PDF-1.1 ${ruta}`); return true; }
   return false;
 }
 
@@ -338,8 +338,8 @@ async function correr(viewport) {
   assert.match(mensajes.at(-1), /Archivos descargados: 4/, mensajes.at(-1));
   const tsv = bajadas.filter(d => d.suggestedFilename() === 'autos-crm-viejo.tsv').at(-1);
   const pdfs = bajadas.filter(d => d.suggestedFilename().endsWith('.pdf'));
-  assert.deepEqual(pdfs.map(d => d.suggestedFilename()).sort(), ['AD123BC - Cedula verde - frente.pdf', 'AD123BC - Titulo del automotor - escaneo.pdf',
-    'AG309AU - Cedula verde - frente.pdf', 'AG309AU - Titulo del automotor - escaneo.pdf']);
+  assert.deepEqual(pdfs.map(d => d.suggestedFilename()).sort(), ['AD123BC - Informe de infracciones - Scanned Document.pdf', 'AD123BC - Titulo o CAT - titu.pdf',
+    'AG309AU - Informe de infracciones - Scanned Document.pdf', 'AG309AU - Titulo o CAT - titu.pdf']);
   const archivoViejo = await tsv.path();
   const archivosPdf = await Promise.all(pdfs.map(async d => ({ name: d.suggestedFilename(), mimeType: 'application/pdf', buffer: await readFile(await d.path()) })));
   await vieja.close();
@@ -358,10 +358,17 @@ async function correr(viewport) {
   const genericos = archivosPdf.flatMap(f => [{ ...f, name: `${f.name.slice(0, 7)} - download (2).pdf` }, { ...f, name: `${f.name.slice(0, 7)} - Ver.pdf` }]);
   await page.setInputFiles('#docs', genericos);
   await page.waitForSelector('#docs-res:has-text("Se subieron 4 archivos (se saltearon 4 repetidos)")');
+  // Como los bajó el usuario con el código anterior: sin ".pdf" y con quién/fecha/estado en el nombre
+  const comoUsuario = archivosPdf.map(f => ({ name: f.name.includes('Titulo')
+    ? `${f.name.slice(0, 7)} - titu.pdf - Titulo o CAT - - juan cruz burgos, 8 nov 2026 - Recibido`
+    : `${f.name.slice(0, 7)} - Scanned Document.pdf - Informe de infracciones - - juan cruz burgos, 12 nov 202`, mimeType: 'application/octet-stream', buffer: f.buffer }));
+  await page.setInputFiles('#docs', comoUsuario);
+  await page.waitForSelector('#docs-res:has-text("se pasaron 4 al papel que corresponde")');
+  await guardado();
   await guardado();
   // Después con el tipo de documento: se pasan al papel que corresponde, sin duplicar
   await page.setInputFiles('#docs', archivosPdf);
-  await page.waitForSelector('#docs-res:has-text("se pasaron 4 al papel que corresponde")');
+  await page.waitForSelector('#docs-res:has-text("se saltearon 4 repetidos")');
   await guardado();
   // Subirlos de nuevo no los duplica; un archivo de un auto que no existe avisa cuál falta
   await page.setInputFiles('#docs', [...archivosPdf, { name: 'ZZ999ZZ - download (3).pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF otro') }]);
@@ -380,10 +387,11 @@ async function correr(viewport) {
   assert.equal(await page.inputValue('[data-c=tenencia]'), 'propio');
   assert.match(await page.inputValue('[data-c=notas]'), /VIN: LSCABN2E2PE120860/);
   await page.click('.pestanas a:has-text("Papeles")');
-  await page.waitForSelector('.doc[data-item=titulo] .adjunto:has-text("Titulo del automotor - escaneo.pdf")');
+  await page.waitForSelector('.doc[data-item=titulo] .adjunto:has-text("Titulo o CAT (titu.pdf)")');
   assert.equal(await page.inputValue('.doc[data-item=titulo] [data-doc=estado]'), 'listo');
-  await page.waitForSelector('.doc[data-item=cedula] .adjunto:has-text("Cedula verde - frente.pdf")');
-  assert.equal(await page.inputValue('.doc[data-item=cedula] [data-doc=estado]'), 'listo');
+  await page.waitForSelector('.doc[data-item=multas] .adjunto:has-text("Informe de infracciones (Scanned Document.pdf)")');
+  assert.equal(await page.inputValue('.doc[data-item=multas] [data-doc=estado]'), 'listo');
+  assert.equal(await page.inputValue('.doc[data-item=f08] [data-doc=estado]'), 'faltante', 'la fecha 8 nov no se confunde con el 08');
   assert.equal(await page.locator('.adjunto').count(), 2, 'sin archivos duplicados');
   await page.goto(`${BASE}/index.html?demo#/vehiculos`);
   await page.click('.tarjeta.auto:has-text("AD 123 BC")');

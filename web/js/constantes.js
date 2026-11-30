@@ -6,7 +6,7 @@ export const MONEDAS = { ARS: '$', USD: 'US$' };
 export const DOC_ITEMS = {
   titulo: 'Título',
   informe_dominio: 'Informe de dominio',
-  multas: 'Multas',
+  multas: 'Multas / SUAT',
   patentes: 'Patentes',
   f08: 'Formulario 08',
   cedula: 'Cédula',
