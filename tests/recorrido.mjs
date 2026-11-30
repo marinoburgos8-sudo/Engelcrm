@@ -11,17 +11,32 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 
 const RAIZ = new URL('../web/', import.meta.url).pathname;
 const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg' };
-// "CRM viejo" de mentira (estilo Gala): una lista de autos en una tabla, en 2 paginas
+// "CRM viejo" de mentira, estilo Gala: lista con links, ficha con etiquetas en
+// mayusculas (como la captura del usuario) y pestaña Documentacion con un PDF.
+const GALA = {
+  1: { 'Tipo de vehículo': 'AUTOMOVIL', 'Precio de venta': 'Sin definir', Marca: 'KYC', Modelo: 'MAMUT BOX REFRIGERADO', 'Tipo de vehiculo': 'PICK UP',
+    'Año': '2023', Kilometraje: '82000', Combustible: 'NAFTA', Color: 'BLANCO', Transmision: 'MANUAL', 'Código de stock': '—', Patente: 'AE901ZZ',
+    VIN: 'TESTVIN0EJEMPLO01', 'Tipo de ingreso': 'Propio' },
+  2: { 'Tipo de vehículo': 'AUTOMOVIL', 'Precio de venta': 'USD 14.500', Marca: 'TOYOTA', Modelo: 'ETIOS XLS', 'Año': '2019', Kilometraje: '61500',
+    Combustible: 'NAFTA', Color: 'GRIS PLATA', Transmision: 'AUTOMATICA', Patente: 'AE 902 ZZ', 'Tipo de ingreso': 'Consignación' },
+};
 function viejo(req, res, ruta) {
-  const m = ruta.match(/^viejo\/stock(\d)\.html$/);
-  if (!m) return false;
-  const filas = m[1] === '1'
-    ? [['AA111BB', 'Renault Sandero', '2018', '70.000', 'USD 9.500'], ['AC222DD', 'Chevrolet Onix', '2020', '30.000', '$ 15.000.000']]
-    : [['AD333EE', 'Ford Ka', '2017', '90.000', 'Consultar']];
-  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-  res.end(`<!doctype html><meta charset="utf-8"><title>Stock</title><table><thead><tr><th>Patente</th><th>Vehículo</th><th>Año</th><th>Km</th><th>Precio</th></tr></thead>
-    <tbody>${filas.map(f => `<tr>${f.map(c => `<td> ${c} </td>`).join('')}</tr>`).join('')}</tbody></table>`);
-  return true;
+  const html = cuerpo => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(`<!doctype html><meta charset="utf-8">
+    <style>.l{font-size:12px;text-transform:uppercase;color:#777}.v{font-size:14px;margin:0 0 8px}</style>${cuerpo}`); return true; };
+  if (ruta === 'viejo/lista.html') {
+    return html(`<table><thead><tr><th>Vehículo</th><th>Estado</th><th></th></tr></thead><tbody>
+      ${Object.entries(GALA).map(([id, a]) => `<tr><td>${a.Marca} ${a.Modelo}<br>${a.Patente}</td><td>Disponible</td><td><a href="/viejo/auto/${id}.html">Ver</a></td></tr>`).join('')}
+    </tbody></table>`);
+  }
+  const m = ruta.match(/^viejo\/auto\/(\d)\.html$/);
+  if (m) {
+    const a = GALA[m[1]];
+    return html(`<h1>${a.Marca} ${a.Modelo}</h1><button onclick="document.getElementById('docs').hidden=false">Documentación</button>
+      <div id="datos">${Object.entries(a).map(([k, v]) => `<div><span class="l">${k}</span><p class="v">${v}</p></div>`).join('')}</div>
+      <div id="docs" hidden><a href="/viejo/archivos/${m[1]}-titulo.pdf">Título del automotor</a></div>`);
+  }
+  if (/^viejo\/archivos\/.+\.pdf$/.test(ruta)) { res.writeHead(200, { 'content-type': 'application/pdf' }); res.end('%PDF-1.1 prueba'); return true; }
+  return false;
 }
 
 const servidor = createServer(async (req, res) => {
@@ -295,35 +310,82 @@ async function correr(viewport) {
   await page.selectOption('#estado', 'todas');
   await page.waitForSelector('tbody tr:has-text("Ana Paz"):has-text("15/03/2026")');
 
+  paso = 'auto importado mal antes (patente en el modelo, sin dominio)';
+  await page.goto(`${BASE}/index.html?demo#/vehiculos`);
+  await page.click('#nuevo');
+  await page.fill('dialog input[name=marca]', 'KYC');
+  await page.fill('dialog input[name=modelo]', 'MAMUT BOX REFRIGERADO AE901ZZ');
+  await page.click('dialog button[value=ok]');
+  await page.waitForSelector('#titulo:has-text("KYC MAMUT")');
+  await guardado();
+
   paso = 'exportar del CRM viejo';
   const { CODIGO_EXPORTAR } = await import('../web/js/exportar-viejo.js');
   const vieja = await ctx.newPage();
   const mensajes = [];
+  const bajadas = [];
   vieja.on('dialog', d => { mensajes.push(d.message()); d.accept(); });
-  await vieja.goto(`${BASE}/viejo/stock1.html`);
-  await Promise.all([vieja.waitForEvent('download'), vieja.evaluate(c => eval(c), CODIGO_EXPORTAR)]);
-  await vieja.goto(`${BASE}/viejo/stock2.html`);
-  const [descarga] = await Promise.all([vieja.waitForEvent('download'), vieja.evaluate(c => eval(c), CODIGO_EXPORTAR)]);
-  assert.equal(descarga.suggestedFilename(), 'autos-crm-viejo.tsv');
-  const archivoViejo = await descarga.path();
-  await vieja.waitForTimeout(200);
-  assert.match(mensajes.at(-1), /en total 3/, mensajes.join(' | '));
+  vieja.on('download', d => bajadas.push(d));
+  await vieja.goto(`${BASE}/viejo/lista.html`);
+  await vieja.evaluate(c => eval(c), CODIGO_EXPORTAR);
+  await vieja.waitForFunction(() => true);
+  for (let i = 0; i < 100 && !mensajes.some(x => /^Listo/.test(x)); i++) await vieja.waitForTimeout(200);
+  assert.match(mensajes.at(-1), /leí 2 de 2 vehículos/, mensajes.join(' | '));
+  assert.match(mensajes.at(-1), /Archivos descargados: 2/, mensajes.at(-1));
+  const tsv = bajadas.filter(d => d.suggestedFilename() === 'autos-crm-viejo.tsv').at(-1);
+  const pdfs = bajadas.filter(d => d.suggestedFilename().endsWith('.pdf'));
+  assert.deepEqual(pdfs.map(d => d.suggestedFilename()).sort(), ['AE902ZZ - Titulo del automotor.pdf', 'AE901ZZ - Titulo del automotor.pdf']);
+  const archivoViejo = await tsv.path();
+  const archivosPdf = await Promise.all(pdfs.map(async d => ({ name: d.suggestedFilename(), mimeType: 'application/pdf', buffer: await readFile(await d.path()) })));
   await vieja.close();
 
   paso = 'importar archivo del CRM viejo';
   await page.goto(`${BASE}/index.html?demo#/importar`);
   await page.setInputFiles('#archivo', archivoViejo);
-  await page.waitForSelector('#resumen:has-text("3 vehículos nuevos")');
+  await page.waitForSelector('#resumen:has-text("1 vehículo nuevo")');
+  await page.waitForSelector('#resumen:has-text("se van a corregir")');
   assert.equal(await page.inputValue('[data-campo=dominio]'), 'Patente');
-  assert.equal(await page.inputValue('[data-campo=modelo]'), 'Vehículo');
+  assert.equal(await page.inputValue('[data-campo=km]'), 'Kilometraje');
+  assert.equal(await page.inputValue('[data-campo=tenencia]'), 'Tipo de ingreso');
+  await page.click('#importar');
+  await guardado();
+  await page.setInputFiles('#docs', archivosPdf);
+  await page.waitForSelector('#docs-res:has-text("Se subieron 2 archivos")');
+  await guardado();
+  await page.goto(`${BASE}/index.html?demo#/vehiculos`);
+  await page.click('.tarjeta.auto:has-text("AE 901 ZZ")');
+  assert.equal(await page.inputValue('[data-c=marca]'), 'KYC');
+  assert.equal(await page.inputValue('[data-c=modelo]'), 'Mamut Box Refrigerado');
+  assert.equal(await page.inputValue('[data-c=anio]'), '2023');
+  assert.equal(await page.inputValue('[data-c=km]'), '82.000');
+  assert.equal(await page.inputValue('[data-c=tipo]'), 'camioneta');
+  assert.equal(await page.inputValue('[data-c=combustible]'), 'Nafta');
+  assert.equal(await page.inputValue('[data-c=transmision]'), 'Manual');
+  assert.equal(await page.inputValue('[data-c=color]'), 'Blanco');
+  assert.equal(await page.inputValue('[data-c=tenencia]'), 'propio');
+  assert.match(await page.inputValue('[data-c=notas]'), /VIN: TESTVIN0EJEMPLO01/);
+  await page.click('.pestanas a:has-text("Papeles")');
+  await page.waitForSelector('.doc[data-item=titulo] .adjunto:has-text("Titulo del automotor.pdf")');
+  assert.equal(await page.inputValue('.doc[data-item=titulo] [data-doc=estado]'), 'listo');
+  await page.goto(`${BASE}/index.html?demo#/vehiculos`);
+  await page.click('.tarjeta.auto:has-text("AE 902 ZZ")');
+  assert.equal(await page.inputValue('[data-c=tenencia]'), 'consigna');
+  assert.equal(await page.inputValue('[data-c=transmision]'), 'Automática');
+  assert.equal(await page.inputValue('[data-c=color]'), 'Gris Plata');
+
+  paso = 'importar formato viejo (patente pegada al modelo)';
+  await page.goto(`${BASE}/index.html?demo#/importar`);
+  await page.fill('#pegar', 'Vehículo\tAño\tKilómetros\tPrecio\nPeugeot 208 Allure AF123GH\t2021\t25.000 km\tUS$ 17.000\nVolkswagen Gol Trend ABC987\t2014\t110000\t$ 6.500.000');
+  await page.waitForSelector('#resumen:has-text("2 vehículos nuevos")');
   await page.click('#importar');
   await guardado();
   await page.goto(`${BASE}/index.html?demo#/vehiculos`);
-  await page.waitForSelector('.tarjeta.auto:has-text("AC 222 DD")');
-  const tarjetaSandero = await page.textContent('.tarjeta.auto:has-text("AA 111 BB")');
-  assert.match(tarjetaSandero, /US\$ 9\.500/, tarjetaSandero);
-  assert.match(tarjetaSandero, /70\.000 km/);
-  assert.match(tarjetaSandero, /Renault Sandero 2018/, 'separa marca y modelo');
+  const gol = await page.textContent('.tarjeta.auto:has-text("ABC 987")');
+  assert.match(gol, /Volkswagen Gol Trend 2014/, gol);
+  assert.match(gol, /110\.000 km/);
+  const p208 = await page.textContent('.tarjeta.auto:has-text("AF 123 GH")');
+  assert.match(p208, /Peugeot 208 Allure 2021/, p208);
+  assert.match(p208, /US\$ 17\.000/);
 
   paso = 'admin cambia contraseña';
   await page.goto(`${BASE}/index.html?demo#/usuarios`);
