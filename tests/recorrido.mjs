@@ -16,7 +16,7 @@ const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 const GALA = {
   1: { 'Tipo de vehículo': 'AUTOMOVIL', 'Precio de venta': 'Sin definir', Marca: 'KYC', Modelo: 'MAMUT BOX REFRIGERADO', 'Tipo de vehiculo': 'PICK UP',
     'Año': '2023', Kilometraje: '82000', Combustible: 'NAFTA', Color: 'BLANCO', Transmision: 'MANUAL', 'Código de stock': '—', Patente: 'AG309AU',
-    VIN: 'LSCABN2E2PE120860', 'Tipo de ingreso': 'Propio' },
+    VIN: 'LSCABN2E2PE120860', 'Tipo de ingreso': 'Propio', Ingreso: '16 nov 2026, 3:00 a. m.' },
   2: { 'Tipo de vehículo': 'AUTOMOVIL', 'Precio de venta': 'USD 14.500', Marca: 'TOYOTA', Modelo: 'ETIOS XLS', 'Año': '2019', Kilometraje: '61500',
     Combustible: 'NAFTA', Color: 'GRIS PLATA', Transmision: 'AUTOMATICA', Patente: 'AD 123 BC', 'Tipo de ingreso': 'Consignación' },
 };
@@ -267,8 +267,8 @@ async function correr(viewport) {
   await page.waitForSelector('h1:has-text("Ventas")');
   await guardado();
   await page.goto(`${BASE}/index.html?demo#/vehiculos`);
-  await page.waitForSelector('.tarjeta.auto:has-text("Toyota Corolla")');
-  await page.waitForSelector('.tarjeta.auto:has-text("Ford Ka")');
+  await page.waitForSelector('.tabla-autos tbody tr:has-text("Toyota Corolla")');
+  await page.waitForSelector('.tabla-autos tbody tr:has-text("Ford Ka")');
   await cat.reload();
   await cat.waitForSelector('.auto:has-text("Toyota Corolla")');
 
@@ -291,7 +291,7 @@ async function correr(viewport) {
   await page.waitForSelector('.historial li');
   await page.reload();
   await page.goto(`${BASE}/index.html?demo#/vehiculos`);
-  await page.waitForSelector('.tarjeta.auto:has-text("Toyota Corolla")');
+  await page.waitForSelector('.tabla-autos tbody tr:has-text("Toyota Corolla")');
 
   paso = 'importar';
   await page.goto(`${BASE}/index.html?demo#/importar`);
@@ -306,8 +306,8 @@ async function correr(viewport) {
   await guardado();
   await page.goto(`${BASE}/index.html?demo#/vehiculos`);
   await page.selectOption('#estado', 'todos');
-  await page.waitForSelector('.tarjeta.auto:has-text("Ford Ranger 2021")');
-  await page.click('.tarjeta.auto:has-text("Ford Ranger 2021")');
+  await page.waitForSelector('.tabla-autos tbody tr:has-text("Ford Ranger 2021")');
+  await page.click('.tabla-autos tbody tr:has-text("Ford Ranger 2021")');
   assert.equal(await page.inputValue('[data-c=tenencia]'), 'consigna');
   assert.equal(await page.inputValue('[data-c=km]'), '45.000');
   await page.goto(`${BASE}/index.html?demo#/ventas`);
@@ -375,7 +375,7 @@ async function correr(viewport) {
   await page.waitForSelector('#docs-res:has-text("se saltearon 4 repetidos")');
   await page.waitForSelector('#docs-res:has-text("ZZ999ZZ")');
   await page.goto(`${BASE}/index.html?demo#/vehiculos`);
-  await page.click('.tarjeta.auto:has-text("AG 309 AU")');
+  await page.click('.tabla-autos tbody tr:has-text("AG 309 AU")');
   assert.equal(await page.inputValue('[data-c=marca]'), 'KYC');
   assert.equal(await page.inputValue('[data-c=modelo]'), 'Mamut Box Refrigerado');
   assert.equal(await page.inputValue('[data-c=anio]'), '2023');
@@ -386,6 +386,10 @@ async function correr(viewport) {
   assert.equal(await page.inputValue('[data-c=color]'), 'Blanco');
   assert.equal(await page.inputValue('[data-c=tenencia]'), 'propio');
   assert.match(await page.inputValue('[data-c=notas]'), /VIN: LSCABN2E2PE120860/);
+  await page.goto(`${BASE}/index.html?demo#/vehiculos`);
+  const dias = Math.floor((Date.now() - Date.parse('2026-11-16T12:00:00Z')) / 86400000);
+  assert.match(await page.textContent('.tabla-autos tbody tr:has-text("AG 309 AU")'), new RegExp(`${dias} días`), 'días en stock desde la fecha de ingreso de Gala');
+  await page.click('.tabla-autos tbody tr:has-text("AG 309 AU") .auto-nombre');
   await page.click('.pestanas a:has-text("Papeles")');
   await page.waitForSelector('.doc[data-item=titulo] .adjunto:has-text("Titulo o CAT (titu.pdf)")');
   assert.equal(await page.inputValue('.doc[data-item=titulo] [data-doc=estado]'), 'listo');
@@ -394,7 +398,7 @@ async function correr(viewport) {
   assert.equal(await page.inputValue('.doc[data-item=f08] [data-doc=estado]'), 'faltante', 'la fecha 8 nov no se confunde con el 08');
   assert.equal(await page.locator('.adjunto').count(), 2, 'sin archivos duplicados');
   await page.goto(`${BASE}/index.html?demo#/vehiculos`);
-  await page.click('.tarjeta.auto:has-text("AD 123 BC")');
+  await page.click('.tabla-autos tbody tr:has-text("AD 123 BC")');
   assert.equal(await page.inputValue('[data-c=tenencia]'), 'consigna');
   assert.equal(await page.inputValue('[data-c=transmision]'), 'Automática');
   assert.equal(await page.inputValue('[data-c=color]'), 'Gris Plata');
@@ -406,10 +410,10 @@ async function correr(viewport) {
   await page.click('#importar');
   await guardado();
   await page.goto(`${BASE}/index.html?demo#/vehiculos`);
-  const gol = await page.textContent('.tarjeta.auto:has-text("ABC 987")');
+  const gol = await page.textContent('.tabla-autos tbody tr:has-text("ABC 987")');
   assert.match(gol, /Volkswagen Gol Trend 2014/, gol);
   assert.match(gol, /110\.000 km/);
-  const p208 = await page.textContent('.tarjeta.auto:has-text("AF 123 GH")');
+  const p208 = await page.textContent('.tabla-autos tbody tr:has-text("AF 123 GH")');
   assert.match(p208, /Peugeot 208 Allure 2021/, p208);
   assert.match(p208, /US\$ 17\.000/);
 

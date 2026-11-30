@@ -27,6 +27,7 @@ const CAMPOS = [
   { c: 'consignante_contacto', e: 'Contacto del consignante', s: ['consignante contacto', 'contacto consignante', 'telefono consignante', 'tel consignante'] },
   { c: 'precio', e: 'Precio', s: ['precio', 'precio venta', 'precio de venta', 'valor'] },
   { c: 'moneda', e: 'Moneda', s: ['moneda'] },
+  { c: 'ingreso', e: 'Fecha de ingreso (días en stock)', s: ['ingreso', 'fecha de ingreso', 'fecha ingreso', 'fecha alta', 'alta'] },
   { c: 'notas', e: 'Notas', s: ['notas', 'observaciones', 'obs', 'comentarios'] },
   { c: 'vin', e: 'VIN / chasis (va a notas)', s: ['vin', 'chasis', 'numero de chasis', 'nro chasis'] },
   { c: 'codigo', e: 'Código de stock (va a notas)', s: ['codigo de stock', 'codigo stock', 'codigo'] },
@@ -149,8 +150,11 @@ function adivinar(columnas) {
 // ------------------------------------------------------------------
 // Conversion de valores
 // ------------------------------------------------------------------
+const MESES = { ene: 1, feb: 2, mar: 3, abr: 4, may: 5, jun: 6, jul: 7, ago: 8, sep: 9, set: 9, oct: 10, nov: 11, dic: 12 };
 function fecha(v) {
   const s = String(v || '').trim();
+  const t = norm(s).match(/^(\d{1,2})\s+(?:de\s+)?([a-z]{3})[a-z]*\.?\s+(?:de\s+)?(\d{4})/); // "16 nov 2026", "16 de noviembre de 2026"
+  if (t && MESES[t[2]]) return `${t[3]}-${String(MESES[t[2]]).padStart(2, '0')}-${t[1].padStart(2, '0')}`;
   let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (m) return `${m[1]}-${m[2]}-${m[3]}`;
   m = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})/);
@@ -319,6 +323,8 @@ function convertir(dato, mapa) {
     precio, moneda: mon || 'ARS',
     notas: [val('notas'), ...extra].filter(Boolean).join('\n'),
   };
+  const ingreso = fecha(val('ingreso'));
+  if (ingreso) v.creado = `${ingreso}T12:00:00.000Z`;
   // "Renault Sandero 1.6" en una sola columna: separa la marca
   if (!v.marca && v.modelo.includes(' ')) {
     const dobles = ['mercedes benz', 'land rover', 'alfa romeo', 'aston martin', 'great wall'];
@@ -545,7 +551,7 @@ export default function importar(cont) {
         if (Object.keys(cambios).length) { guardar('vehiculos', { id, ...cambios }); completados++; }
       } else {
         id = uuid();
-        guardar('vehiculos', { id, ...r.v, creado: new Date().toISOString() });
+        guardar('vehiculos', { id, ...r.v, creado: r.v.creado || new Date().toISOString() });
         creados++;
       }
       if (conVentas && r.venta && !ventaActivaDe(id)) {

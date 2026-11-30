@@ -1,31 +1,55 @@
-import { filas, guardar } from '../datos.js';
+import { filas, guardar, porId } from '../datos.js';
 import { icono } from '../iconos.js';
-import { esc, fmtKm, fmtPlata, normDominio, dominioValido, dialogo, uuid, aCSV, descargarBlob, hoy, normTexto, aviso } from '../util.js';
+import { esc, fmtKm, fmtPlata, normDominio, dominioValido, dialogo, uuid, aCSV, descargarBlob, hoy, normTexto, aviso, linkWhatsApp } from '../util.js';
 import { TIPOS } from '../constantes.js';
-import { estadoVehiculo, nombreVehiculo, resumenDocs, vehiculoPorDominio, interesadosPara } from '../negocio.js';
-import { insignia, fmtDominio, fotosDe } from '../componentes.js';
+import { estadoVehiculo, nombreVehiculo, resumenDocs, vehiculoPorDominio, interesadosPara, dominioHTML, linkCatalogo } from '../negocio.js';
+import { borrarVehiculo } from './vehiculo.js';
+import { insignia, fotosDe, redibujarSiLibre } from '../componentes.js';
 import { app } from '../estado-app.js';
 
-const filtro = { texto: '', estado: 'stock' };
+const filtro = { texto: '', estado: 'stock', orden: 'recientes' };
+
+// Dias desde que entro el vehiculo
+export function diasEnStock(v) {
+  if (!v.creado) return null;
+  return Math.max(0, Math.floor((Date.now() - new Date(v.creado).getTime()) / 86400000));
+}
+const textoDias = d => (d === null ? '' : d === 0 ? 'Hoy' : d === 1 ? '1 día' : `${d} días`);
+const precioDe = v => (v.precio_consultar ? 'Consultar' : v.precio == null ? 'Sin definir' : fmtPlata(v.precio, v.moneda));
+
+const ORDENES = {
+  recientes: (a, b) => (a.creado < b.creado ? 1 : -1),
+  antiguos: (a, b) => (a.creado > b.creado ? 1 : -1),
+  precio_menor: (a, b) => (a.moneda === b.moneda ? (a.precio ?? Infinity) - (b.precio ?? Infinity) : a.moneda === 'ARS' ? -1 : 1),
+  precio_mayor: (a, b) => (a.moneda === b.moneda ? (b.precio ?? -1) - (a.precio ?? -1) : a.moneda === 'USD' ? -1 : 1),
+  marca: (a, b) => `${a.marca} ${a.modelo}`.localeCompare(`${b.marca} ${b.modelo}`, 'es'),
+  anio: (a, b) => (b.anio || 0) - (a.anio || 0),
+};
 
 export default function vehiculos(cont) {
   cont.innerHTML = `
     <div class="cabecera">
-      <h1>Vehículos</h1>
+      <h1>Vehículos <span class="chico" id="cantidad"></span></h1>
       <div class="acciones">
         <button class="btn" id="csv">${icono('descargar')} CSV</button>
         <button class="btn btn-primario" id="nuevo">+ Cargar vehículo</button>
       </div>
     </div>
     <div class="filtros">
-      <input type="search" id="buscar" placeholder="Buscar por dominio, marca o modelo" value="${esc(filtro.texto)}" aria-label="Buscar">
+      <input type="search" id="buscar" placeholder="Buscar por dominio, marca, modelo o año" value="${esc(filtro.texto)}" aria-label="Buscar">
       <select id="estado" aria-label="Mostrar">
         <option value="stock">En stock</option><option value="vendido">Vendidos</option>
         <option value="archivado">Archivados</option><option value="todos">Todos</option>
       </select>
+      <select id="orden" aria-label="Ordenar">
+        <option value="recientes">Más recientes</option><option value="antiguos">Más días en stock</option>
+        <option value="precio_menor">Menor precio</option><option value="precio_mayor">Mayor precio</option>
+        <option value="marca">Marca y modelo (A-Z)</option><option value="anio">Año (más nuevos)</option>
+      </select>
     </div>
     <div id="lista"></div>`;
   cont.querySelector('#estado').value = filtro.estado;
+  cont.querySelector('#orden').value = filtro.orden;
 
   const lista = cont.querySelector('#lista');
   const dibujar = () => {
@@ -33,43 +57,70 @@ export default function vehiculos(cont) {
     const d = normDominio(filtro.texto);
     const vs = filas('vehiculos')
       .filter(v => filtro.estado === 'todos' || estadoVehiculo(v).clave === filtro.estado)
-      .filter(v => !t || (d && normDominio(v.dominio).includes(d)) || normTexto(`${v.marca} ${v.modelo} ${v.version} ${v.anio || ''}`).includes(t))
-      .sort((a, b) => (a.creado < b.creado ? 1 : -1));
+      .filter(v => !t || (d && normDominio(v.dominio).includes(d)) || normTexto(`${v.marca} ${v.modelo} ${v.version} ${v.anio || ''} ${v.color}`).includes(t))
+      .sort(ORDENES[filtro.orden] || ORDENES.recientes);
+    cont.querySelector('#cantidad').textContent = vs.length ? `(${vs.length})` : '';
     if (!vs.length) {
       lista.innerHTML = `<p class="vacio">${filas('vehiculos').length ? 'No hay vehículos con ese filtro.' : 'Todavía no hay vehículos. Tocá "+ Cargar vehículo".'}</p>`;
       return;
     }
-    lista.innerHTML = `<div class="tarjetas">${vs.map(v => {
-      const e = estadoVehiculo(v);
-      const r = resumenDocs(v.id);
-      const foto = fotosDe(v.id)[0];
-      const nInt = e.clave === 'stock' ? interesadosPara(v).length : 0;
-      return `<a class="tarjeta auto" href="#/vehiculo/${v.id}">
-        <div class="auto-foto">${foto ? `<img src="${esc(app.motor.urlPublica('fotos', foto.path))}" alt="" loading="lazy">` : icono('auto', 'ic-vacio')}</div>
-        <div class="auto-info">
-          <strong>${esc(nombreVehiculo(v))}</strong>
-          <div class="dominio">${esc(fmtDominio(v.dominio) || 'Sin dominio')}</div>
-          <div class="chico">${[fmtKm(v.km), v.precio_consultar ? 'Consultar' : fmtPlata(v.precio, v.moneda)].filter(Boolean).map(esc).join(' · ')}</div>
-          <div class="insignias">
-            ${insignia(e.texto, e.clave)}
-            ${v.tenencia === 'consigna' ? insignia('Consigna', 'consigna') : ''}
-            ${v.publicado && e.clave === 'stock' ? insignia('En catálogo', 'publicado') : ''}
-            ${v.ml_estado === 'publicado' ? insignia('ML', 'ml') : ''}
-            ${v.mp_estado === 'publicado' ? insignia('Marketplace', 'mp') : ''}
-            ${insignia(`Papeles ${r.ok}/${r.total}`, r.completo ? 'ok' : 'pendiente')}
-            ${nInt ? insignia(`${nInt} interesado${nInt > 1 ? 's' : ''}`, 'bueno') : ''}
-          </div>
-        </div>
-      </a>`;
-    }).join('')}</div>`;
+    lista.innerHTML = `<div class="tabla-cont"><table class="tabla tabla-autos">
+      <thead><tr><th></th><th>Vehículo</th><th>Precio</th><th>Estado</th><th>Catálogo</th><th>Tenencia</th><th>Días</th><th>Papeles</th><th></th></tr></thead>
+      <tbody>${vs.map(v => {
+        const e = estadoVehiculo(v);
+        const r = resumenDocs(v.id);
+        const foto = fotosDe(v.id)[0];
+        const dias = diasEnStock(v);
+        const nInt = e.clave === 'stock' ? interesadosPara(v).length : 0;
+        const enCatalogo = v.publicado && e.clave === 'stock';
+        const detalle = [fmtKm(v.km), v.color].filter(Boolean).map(esc).join(' · ');
+        return `<tr data-id="${v.id}" data-href="#/vehiculo/${v.id}">
+          <td class="col-foto"><div class="mini-foto">${foto ? `<img src="${esc(app.motor.urlPublica('fotos', foto.path))}" alt="" loading="lazy">` : icono('foto', 'ic-vacio')}</div></td>
+          <td class="col-auto" data-e="Vehículo">
+            <a href="#/vehiculo/${v.id}" class="auto-nombre" title="${esc(nombreVehiculo(v))}">${esc(nombreVehiculo(v))}</a>
+            <div class="auto-sub">${v.dominio ? dominioHTML(v.dominio) : '<span class="chico">Sin dominio</span>'} ${detalle ? `<span class="chico">${detalle}</span>` : ''}
+              ${nInt ? insignia(`${nInt} interesado${nInt > 1 ? 's' : ''}`, 'bueno') : ''}</div>
+          </td>
+          <td data-e="Precio" class="${v.precio == null && !v.precio_consultar ? 'chico' : 'col-precio'}">${esc(precioDe(v))}</td>
+          <td data-e="Estado">${insignia(e.texto, e.clave)}</td>
+          <td data-e="Catálogo">${e.clave !== 'stock' ? '<span class="chico">—</span>' : insignia(enCatalogo ? 'Visible' : 'No visible', enCatalogo ? 'publicado' : 'gris')}
+            ${v.ml_estado === 'publicado' ? insignia('ML', 'ml') : ''}${v.mp_estado === 'publicado' ? insignia('MP', 'mp') : ''}</td>
+          <td data-e="Tenencia">${v.tenencia === 'consigna' ? insignia('Consigna', 'consigna') : 'Propio'}</td>
+          <td data-e="Días en stock" class="${dias > 90 && e.clave === 'stock' ? 'naranja' : ''}">${e.clave === 'stock' ? textoDias(dias) : '<span class="chico">—</span>'}</td>
+          <td data-e="Papeles">${insignia(`${r.ok}/${r.total}`, r.completo ? 'ok' : 'pendiente')}</td>
+          <td class="col-acc"><div class="acc-fila">
+            <a class="btn-icono btn-borde" href="#/vehiculo/${v.id}" title="Editar" aria-label="Editar ${esc(nombreVehiculo(v))}">${icono('editar')}</a>
+            <button class="btn-icono btn-borde" data-compartir="${v.id}" title="Compartir por WhatsApp" aria-label="Compartir ${esc(nombreVehiculo(v))}">${icono('enviar')}</button>
+            <button class="btn-icono btn-borde" data-borrar="${v.id}" title="Borrar" aria-label="Borrar ${esc(nombreVehiculo(v))}">${icono('basura')}</button>
+          </div></td>
+        </tr>`;
+      }).join('')}</tbody></table></div>`;
   };
 
+  lista.addEventListener('click', async e => {
+    const comp = e.target.closest('[data-compartir]');
+    if (comp) {
+      const v = porId('vehiculos', comp.dataset.compartir);
+      if (v.publicado && estadoVehiculo(v).clave === 'stock') {
+        window.open(linkWhatsApp('', `Mirá este ${nombreVehiculo(v)}: ${linkCatalogo(v.id)}`), '_blank', 'noopener');
+      } else {
+        aviso('Para compartirlo, primero publicalo en el catálogo (pestaña "Catálogo y publicación").', 'info', 6000);
+        location.hash = `#/vehiculo/${v.id}/publicar`;
+      }
+      return;
+    }
+    const bor = e.target.closest('[data-borrar]');
+    if (bor) { await borrarVehiculo(bor.dataset.borrar); return; }
+    const tr = e.target.closest('tr[data-href]');
+    if (tr && !e.target.closest('a, button')) location.hash = tr.dataset.href;
+  });
   cont.querySelector('#buscar').addEventListener('input', e => { filtro.texto = e.target.value; dibujar(); });
   cont.querySelector('#estado').addEventListener('change', e => { filtro.estado = e.target.value; dibujar(); });
+  cont.querySelector('#orden').addEventListener('change', e => { filtro.orden = e.target.value; dibujar(); });
   cont.querySelector('#nuevo').onclick = () => nuevoVehiculo();
   cont.querySelector('#csv').onclick = () => exportarCSV();
   dibujar();
-  return { actualizar: dibujar };
+  return { actualizar: () => redibujarSiLibre(lista, dibujar) };
 }
 
 export async function nuevoVehiculo(datos = {}) {
@@ -114,7 +165,7 @@ function exportarCSV() {
     [v => estadoVehiculo(v).texto, 'Estado'], ['tenencia', 'Tenencia'], ['titular', 'Titular / consignante'],
     ['consignante_contacto', 'Contacto consignante'], ['precio', 'Precio'], ['moneda', 'Moneda'],
     [v => (v.publicado ? 'Sí' : 'No'), 'En catálogo'], ['ml_estado', 'MercadoLibre'], ['mp_estado', 'Marketplace'],
-    [v => { const r = resumenDocs(v.id); return `${r.ok}/${r.total}`; }, 'Papeles listos'], ['notas', 'Notas'],
+    [v => { const r = resumenDocs(v.id); return `${r.ok}/${r.total}`; }, 'Papeles listos'], [v => diasEnStock(v), 'Días en stock'], ['notas', 'Notas'],
   ]);
   descargarBlob(blob, `vehiculos-${hoy()}.csv`);
 }
