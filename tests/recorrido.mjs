@@ -11,34 +11,17 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 
 const RAIZ = new URL('../web/', import.meta.url).pathname;
 const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg' };
-// "CRM viejo" de mentira para probar el codigo de exportacion: una pagina con
-// sesion guardada y una base (REST) con autos y ventas relacionadas.
-const b64u = o => Buffer.from(JSON.stringify(o)).toString('base64url');
-const VIEJO_ANON = `${b64u({ alg: 'HS256' })}.${b64u({ role: 'anon', iss: 'supabase' })}.firma`;
-const VIEJO_TABLAS = {
-  autos: [{ id: 7, patente: 'AA111BB', marca: 'Renault', modelo: 'Sandero', anio: 2018, km: 70000, tenencia: 'propio' },
-    { id: 8, patente: 'AC222DD', marca: 'Chevrolet', modelo: 'Onix', anio: 2020, km: 30000, tenencia: 'consigna', titular: 'Ruiz' }],
-  ventas: [{ id: 1, auto_id: 7, cliente: 'Pedro Gil', fecha_venta: '2025-10-01', estado: 'entregado' }],
-};
+// "CRM viejo" de mentira (estilo Gala): una lista de autos en una tabla, en 2 paginas
 function viejo(req, res, ruta) {
-  if (ruta === 'viejo/index.html') {
-    res.writeHead(200, { 'content-type': 'text/html' });
-    res.end('<!doctype html><title>CRM viejo</title><script src="/viejo/config.js"></script><p>CRM viejo</p>');
-    return true;
-  }
-  if (ruta === 'viejo/config.js') {
-    res.writeHead(200, { 'content-type': 'text/javascript' });
-    res.end(`window.CONFIG = { url: 'x', anon: '${VIEJO_ANON}' };`);
-    return true;
-  }
-  if (ruta.startsWith('rest/v1')) {
-    if (req.headers.apikey !== VIEJO_ANON || !/^Bearer /.test(req.headers.authorization || '')) { res.writeHead(401); res.end('{}'); return true; }
-    const t = ruta.split('/')[2];
-    res.writeHead(t && !VIEJO_TABLAS[t] ? 404 : 200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify(!t ? { definitions: { autos: {}, ventas: {} } } : VIEJO_TABLAS[t] || {}));
-    return true;
-  }
-  return false;
+  const m = ruta.match(/^viejo\/stock(\d)\.html$/);
+  if (!m) return false;
+  const filas = m[1] === '1'
+    ? [['AA111BB', 'Renault Sandero', '2018', '70.000', 'USD 9.500'], ['AC222DD', 'Chevrolet Onix', '2020', '30.000', '$ 15.000.000']]
+    : [['AD333EE', 'Ford Ka', '2017', '90.000', 'Consultar']];
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+  res.end(`<!doctype html><meta charset="utf-8"><title>Stock</title><table><thead><tr><th>Patente</th><th>Vehículo</th><th>Año</th><th>Km</th><th>Precio</th></tr></thead>
+    <tbody>${filas.map(f => `<tr>${f.map(c => `<td> ${c} </td>`).join('')}</tr>`).join('')}</tbody></table>`);
+  return true;
 }
 
 const servidor = createServer(async (req, res) => {
@@ -313,40 +296,34 @@ async function correr(viewport) {
   await page.waitForSelector('tbody tr:has-text("Ana Paz"):has-text("15/03/2026")');
 
   paso = 'exportar del CRM viejo';
-  const vieja = await ctx.newPage();
-  await vieja.goto(`${BASE}/viejo/index.html`);
-  const tokenViejo = `${b64u({ alg: 'HS256' })}.${b64u({ iss: `${BASE}/auth/v1`, sub: 'u1' })}.firma`;
-  await vieja.evaluate(t => localStorage.setItem('engel-sesion-vieja', JSON.stringify({ access_token: t })), tokenViejo);
-  await vieja.reload();
   const { CODIGO_EXPORTAR } = await import('../web/js/exportar-viejo.js');
+  const vieja = await ctx.newPage();
   const mensajes = [];
   vieja.on('dialog', d => { mensajes.push(d.message()); d.accept(); });
+  await vieja.goto(`${BASE}/viejo/stock1.html`);
+  await Promise.all([vieja.waitForEvent('download'), vieja.evaluate(c => eval(c), CODIGO_EXPORTAR)]);
+  await vieja.goto(`${BASE}/viejo/stock2.html`);
   const [descarga] = await Promise.all([vieja.waitForEvent('download'), vieja.evaluate(c => eval(c), CODIGO_EXPORTAR)]);
-  assert.equal(descarga.suggestedFilename(), 'crm-viejo.json');
+  assert.equal(descarga.suggestedFilename(), 'autos-crm-viejo.tsv');
   const archivoViejo = await descarga.path();
   await vieja.waitForTimeout(200);
-  assert.match(mensajes.join(' '), /Listo/, mensajes.join(' '));
+  assert.match(mensajes.at(-1), /en total 3/, mensajes.join(' | '));
   await vieja.close();
 
   paso = 'importar archivo del CRM viejo';
   await page.goto(`${BASE}/index.html?demo#/importar`);
   await page.setInputFiles('#archivo', archivoViejo);
-  await page.waitForSelector('#elegir-lista:not([hidden])');
-  await page.selectOption('#lista', 'ventas');
-  await page.waitForSelector('#resumen:has-text("1 vehículo nuevo")');
-  assert.equal(await page.inputValue('[data-campo=dominio]'), 'autos patente', 'une la venta con su auto');
-  await page.click('#importar');
-  await page.waitForSelector('#resultado:has-text("1 venta")');
-  await page.selectOption('#lista', 'autos');
-  await page.waitForSelector('#resumen:has-text("1 vehículo nuevo")');
-  await page.waitForSelector('#resumen:has-text("1 ya existen")');
+  await page.waitForSelector('#resumen:has-text("3 vehículos nuevos")');
+  assert.equal(await page.inputValue('[data-campo=dominio]'), 'Patente');
+  assert.equal(await page.inputValue('[data-campo=modelo]'), 'Vehículo');
   await page.click('#importar');
   await guardado();
-  await page.goto(`${BASE}/index.html?demo#/ventas`);
-  await page.selectOption('#estado', 'todas');
-  await page.waitForSelector('tbody tr:has-text("Pedro Gil"):has-text("AA 111 BB")');
   await page.goto(`${BASE}/index.html?demo#/vehiculos`);
-  await page.waitForSelector('.tarjeta.auto:has-text("Chevrolet Onix 2020")');
+  await page.waitForSelector('.tarjeta.auto:has-text("AC 222 DD")');
+  const tarjetaSandero = await page.textContent('.tarjeta.auto:has-text("AA 111 BB")');
+  assert.match(tarjetaSandero, /US\$ 9\.500/, tarjetaSandero);
+  assert.match(tarjetaSandero, /70\.000 km/);
+  assert.match(tarjetaSandero, /Renault Sandero 2018/, 'separa marca y modelo');
 
   paso = 'admin cambia contraseña';
   await page.goto(`${BASE}/index.html?demo#/usuarios`);
