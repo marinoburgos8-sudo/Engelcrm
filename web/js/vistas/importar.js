@@ -164,7 +164,7 @@ const tipo = v => {
   return 'auto';
 };
 const tenencia = v => (/consign/.test(norm(v)) ? 'consigna' : 'propio');
-const moneda = v => (/us|dol|u\$s/.test(norm(v)) ? 'USD' : 'ARS');
+const moneda = v => (/us|dol|u\$s|u\$d/i.test(String(v)) || /\busd?\b|dolar/.test(norm(v)) ? 'USD' : 'ARS');
 const estadoVenta = v => {
   const n = norm(v);
   if (/entreg/.test(n)) return 'entregado';
@@ -190,9 +190,18 @@ function convertir(dato, mapa) {
     color: val('color'), combustible: val('combustible'), transmision: val('transmision'),
     tenencia: mapa.tenencia ? tenencia(val('tenencia')) : 'propio',
     titular: val('titular'), consignante_contacto: val('consignante_contacto'),
-    precio: leerNum(val('precio')), moneda: mapa.moneda ? moneda(val('moneda')) : 'ARS',
+    precio: leerNum(val('precio')), moneda: mapa.moneda ? moneda(val('moneda')) : moneda(val('precio')),
     notas: val('notas'),
   };
+  // "Renault Sandero 1.6" en una sola columna: separa la marca
+  if (!v.marca && v.modelo.includes(' ')) {
+    const dobles = ['mercedes benz', 'land rover', 'alfa romeo', 'aston martin', 'great wall'];
+    const n = norm(v.modelo);
+    const doble = dobles.find(d => n.startsWith(`${d} `));
+    const corte = doble ? v.modelo.split(' ').slice(0, 2).join(' ').length : v.modelo.indexOf(' ');
+    v.marca = v.modelo.slice(0, corte).trim();
+    v.modelo = v.modelo.slice(corte).trim();
+  }
   const conVenta = ['cliente_nombre', 'fecha_venta'].some(c => val(c));
   const venta = conVenta ? {
     cliente_nombre: val('cliente_nombre'), cliente_contacto: val('cliente_contacto'),
@@ -214,15 +223,16 @@ export default function importar(cont) {
     <a class="volver" href="#/ajustes">${icono('atras')} Ajustes</a>
     <h1>Importar vehículos</h1>
     <section class="tarjeta">
-      <h2>Desde el CRM viejo (sin acceso a Supabase)</h2>
+      <h2>Desde el CRM viejo (ej. Gala), sin poder descargar</h2>
       <ol class="pasos">
-        <li>Tocá <b>Copiar código</b>.</li>
-        <li>Abrí el <b>CRM viejo</b> en otra pestaña de esta misma compu y entrá con tu usuario.</li>
+        <li>Tocá <b>Copiar código</b> (acá abajo).</li>
+        <li>En otra pestaña de esta compu, abrí el CRM viejo y entrá a la <b>lista de vehículos</b> (stock). Si te deja elegir cuántos mostrar por página, poné el máximo.</li>
         <li>En esa pestaña apretá <b>F12</b> (en Mac: <b>Cmd + Option + J</b>) y elegí la pestaña <b>Console</b> (Consola).</li>
         <li>Hacé clic abajo de todo, pegá con <b>Ctrl + V</b> y apretá <b>Enter</b>. Si Chrome no te deja pegar, escribí <code>allow pasting</code> (o <code>permitir pegar</code>), Enter, y pegá de nuevo.</li>
-        <li>Se descarga el archivo <b>crm-viejo.json</b>. Volvé acá y cargalo con <b>Elegir archivo</b>.</li>
+        <li>Se descarga <b>autos-crm-viejo.tsv</b>. Si la lista tiene más páginas: pasá a la siguiente, volvé a la consola, apretá la <b>flecha arriba</b> y <b>Enter</b>. Se van juntando todos.</li>
+        <li>Volvé acá, tocá <b>Elegir archivo</b> y elegí el <b>último</b> archivo descargado.</li>
       </ol>
-      <p class="chico">El código solo <b>lee</b> los datos con tu sesión del CRM viejo y los guarda en tu compu; no borra ni cambia nada.</p>
+      <p class="chico">El código solo lee la tabla que ves en pantalla (como copiarla a mano); no cambia nada del CRM viejo.</p>
       <div class="acciones"><button class="btn" id="copiar-codigo">Copiar código</button></div>
     </section>
     <section class="tarjeta">
