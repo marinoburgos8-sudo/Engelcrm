@@ -12,6 +12,9 @@ export default function ajustes(cont) {
     <section class="tarjeta"><h2>Datos de la concesionaria (se ven en el catálogo)</h2><div id="f-config"></div></section>
     <section class="tarjeta"><h2>Páginas para consultar multas</h2><div id="municipios"></div>
       <button class="btn" id="agregar-mun">+ Agregar página</button></section>
+    <section class="tarjeta"><h2>Importar datos</h2>
+      <p class="chico">Cargá los autos (y ventas) del CRM anterior o de una planilla: archivo CSV/JSON o datos copiados.</p>
+      <a class="btn" href="#/importar">Importar vehículos</a></section>
     <section class="tarjeta"><h2>Copias de seguridad</h2>
       <p class="chico">Descargá una copia completa de los datos de vez en cuando y guardala en tu compu o en Google Drive. (Los archivos adjuntos y fotos quedan en Supabase.)</p>
       <div class="acciones">
