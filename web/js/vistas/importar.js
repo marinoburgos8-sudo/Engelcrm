@@ -2,16 +2,18 @@
 // Acepta CSV / TSV / JSON (archivo o texto pegado), detecta las columnas
 // por su nombre y deja corregir la correspondencia antes de importar.
 import { filas, guardar, porId } from '../datos.js';
-import { esc, uuid, normDominio, normTexto, leerNum, aviso, hoy } from '../util.js';
+import { esc, uuid, normDominio, normTexto, leerNum, aviso, hoy, dominioValido, nombreArchivoSeguro } from '../util.js';
 import { vehiculoPorDominio, ventaActivaDe } from '../negocio.js';
 import { icono } from '../iconos.js';
 import { CODIGO_EXPORTAR } from '../exportar-viejo.js';
+import { app } from '../estado-app.js';
+import { explicarError } from '../db.js';
 import { copiar } from '../util.js';
 
 // Campo del CRM nuevo -> nombres de columna que suele tener (normalizados)
 const CAMPOS = [
   { c: 'dominio', e: 'Dominio (patente)', s: ['dominio', 'patente', 'placa', 'matricula', 'dominio auto'] },
-  { c: 'tipo', e: 'Tipo (auto/moto)', s: ['tipo', 'tipo vehiculo', 'tipo auto'] },
+  { c: 'tipo', e: 'Tipo (auto/moto)', s: ['tipo', 'tipo vehiculo', 'tipo auto', 'tipo de vehiculo'] },
   { c: 'marca', e: 'Marca', s: ['marca', 'auto marca'] },
   { c: 'modelo', e: 'Modelo', s: ['modelo', 'auto modelo', 'vehiculo'] },
   { c: 'version', e: 'Versión', s: ['version'] },
@@ -20,12 +22,14 @@ const CAMPOS = [
   { c: 'color', e: 'Color', s: ['color'] },
   { c: 'combustible', e: 'Combustible', s: ['combustible'] },
   { c: 'transmision', e: 'Transmisión', s: ['transmision', 'caja'] },
-  { c: 'tenencia', e: 'Tenencia (propio/consigna)', s: ['tenencia', 'propio consigna'] },
+  { c: 'tenencia', e: 'Tenencia (propio/consigna)', s: ['tenencia', 'propio consigna', 'tipo de ingreso', 'tipo ingreso'] },
   { c: 'titular', e: 'Titular / consignante', s: ['titular', 'consignante', 'propietario', 'dueno', 'titular nombre', 'consignante nombre'] },
   { c: 'consignante_contacto', e: 'Contacto del consignante', s: ['consignante contacto', 'contacto consignante', 'telefono consignante', 'tel consignante'] },
-  { c: 'precio', e: 'Precio', s: ['precio', 'precio venta', 'valor'] },
+  { c: 'precio', e: 'Precio', s: ['precio', 'precio venta', 'precio de venta', 'valor'] },
   { c: 'moneda', e: 'Moneda', s: ['moneda'] },
   { c: 'notas', e: 'Notas', s: ['notas', 'observaciones', 'obs', 'comentarios'] },
+  { c: 'vin', e: 'VIN / chasis (va a notas)', s: ['vin', 'chasis', 'numero de chasis', 'nro chasis'] },
+  { c: 'codigo', e: 'Código de stock (va a notas)', s: ['codigo de stock', 'codigo stock', 'codigo'] },
   // Venta (opcional)
   { c: 'cliente_nombre', e: 'Venta: cliente', s: ['cliente', 'cliente nombre', 'comprador', 'nombre cliente'], venta: true },
   { c: 'cliente_contacto', e: 'Venta: contacto del cliente', s: ['cliente contacto', 'contacto cliente', 'telefono cliente', 'contacto', 'telefono', 'tel'], venta: true },
@@ -158,7 +162,7 @@ function fecha(v) {
 }
 const tipo = v => {
   const n = norm(v);
-  if (/moto/.test(n)) return 'moto';
+  if (/\bmoto(cicleta)?s?\b|cuatriciclo/.test(n)) return 'moto';
   if (/camioneta|suv|pick/.test(n)) return 'camioneta';
   if (/utilitario|furgon/.test(n)) return 'utilitario';
   return 'auto';
@@ -178,20 +182,142 @@ function vendedorId(nombre) {
   return filas('miembros').find(m => norm(m.nombre) === n || norm(m.email).startsWith(n))?.user_id || null;
 }
 
+// ------------------------------------------------------------------
+// Reconocer datos dentro de textos mezclados ("Toyota Corolla | AB123CD | 2019 · 62.000 km")
+// ------------------------------------------------------------------
+const RE_PATENTES = [
+  /\b([A-Z]{2})[\s-]?(\d{3})[\s-]?([A-Z]{2})\b/, // Mercosur AB123CD
+  /\b([A-Z])[\s-]?(\d{3})[\s-]?([A-Z]{3})\b/,    // moto nueva A123BCD
+  /\b([A-Z]{3})[\s-]?(\d{3})\b/,                 // vieja ABC123
+  /\b(\d{3})[\s-]?([A-Z]{3})\b/,                 // moto vieja 123ABC
+];
+// Palabras de 3 letras comunes en modelos que no son patentes (ej. "CVT 150")
+const NO_PATENTE = /^(CVT|GNC|TDI|TSI|AUT|MAN|XEI|XLI|SEG|GLX|GTI|SRV|SRX|LTZ|ABS|HDI|CDI|TFS|XLS|XLT|GLS|GXL|RAV|TOP|SEL|VTI|EXL|LTD|DCI|JTD|MPI)$/;
+function buscarPatente(t) {
+  const u = String(t || '').toUpperCase();
+  for (const re of RE_PATENTES) {
+    const m = u.match(re);
+    if (m && !NO_PATENTE.test(m[1])) {
+      const d = m.slice(1).join('');
+      if (dominioValido(d)) return { dominio: d, texto: m[0] };
+    }
+  }
+  return null;
+}
+function buscarKm(t) {
+  const s = String(t || '');
+  if (/\b0\s?km\b/i.test(s)) return { km: 0, texto: s.match(/\b0\s?km\b/i)[0] };
+  const m = s.match(/(\d{1,3}(?:[.,]\d{3})+|\d+)\s*(?:km|kms|kil[oó]metros?)\b\.?/i);
+  return m ? { km: leerNum(m[1]), texto: m[0] } : null;
+}
+function buscarAnio(t) {
+  const m = String(t || '').match(/(?<![\d.,])(19[6-9]\d|20[0-4]\d)(?![\d.,]|\s*km)/i);
+  return m ? { anio: Number(m[1]), texto: m[0] } : null;
+}
+function buscarPrecio(t) {
+  const m = String(t || '').match(/(U\$S|U\$D|USD|US\$|u\$s|\$)\s*(\d{1,3}(?:[.,]\d{3})+|\d{4,})/i);
+  return m ? { precio: leerNum(m[2]), moneda: /u/i.test(m[1]) ? 'USD' : 'ARS', texto: m[0] } : null;
+}
+function buscarCombustible(t) {
+  const n = norm(t);
+  if (/\bdiesel\b|\btdi\b|\bhdi\b|\bcdi\b|\bdci\b/.test(n)) return 'Diésel';
+  if (/\bgnc\b/.test(n)) return /\bnafta\b/.test(n) ? 'Nafta/GNC' : 'GNC';
+  if (/\bhibrid/.test(n)) return 'Híbrido';
+  if (/\belectric/.test(n)) return 'Eléctrico';
+  if (/\bnafta\b/.test(n)) return 'Nafta';
+  return '';
+}
+function buscarTransmision(t) {
+  const n = norm(t);
+  if (/\bautomatic|\bcvt\b|\bat\b|\bdsg\b|\btiptronic/.test(n)) return 'Automática';
+  if (/\bmanual\b|\bmt\b/.test(n)) return 'Manual';
+  return '';
+}
+const limpiar = s => String(s || '').replace(/\s*[|·•,;]\s*/g, ' ').replace(/\s+-\s+/g, ' ').replace(/\s+/g, ' ').trim();
+
+const VACIO = /^(—|–|-|sin definir|sin asignar|sin datos|no informado|n\/?a|null|undefined)$/i;
+// "MAMUT BOX REFRIGERADO" -> "Mamut Box Refrigerado" (las siglas cortas quedan: "KYC", "BMW")
+function suavizar(s, siglas = true) {
+  const t = String(s || '').trim();
+  if (!t || t !== t.toUpperCase() || !/[A-ZÁÉÍÓÚÑ]{2}/.test(t)) return t;
+  return t.split(' ').map(w => ((siglas && w.length <= 3) || /\d/.test(w) ? w : w.charAt(0) + w.slice(1).toLowerCase())).join(' ');
+}
+
 function convertir(dato, mapa) {
-  const val = c => (mapa[c] ? String(dato[mapa[c]] ?? '').trim() : '');
-  const anio = leerNum(val('anio'));
+  const val = c => {
+    const x = mapa[c] ? String(dato[mapa[c]] ?? '').trim() : '';
+    return VACIO.test(x) ? '' : x;
+  };
+  const fila = Object.values(dato).map(x => String(x ?? '')).filter(x => !VACIO.test(x.trim())).join(' | ');
+  let marca = val('marca');
+  let modelo = val('modelo');
+  let version = val('version');
+  const quitar = texto => {
+    if (!texto) return;
+    const t = texto.trim();
+    marca = marca.replace(t, ' ');
+    modelo = modelo.replace(t, ' ');
+    version = version.replace(t, ' ');
+  };
+
+  // Dominio: su columna; si no, dentro del modelo/marca; si no, en toda la fila
+  let dominio = normDominio(val('dominio'));
+  if (!dominioValido(dominio)) {
+    const p = buscarPatente(val('dominio')) || buscarPatente(`${marca} | ${modelo} | ${version}`) || buscarPatente(fila);
+    if (p) dominio = p.dominio;
+    else if (!dominio) dominio = '';
+  }
+  const pDom = buscarPatente(`${marca} | ${modelo} | ${version}`);
+  if (pDom) quitar(pDom.texto);
+
+  // Kilometros: su columna (con o sin "km"); si no, "62.000 km" en cualquier lado
+  let km = null;
+  const kmCol = val('km');
+  if (kmCol) km = buscarKm(kmCol)?.km ?? (/^[\d.,\s]+$/.test(kmCol) ? leerNum(kmCol) : null);
+  const kTexto = buscarKm(`${marca} | ${modelo} | ${version}`);
+  if (kTexto) quitar(kTexto.texto);
+  if (km === null) km = buscarKm(fila)?.km ?? null;
+
+  // Año: su columna; si no, un año suelto (1960-2049) en el modelo o en la fila
+  let anio = null;
+  const anioCol = val('anio');
+  if (anioCol) anio = buscarAnio(anioCol)?.anio ?? null;
+  const aTexto = buscarAnio(`${marca} | ${modelo} | ${version}`);
+  if (aTexto) { if (anio === null) anio = aTexto.anio; quitar(aTexto.texto); }
+  if (anio === null) anio = buscarAnio(fila.replace(/(\d{1,3}(?:[.,]\d{3})+|\d+)\s*(?:km|kms)\b/gi, ''))?.anio ?? null;
+
+  // Precio
+  let precio = null;
+  let mon = mapa.moneda ? moneda(val('moneda')) : null;
+  const precioCol = val('precio');
+  if (precioCol) {
+    const pp = buscarPrecio(precioCol);
+    precio = pp ? pp.precio : (/\d/.test(precioCol) ? leerNum(precioCol) : null);
+    mon ??= pp ? pp.moneda : moneda(precioCol);
+  } else {
+    const pp = buscarPrecio(fila);
+    if (pp) { precio = pp.precio; mon ??= pp.moneda; }
+  }
+
+  marca = suavizar(limpiar(marca));
+  modelo = suavizar(limpiar(modelo), false);
+  version = suavizar(limpiar(version));
+  // Tipo: mira todas las columnas "tipo..." (ej. Gala tiene "AUTOMOVIL" y "PICK UP")
+  const tipos = Object.entries(dato).filter(([k]) => /^tipo/.test(norm(k)) && !/ingreso|traccion/.test(norm(k))).map(([, x]) => x).join(' ');
+  const tipoTxt = norm(`${val('tipo')} ${tipos}`);
+  const tipoFinal = /pick ?up|suv|camioneta|4x4/.test(tipoTxt) ? 'camioneta' : tipo(tipoTxt || fila);
+  const extra = [val('vin') && `VIN: ${val('vin')}`, val('codigo') && `Código de stock: ${val('codigo')}`].filter(Boolean);
   const v = {
-    dominio: normDominio(val('dominio')),
-    tipo: mapa.tipo ? tipo(val('tipo')) : 'auto',
-    marca: val('marca'), modelo: val('modelo'), version: val('version'),
-    anio: anio && anio > 1900 && anio < 2100 ? anio : null,
-    km: leerNum(val('km')),
-    color: val('color'), combustible: val('combustible'), transmision: val('transmision'),
-    tenencia: mapa.tenencia ? tenencia(val('tenencia')) : 'propio',
+    dominio,
+    tipo: tipoFinal,
+    marca, modelo, version, anio, km,
+    color: suavizar(val('color'), false),
+    combustible: buscarCombustible(val('combustible')) || suavizar(val('combustible'), false) || buscarCombustible(fila),
+    transmision: buscarTransmision(val('transmision')) || suavizar(val('transmision'), false) || buscarTransmision(fila),
+    tenencia: mapa.tenencia ? tenencia(val('tenencia')) : (/consign/i.test(fila) ? 'consigna' : 'propio'),
     titular: val('titular'), consignante_contacto: val('consignante_contacto'),
-    precio: leerNum(val('precio')), moneda: mapa.moneda ? moneda(val('moneda')) : moneda(val('precio')),
-    notas: val('notas'),
+    precio, moneda: mon || 'ARS',
+    notas: [val('notas'), ...extra].filter(Boolean).join('\n'),
   };
   // "Renault Sandero 1.6" en una sola columna: separa la marca
   if (!v.marca && v.modelo.includes(' ')) {
@@ -226,12 +352,14 @@ export default function importar(cont) {
       <h2>Desde el CRM viejo (ej. Gala), sin poder descargar</h2>
       <ol class="pasos">
         <li>Tocá <b>Copiar código</b> (acá abajo).</li>
-        <li>En otra pestaña de esta compu, abrí el CRM viejo y entrá a la <b>lista de vehículos</b> (stock). Si te deja elegir cuántos mostrar por página, poné el máximo.</li>
+        <li>En otra pestaña de esta compu, abrí el CRM viejo y entrá a la <b>lista de vehículos</b>. Si deja elegir cuántos mostrar por página, poné el máximo.</li>
         <li>En esa pestaña apretá <b>F12</b> (en Mac: <b>Cmd + Option + J</b>) y elegí la pestaña <b>Console</b> (Consola).</li>
         <li>Hacé clic abajo de todo, pegá con <b>Ctrl + V</b> y apretá <b>Enter</b>. Si Chrome no te deja pegar, escribí <code>allow pasting</code> (o <code>permitir pegar</code>), Enter, y pegá de nuevo.</li>
-        <li>Se descarga <b>autos-crm-viejo.tsv</b>. Si la lista tiene más páginas: pasá a la siguiente, volvé a la consola, apretá la <b>flecha arriba</b> y <b>Enter</b>. Se van juntando todos.</li>
-        <li>Volvé acá, tocá <b>Elegir archivo</b> y elegí el <b>último</b> archivo descargado.</li>
+        <li>Te pregunta si abre cada vehículo: tocá <b>Aceptar</b> y esperá sin cerrar la pestaña. Si pregunta por <b>descargar varios archivos</b>, tocá <b>Permitir</b>.</li>
+        <li>Si la lista tiene más páginas: pasá a la siguiente, volvé a la consola, <b>flecha arriba</b> y <b>Enter</b>.</li>
+        <li>Volvé acá: en el paso 1 elegí el <b>último</b> <code>autos-crm-viejo.tsv</code> descargado e importá. Después, en el paso 4, elegí todos los archivos de documentación descargados.</li>
       </ol>
+      <p class="chico">Si no puede abrir los vehículos solo, te avisa: entonces entrá a cada vehículo y corré el código ahí (flecha arriba + Enter en cada uno).</p>
       <p class="chico">El código solo lee la tabla que ves en pantalla (como copiarla a mano); no cambia nada del CRM viejo.</p>
       <div class="acciones"><button class="btn" id="copiar-codigo">Copiar código</button></div>
     </section>
@@ -257,11 +385,25 @@ export default function importar(cont) {
       <div id="resumen"></div>
       <div class="tabla-cont"><table class="tabla" id="previa"></table></div>
       <div class="pila" style="margin-top:.8rem">
-        <label class="check"><input type="checkbox" id="completar"> Si el dominio ya existe, completar los datos que le falten (no pisa lo ya cargado)</label>
+        <div class="campo"><label for="existentes">Si el vehículo ya está cargado</label>
+          <select id="existentes">
+            <option value="completar">Completar solo los datos que le faltan</option>
+            <option value="actualizar">Actualizar con los datos del archivo</option>
+            <option value="nada">No tocarlo</option>
+          </select>
+          <small>Los que se importaron antes con la patente pegada al modelo se corrigen siempre.</small></div>
         <label class="check"><input type="checkbox" id="ventas" checked> Crear también las ventas (cuando la fila tiene cliente o fecha de venta)</label>
       </div>
       <div class="acciones"><button class="btn btn-primario" id="importar">Importar</button></div>
       <p id="resultado" role="status"></p>
+    </section>
+    <section class="tarjeta">
+      <h2>4. Archivos de documentación (opcional)</h2>
+      <p class="chico">Elegí todos los archivos juntos (PDF o fotos). Cada uno se agrega al vehículo cuya <b>patente</b> está en el nombre del archivo
+        (ej. <code>AG309AU - titulo.pdf</code>). Si el nombre dice título, 08, cédula, VTV, verificación, informe, multas o patentes, va a ese papel; si no, a "Otros".
+        Primero importá los vehículos (paso 3).</p>
+      <div class="acciones"><label class="btn">${icono('adjunto')} Elegir archivos<input type="file" id="docs" multiple accept="image/*,application/pdf" hidden></label></div>
+      <div id="docs-res"></div>
     </section>`;
 
   const $ = s => cont.querySelector(s);
@@ -324,6 +466,11 @@ export default function importar(cont) {
   const analizar = () => leido.datos.map(d => {
     const r = convertir(d, mapa);
     r.existe = r.v.dominio ? vehiculoPorDominio(r.v.dominio) : null;
+    // Importado antes con la patente pegada al modelo (sin dominio): se corrige
+    if (!r.existe && r.v.dominio) {
+      r.existe = filas('vehiculos').find(x => !x.dominio && normDominio(`${x.marca} ${x.modelo} ${x.version}`).includes(r.v.dominio)) || null;
+      r.corregir = !!r.existe;
+    }
     r.vacio = !r.v.dominio && !r.v.marca && !r.v.modelo;
     return r;
   });
@@ -340,14 +487,15 @@ export default function importar(cont) {
     $('#resumen').innerHTML = `<ul class="lista-simple">
       <li><b>${nuevos}</b> vehículo${nuevos === 1 ? '' : 's'} nuevo${nuevos === 1 ? '' : 's'} para cargar</li>
       ${existen ? `<li><b>${existen}</b> ya existen en el CRM (por el dominio)</li>` : ''}
+      ${rs.some(r => r.corregir) ? `<li><b>${rs.filter(r => r.corregir).length}</b> importados antes con la patente en el modelo: se van a corregir</li>` : ''}
       ${conVenta ? `<li><b>${conVenta}</b> fila${conVenta === 1 ? '' : 's'} con datos de venta</li>` : ''}
       ${dup ? `<li class="naranja">${dup} dominio${dup === 1 ? '' : 's'} repetido${dup === 1 ? '' : 's'} en el archivo: se carga una sola vez</li>` : ''}
       ${vacios ? `<li class="naranja">${vacios} fila${vacios === 1 ? '' : 's'} sin dominio ni marca/modelo: se saltean</li>` : ''}
     </ul>`;
-    const cols = ['dominio', 'marca', 'modelo', 'anio', 'km', 'tenencia', 'titular'];
+    const cols = ['dominio', 'marca', 'modelo', 'anio', 'km', 'precio', 'combustible', 'tenencia'];
     $('#previa').innerHTML = `<thead><tr><th></th>${cols.map(c => `<th>${esc(CAMPOS.find(f => f.c === c).e)}</th>`).join('')}<th>Venta</th></tr></thead>
       <tbody>${rs.slice(0, 8).map(r => `<tr>
-        <td>${r.vacio ? '<span class="naranja">se saltea</span>' : r.existe ? 'ya existe' : 'nuevo'}</td>
+        <td>${r.vacio ? '<span class="naranja">se saltea</span>' : r.corregir ? 'se corrige' : r.existe ? 'ya existe' : 'nuevo'}</td>
         ${cols.map(c => `<td data-e="${esc(CAMPOS.find(f => f.c === c).e)}">${esc(r.v[c] ?? '')}</td>`).join('')}
         <td data-e="Venta">${r.venta ? esc(`${r.venta.cliente_nombre || 'sin nombre'} · ${r.venta.fecha_venta}`) : ''}</td>
       </tr>`).join('')}</tbody>`;
@@ -371,7 +519,7 @@ export default function importar(cont) {
   };
 
   $('#importar').onclick = () => {
-    const completar = $('#completar').checked;
+    const modo = $('#existentes').value;
     const conVentas = $('#ventas').checked;
     const vistos = new Set();
     let creados = 0;
@@ -386,14 +534,15 @@ export default function importar(cont) {
       let id;
       if (r.existe) {
         id = r.existe.id;
-        if (completar) {
-          const faltan = {};
-          for (const [k, val] of Object.entries(r.v)) {
-            const actual = porId('vehiculos', id)[k];
-            if ((actual === '' || actual === null || actual === undefined) && val !== '' && val !== null) faltan[k] = val;
-          }
-          if (Object.keys(faltan).length) { guardar('vehiculos', { id, ...faltan }); completados++; }
+        const cambios = {};
+        for (const [k, val] of Object.entries(r.v)) {
+          if (val === '' || val === null || val === undefined) continue;
+          const actual = porId('vehiculos', id)[k];
+          const vacio = actual === '' || actual === null || actual === undefined;
+          if (r.corregir || modo === 'actualizar' ? actual !== val : modo === 'completar' && vacio) cambios[k] = val;
         }
+        if (r.corregir) { cambios.marca = r.v.marca; cambios.modelo = r.v.modelo; cambios.version = r.v.version; }
+        if (Object.keys(cambios).length) { guardar('vehiculos', { id, ...cambios }); completados++; }
       } else {
         id = uuid();
         guardar('vehiculos', { id, ...r.v, creado: new Date().toISOString() });
@@ -404,9 +553,52 @@ export default function importar(cont) {
         ventas++;
       }
     }
-    $('#resultado').innerHTML = `<p class="nota bueno">Listo: ${creados} vehículo${creados === 1 ? '' : 's'} nuevo${creados === 1 ? '' : 's'}${completar ? `, ${completados} completado${completados === 1 ? '' : 's'}` : ''}${ventas ? ` y ${ventas} venta${ventas === 1 ? '' : 's'}` : ''}. Se están guardando (mirá el indicador "Guardado" arriba a la derecha). <a href="#/vehiculos">Ver vehículos</a></p>`;
+    $('#resultado').innerHTML = `<p class="nota bueno">Listo: ${creados} vehículo${creados === 1 ? '' : 's'} nuevo${creados === 1 ? '' : 's'}${completados ? `, ${completados} ya existente${completados === 1 ? '' : 's'} actualizado${completados === 1 ? '' : 's'}` : ''}${ventas ? ` y ${ventas} venta${ventas === 1 ? '' : 's'}` : ''}. Se están guardando (mirá el indicador "Guardado" arriba a la derecha). <a href="#/vehiculos">Ver vehículos</a></p>`;
     aviso('Importación hecha');
     previa();
   };
+  $('#docs').addEventListener('change', async e => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    const res = $('#docs-res');
+    let ok = 0;
+    const sin = [];
+    const errores = [];
+    res.innerHTML = `<p class="chico">Subiendo ${files.length} archivo${files.length === 1 ? '' : 's'}…</p>`;
+    for (const [i, f] of files.entries()) {
+      const pat = buscarPatente(f.name.replace(/[_.]/g, ' '));
+      const v = pat && vehiculoPorDominio(pat.dominio);
+      if (!v) { sin.push(f.name); continue; }
+      const item = itemDeArchivo(f.name);
+      const path = `${v.id}/${item}/${uuid()}-${nombreArchivoSeguro(f.name)}`;
+      try {
+        await app.motor.subir('documentos', path, f);
+        guardar('archivos', { id: uuid(), vehiculo_id: v.id, item, nombre: f.name.replace(new RegExp(`^\\s*${pat.texto.replace(/[-\s]/g, '[-\\s]?')}\\s*-?\\s*`, 'i'), '') || f.name, path, tamano: f.size, tipo_mime: f.type });
+        if (item !== 'otros') guardar('documentos', { vehiculo_id: v.id, item, estado: 'listo' });
+        ok++;
+      } catch (err) {
+        errores.push(`${f.name}: ${explicarError(err)}`);
+      }
+      res.innerHTML = `<p class="chico">Subiendo… ${i + 1} de ${files.length}</p>`;
+    }
+    res.innerHTML = `<p class="nota ${errores.length || sin.length ? '' : 'bueno'}">Se subieron ${ok} archivo${ok === 1 ? '' : 's'}.</p>
+      ${sin.length ? `<p class="chico naranja">Sin vehículo (no encontré la patente en el nombre o el vehículo no está cargado): ${sin.map(esc).join(', ')}</p>` : ''}
+      ${errores.length ? `<p class="error">${errores.map(esc).join('<br>')}</p>` : ''}`;
+  });
+
   return { actualizar() {} };
+}
+
+// A que papel corresponde un archivo segun su nombre
+function itemDeArchivo(nombre) {
+  const n = norm(nombre);
+  if (/\b08\b|formulario 08|f08/.test(n)) return 'f08';
+  if (/titulo/.test(n)) return 'titulo';
+  if (/cedula/.test(n)) return 'cedula';
+  if (/\bvtv\b|\bvtv/.test(n)) return 'vtv';
+  if (/verificac|policial/.test(n)) return 'verificacion';
+  if (/informe/.test(n)) return 'informe_dominio';
+  if (/multa|infracc/.test(n)) return 'multas';
+  if (/patente|rentas|arba|agip/.test(n)) return 'patentes';
+  return 'otros';
 }
