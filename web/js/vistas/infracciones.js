@@ -2,8 +2,8 @@ import { filas, guardar, borrar, porId } from '../datos.js';
 import { icono } from '../iconos.js';
 import { esc, normDominio, uuid, copiar, aviso, confirmar, $$ } from '../util.js';
 import { INFRACCION_ESTADOS } from '../constantes.js';
-import { vehiculoPorDominio, nombreVehiculo } from '../negocio.js';
-import { camposHTML, enlazar, buscadorDominio, redibujarSiLibre, fmtDominio, insignia } from '../componentes.js';
+import { dominioHTML, vehiculoPorDominio, nombreVehiculo } from '../negocio.js';
+import { camposHTML, enlazar, buscadorDominio, redibujarSiLibre, insignia } from '../componentes.js';
 
 const filtro = { estado: 'pendientes', texto: '' };
 const abiertos = new Set();
@@ -88,7 +88,7 @@ export default function infracciones(cont, [dominioIni = '']) {
       const v = vehiculoPorDominio(dom);
       const total = items.filter(pend).reduce((a, i) => a + i.cantidad, 0);
       return `<section class="tarjeta grupo-multas">
-        <h2>${esc(fmtDominio(dom))} ${v ? `<small><a href="#/vehiculo/${v.id}">${esc(nombreVehiculo(v))}</a></small>` : ''}
+        <h2>${dominioHTML(dom)} ${v ? `<small><a href="#/vehiculo/${v.id}">${esc(nombreVehiculo(v))}</a></small>` : ''}
           ${total ? insignia(`${total} sin resolver`, 'impaga') : insignia('Resueltas', 'ok')}</h2>
         ${items.map(i => `<div class="fila-multa" data-id="${i.id}">
           ${camposHTML(i, [

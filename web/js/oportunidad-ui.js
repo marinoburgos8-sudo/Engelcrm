@@ -1,11 +1,12 @@
 // Tarjeta de una oportunidad (comprador <-> auto) y sus acciones.
 import { guardar, buscar, filas } from './datos.js';
+import { etiquetaHTML } from './negocio.js';
 import { icono } from './iconos.js';
 import { esc, linkWhatsApp, debounce, fmtKm, fmtPlata, aviso, $$ } from './util.js';
 import { OPORTUNIDAD_ESTADOS } from './constantes.js';
 import {
   contraparte, autoDeOportunidad, responsablesDe, textoBusqueda, textoParaInteresado, textoCompradorOferta,
-  textoParaQuienVende, etiquetaVehiculo, nombreVehiculo, oportunidades,
+  textoParaQuienVende, nombreVehiculo, oportunidades,
 } from './negocio.js';
 import { insignia } from './componentes.js';
 
@@ -39,7 +40,7 @@ export function tarjetaOportunidad(op) {
   if (op.vehiculo) {
     ladoAuto = `<div class="op-lado">
       <div class="op-rol">${op.vehiculo.tenencia === 'consigna' ? 'En stock · consigna' : 'En stock · propio'}</div>
-      <a href="#/vehiculo/${op.vehiculo.id}"><strong>${esc(etiquetaVehiculo(op.vehiculo))}</strong></a>
+      <a href="#/vehiculo/${op.vehiculo.id}"><strong>${etiquetaHTML(op.vehiculo)}</strong></a>
       ${datosAuto ? `<small>${esc(datosAuto)}</small>` : ''}
       ${otra ? `<small>Consignante: ${esc(otra.nombre)}</small>${botonWA(otra.telefono, textoParaQuienVende(otra.nombre, auto), 'WhatsApp al consignante')}`
         : '<small>Auto propio: solo hay que contactar al comprador.</small>'}

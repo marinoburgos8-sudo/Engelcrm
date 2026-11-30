@@ -1,7 +1,7 @@
 // Reglas del negocio que usan varias pantallas.
 import { filas, porId, config } from './datos.js';
 import { DOC_ITEMS, INTERESADO_ACTIVOS, TIPOS } from './constantes.js';
-import { fmtDominio, fmtKm, fmtPlata, normTexto, normDominio } from './util.js';
+import { fmtDominio, fmtKm, fmtPlata, normTexto, normDominio, esc } from './util.js';
 
 export function nombreVehiculo(v) {
   if (!v) return '(sin datos)';
@@ -12,6 +12,12 @@ export function etiquetaVehiculo(v) {
   if (!v) return '(sin datos)';
   return `${v.dominio ? fmtDominio(v.dominio) + ' · ' : ''}${nombreVehiculo(v)}`;
 }
+// Igual que etiquetaVehiculo pero con el dominio resaltado (etiqueta celeste)
+export function etiquetaHTML(v) {
+  if (!v) return '(sin datos)';
+  return `${v.dominio ? `${dominioHTML(v.dominio)} ` : ''}${esc(nombreVehiculo(v))}`;
+}
+export const dominioHTML = d => (d ? `<span class="dominio">${esc(fmtDominio(d))}</span>` : '');
 export const vehiculoPorDominio = d => filas('vehiculos').find(v => v.dominio && normDominio(v.dominio) === normDominio(d));
 
 export function ventaActivaDe(vehiculoId) {
