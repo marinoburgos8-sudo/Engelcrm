@@ -23,9 +23,10 @@ import historial from './vistas/historial.js';
 import ajustes from './vistas/ajustes.js';
 import usuarios from './vistas/usuarios.js';
 import cuenta from './vistas/cuenta.js';
+import importar from './vistas/importar.js';
 
-const RUTAS = { panel, vehiculos, vehiculo, ventas, venta, interesados, interesado, oportunidades, infracciones, catalogo, historial, ajustes, usuarios, cuenta };
-const SOLO_ADMIN = ['ajustes', 'usuarios'];
+const RUTAS = { panel, vehiculos, vehiculo, ventas, venta, interesados, interesado, oportunidades, infracciones, catalogo, historial, ajustes, usuarios, cuenta, importar };
+const SOLO_ADMIN = ['ajustes', 'usuarios', 'importar'];
 
 let vistaActual = null;
 let revisarOportunidades = () => 0;
