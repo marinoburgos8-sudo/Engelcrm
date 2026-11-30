@@ -562,18 +562,34 @@ export default function importar(cont) {
     e.target.value = '';
     const res = $('#docs-res');
     let ok = 0;
-    const sin = [];
+    let repetidos = 0;
+    const faltan = new Map(); // patente -> cantidad de archivos
+    const sinPatente = [];
     const errores = [];
-    res.innerHTML = `<p class="chico">Subiendo ${files.length} archivo${files.length === 1 ? '' : 's'}…</p>`;
+    const vistos = new Set();
+    const huella = async f => {
+      try {
+        const h = await crypto.subtle.digest('SHA-256', await f.arrayBuffer());
+        return [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join('');
+      } catch { return `${f.size}`; }
+    };
+    res.innerHTML = `<p class="chico">Revisando ${files.length} archivo${files.length === 1 ? '' : 's'}…</p>`;
     for (const [i, f] of files.entries()) {
       const pat = buscarPatente(f.name.replace(/[_.]/g, ' '));
-      const v = pat && vehiculoPorDominio(pat.dominio);
-      if (!v) { sin.push(f.name); continue; }
+      if (!pat) { sinPatente.push(f.name); continue; }
+      const v = vehiculoPorDominio(pat.dominio);
+      if (!v) { faltan.set(pat.dominio, (faltan.get(pat.dominio) || 0) + 1); continue; }
+      // Repetidos: mismo contenido para el mismo vehiculo (en esta tanda o ya subido)
+      const k = `${v.id}:${await huella(f)}`;
+      const yaSubido = filas('archivos').some(x => x.vehiculo_id === v.id && Number(x.tamano) === f.size);
+      if (vistos.has(k) || yaSubido) { repetidos++; continue; }
+      vistos.add(k);
       const item = itemDeArchivo(f.name);
-      const path = `${v.id}/${item}/${uuid()}-${nombreArchivoSeguro(f.name)}`;
+      const nombre = nombreLimpio(f.name, pat.texto, filas('archivos').filter(x => x.vehiculo_id === v.id).length + 1);
+      const path = `${v.id}/${item}/${uuid()}-${nombreArchivoSeguro(nombre)}`;
       try {
         await app.motor.subir('documentos', path, f);
-        guardar('archivos', { id: uuid(), vehiculo_id: v.id, item, nombre: f.name.replace(new RegExp(`^\\s*${pat.texto.replace(/[-\s]/g, '[-\\s]?')}\\s*-?\\s*`, 'i'), '') || f.name, path, tamano: f.size, tipo_mime: f.type });
+        guardar('archivos', { id: uuid(), vehiculo_id: v.id, item, nombre, path, tamano: f.size, tipo_mime: f.type });
         if (item !== 'otros') guardar('documentos', { vehiculo_id: v.id, item, estado: 'listo' });
         ok++;
       } catch (err) {
@@ -581,12 +597,24 @@ export default function importar(cont) {
       }
       res.innerHTML = `<p class="chico">Subiendo… ${i + 1} de ${files.length}</p>`;
     }
-    res.innerHTML = `<p class="nota ${errores.length || sin.length ? '' : 'bueno'}">Se subieron ${ok} archivo${ok === 1 ? '' : 's'}.</p>
-      ${sin.length ? `<p class="chico naranja">Sin vehículo (no encontré la patente en el nombre o el vehículo no está cargado): ${sin.map(esc).join(', ')}</p>` : ''}
+    const faltanTxt = [...faltan.keys()];
+    res.innerHTML = `<p class="nota ${errores.length || faltan.size ? '' : 'bueno'}">Se subieron ${ok} archivo${ok === 1 ? '' : 's'}${repetidos ? ` (se saltearon ${repetidos} repetido${repetidos === 1 ? '' : 's'})` : ''}.</p>
+      ${faltan.size ? `<p class="error">Estos vehículos no están cargados en el CRM nuevo: <b>${faltanTxt.map(esc).join(', ')}</b>.<br>
+        Primero importá el archivo <code>autos-crm-viejo.tsv</code> (pasos 1 a 3) y esperá a que arriba diga "Guardado"; después volvé a elegir los archivos acá (los ya subidos no se repiten).</p>` : ''}
+      ${sinPatente.length ? `<p class="chico naranja">Sin patente en el nombre (no sé a qué vehículo van): ${sinPatente.map(esc).join(', ')}</p>` : ''}
       ${errores.length ? `<p class="error">${errores.map(esc).join('<br>')}</p>` : ''}`;
   });
 
   return { actualizar() {} };
+}
+
+// "AA792KO - download (3).pdf" -> "Documento 2.pdf"; "AA792KO - Titulo.pdf" -> "Titulo.pdf"
+function nombreLimpio(nombre, patenteTexto, n) {
+  const ext = (nombre.match(/\.\w{2,4}$/) || [''])[0];
+  let base = nombre.slice(0, nombre.length - ext.length)
+    .replace(patenteTexto, '').replace(/\s*\(\d+\)\s*$/, '').replace(/^[\s\-_]+|[\s\-_]+$/g, '');
+  if (!base || /^(download|descarga[r]?|ver|archivo|file|documento|view|abrir)$/i.test(base)) base = `Documento ${n}`;
+  return base + ext;
 }
 
 // A que papel corresponde un archivo segun su nombre

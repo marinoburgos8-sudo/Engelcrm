@@ -43,11 +43,38 @@ export const CODIGO_EXPORTAR = String.raw`(async () => {
   };
 
   // ---------- Documentacion: links a archivos ----------
+  // Un archivo por documento: si hay "Ver" y "Descargar" juntos, se queda con uno,
+  // y el nombre sale del renglon del documento (no del texto del boton)
   function linksDocumentos(doc) {
+    const genericos = /^(ver|descargar|download|abrir|open|ver archivo|vista previa|preview|eliminar|borrar|editar)$/i;
     const links = [...doc.querySelectorAll('a[href]')].filter(a => visible(a) && (
       a.hasAttribute('download') || /\.(pdf|jpe?g|png|webp|heic|docx?|xlsx?)(\?|$)/i.test(a.href) ||
       /storage|download|descarg|archivo|file|blob:/i.test(a.href)));
-    return [...new Map(links.map(a => [a.href, { url: a.href, nombre: limpio(a.getAttribute('download') || a.textContent) || a.href.split('/').pop().split('?')[0] }])).values()];
+    const porRenglon = new Map();
+    for (const a of links) {
+      let caja = a.closest('li, tr, [role=row], [role=listitem]');
+      if (!caja) {
+        caja = a.parentElement;
+        while (caja.parentElement && caja.parentElement !== doc.body && caja.parentElement.querySelectorAll('a[href]').length <= 2 &&
+               (caja.parentElement.innerText || '').length < 150) caja = caja.parentElement;
+      }
+      const prefiere = a.hasAttribute('download') || /download|descarg/i.test(a.href + ' ' + a.textContent);
+      const prev = porRenglon.get(caja);
+      if (!prev || (prefiere && !prev.prefiere)) porRenglon.set(caja, { a, prefiere });
+    }
+    return [...porRenglon.entries()].map(([caja, { a }]) => {
+      // Texto del renglon sin los botones ("Ver", "download") ni el tamaño ("120 KB")
+      let t = '\n' + (caja.innerText || caja.textContent || '') + '\n';
+      for (const el of caja.querySelectorAll('a, button')) {
+        const x = limpio(el.innerText || el.textContent);
+        if (x) t = t.replace(new RegExp('(^|\\s)' + x.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&') + '(?=\\s|$)', 'g'), '\n');
+      }
+      t = t.replace(/\b\d+([.,]\d+)?\s*(kb|mb|bytes)\b/gi, '\n');
+      const textoCaja = t.split(/\n+/).map(limpio).filter(x => x && !genericos.test(x));
+      const propio = limpio(a.getAttribute('download') || '') || (genericos.test(limpio(a.textContent)) ? '' : limpio(a.textContent));
+      const nombre = propio || textoCaja[0] || a.href.split('/').pop().split('?')[0] || 'Documento';
+      return { url: a.href, nombre };
+    }).filter((d, i, arr) => arr.findIndex(x => x.url === d.url) === i);
   }
   async function abrirDocumentacion(doc) {
     const boton = [...doc.querySelectorAll('button, a, [role=tab]')].find(b => visible(b) && /document/i.test(b.textContent || ''));

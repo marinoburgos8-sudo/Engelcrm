@@ -33,7 +33,8 @@ function viejo(req, res, ruta) {
     const a = GALA[m[1]];
     return html(`<h1>${a.Marca} ${a.Modelo}</h1><button onclick="document.getElementById('docs').hidden=false">Documentación</button>
       <div id="datos">${Object.entries(a).map(([k, v]) => `<div><span class="l">${k}</span><p class="v">${v}</p></div>`).join('')}</div>
-      <div id="docs" hidden><a href="/viejo/archivos/${m[1]}-titulo.pdf">Título del automotor</a></div>`);
+      <div id="docs" hidden><div class="fila-doc"><span>Título del automotor</span> <small>120 KB</small>
+        <a href="/viejo/archivos/${m[1]}-titulo.pdf?ver=1">Ver</a> <a href="/viejo/archivos/${m[1]}-titulo.pdf" download>download</a></div></div>`);
   }
   if (/^viejo\/archivos\/.+\.pdf$/.test(ruta)) { res.writeHead(200, { 'content-type': 'application/pdf' }); res.end('%PDF-1.1 prueba'); return true; }
   return false;
@@ -352,6 +353,10 @@ async function correr(viewport) {
   await page.setInputFiles('#docs', archivosPdf);
   await page.waitForSelector('#docs-res:has-text("Se subieron 2 archivos")');
   await guardado();
+  // Subirlos de nuevo no los duplica; un archivo de un auto que no existe avisa cuál falta
+  await page.setInputFiles('#docs', [...archivosPdf, { name: 'ZZ999ZZ - download (3).pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF otro') }]);
+  await page.waitForSelector('#docs-res:has-text("se saltearon 2 repetidos")');
+  await page.waitForSelector('#docs-res:has-text("ZZ999ZZ")');
   await page.goto(`${BASE}/index.html?demo#/vehiculos`);
   await page.click('.tarjeta.auto:has-text("AG 309 AU")');
   assert.equal(await page.inputValue('[data-c=marca]'), 'KYC');
