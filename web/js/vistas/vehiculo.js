@@ -120,18 +120,7 @@ function datos(cuerpo, id) {
   multas();
 
   cuerpo.querySelector('#borrar').onclick = async () => {
-    const x = porId('vehiculos', id);
-    if (filas('ventas').some(s => s.vehiculo_id === id) || filas('permutas').some(p => p.vehiculo_id === id)) {
-      aviso('No se puede borrar: está en una venta o permuta. Borrá primero la venta o quitá la permuta.', 'error', 7000);
-      return;
-    }
-    if (!(await confirmar(`¿Borrar ${etiquetaVehiculo(x)} con todos sus papeles y fotos? No se puede deshacer.`, 'Borrar'))) return;
-    const paths = filas('archivos').filter(a => a.vehiculo_id === id).map(a => a.path);
-    const fotos = fotosDe(id).map(f => f.path);
-    borrar('vehiculos', x);
-    app.motor.borrarArchivos('documentos', paths).catch(() => {});
-    app.motor.borrarArchivos('fotos', fotos).catch(() => {});
-    location.hash = '#/vehiculos';
+    if (await borrarVehiculo(id)) location.hash = '#/vehiculos';
   };
 
   return {
@@ -284,4 +273,21 @@ function interesados(cuerpo, id) {
   enlazarOportunidades(cuerpo);
   dibujar();
   return { actualizar: () => redibujarSiLibre(cuerpo, dibujar) };
+}
+
+// Borra un vehiculo con sus papeles y fotos (si no esta en una venta o permuta)
+export async function borrarVehiculo(id) {
+  const x = porId('vehiculos', id);
+  if (!x) return false;
+  if (filas('ventas').some(s => s.vehiculo_id === id) || filas('permutas').some(p => p.vehiculo_id === id)) {
+    aviso('No se puede borrar: está en una venta o permuta. Borrá primero la venta o quitá la permuta.', 'error', 7000);
+    return false;
+  }
+  if (!(await confirmar(`¿Borrar ${etiquetaVehiculo(x)} con todos sus papeles y fotos? No se puede deshacer.`, 'Borrar'))) return false;
+  const paths = filas('archivos').filter(a => a.vehiculo_id === id).map(a => a.path);
+  const fotos = fotosDe(id).map(f => f.path);
+  borrar('vehiculos', x);
+  app.motor.borrarArchivos('documentos', paths).catch(() => {});
+  app.motor.borrarArchivos('fotos', fotos).catch(() => {});
+  return true;
 }
