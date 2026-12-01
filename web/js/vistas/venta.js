@@ -1,12 +1,13 @@
 import { filas, porId, guardar, borrar } from '../datos.js';
 import { icono } from '../iconos.js';
-import { esc, hoy, normDominio, dominioValido, uuid, aviso, confirmar, dialogo, linkWhatsApp, $$, debounce } from '../util.js';
-import { VENTA_ESTADOS, TIPOS } from '../constantes.js';
-import { etiquetaHTML, etiquetaVehiculo, vehiculoPorDominio, ventaActivaDe, resumenDocs, interesadoActivo, textoBusqueda, esComprador } from '../negocio.js';
+import { esc, hoy, normDominio, uuid, fmtPlata, aviso, confirmar, dialogo, linkWhatsApp, $$, debounce } from '../util.js';
+import { VENTA_ESTADOS, TIPOS, COMBUSTIBLES, TRANSMISIONES } from '../constantes.js';
+import { etiquetaHTML, etiquetaVehiculo, vehiculoPorDominio, ventaActivaDe, estadoVehiculo, resumenDocs, interesadoActivo, textoBusqueda, esComprador } from '../negocio.js';
 import {
   camposHTML, enlazar, refrescarCampos, documentacionHTML, enlazarDocumentacion, buscadorDominio, redibujarSiLibre, insignia, autocompletarMarcaModelo, ordenarMarcaModelo,
 } from '../componentes.js';
 import { camposVehiculo } from './vehiculo.js';
+import { nuevoVehiculo } from './vehiculos.js';
 import { app } from '../estado-app.js';
 
 const BORRADOR = 'engel-borrador-venta';
@@ -21,35 +22,40 @@ const opcionesInteresado = actual => ({
     .map(i => [i.id, `${i.nombre || 'Sin nombre'} (busca: ${textoBusqueda(i)})`])),
 });
 
-export default function venta(cont, [id]) {
-  if (id === 'nueva') return nueva(cont);
+export default function venta(cont, [id, vehiculoId]) {
+  if (id === 'nueva') return nueva(cont, vehiculoId);
   return detalle(cont, id);
 }
 
 // ------------------------------------------------------------------
-// Venta nueva (con borrador que se guarda solo en el navegador)
+// Venta nueva: se elige un auto que ya esta en stock (no se vuelve a
+// cargar) y, si hay permuta, se cargan los autos que entrega el cliente.
+// El borrador se guarda solo en el navegador.
 // ------------------------------------------------------------------
-function nueva(cont) {
+const camposPermuta = () => [
+  { c: 'dominio', e: 'Dominio (patente)', placeholder: 'AB123CD o ABC123' },
+  ...camposVehiculo({}).filter(f => f.c !== 'dominio'),
+];
+const enStockLibre = v => estadoVehiculo(v).clave === 'stock';
+
+function nueva(cont, vehiculoInicial) {
   let b;
   try { b = JSON.parse(localStorage.getItem(BORRADOR)) || {}; } catch { b = {}; }
-  const ini = {
-    dominio: '', tipo: 'auto', tenencia: 'propio', estado: 'en_proceso', fecha_venta: hoy(),
-    vendedor_id: app.usuario.userId, ...b,
-  };
+  if (vehiculoInicial && b.vehiculo_id && b.vehiculo_id !== vehiculoInicial) b = {};
+  const ini = { estado: 'en_proceso', fecha_venta: hoy(), vendedor_id: app.usuario.userId, permutas: [], ...b };
+  if (vehiculoInicial) ini.vehiculo_id = vehiculoInicial;
   const hayBorrador = Object.keys(b).length > 0;
+  let elegido = ini.vehiculo_id ? porId('vehiculos', ini.vehiculo_id) : null;
+  if (elegido && !enStockLibre(elegido)) elegido = null;
+  let perms = Array.isArray(ini.permutas) ? ini.permutas : [];
 
+  const volver = vehiculoInicial ? `#/vehiculo/${vehiculoInicial}` : '#/ventas';
   cont.innerHTML = `
-    <a class="volver" href="#/ventas">${icono('atras')} Ventas</a>
+    <a class="volver" href="${volver}">${icono('atras')} ${vehiculoInicial ? 'Vehículo' : 'Ventas'}</a>
     <h1>Nueva venta</h1>
     ${hayBorrador ? '<p class="nota">Se recuperó un borrador sin terminar. <button class="btn btn-chico" id="descartar">Descartar borrador</button></p>' : ''}
     <form id="form" class="pila" novalidate>
-      <section class="tarjeta">
-        <h2>Vehículo vendido</h2>
-        <div class="campo"><label for="dominio">Dominio (patente)</label>
-          <input id="dominio" name="dominio" value="${esc(ini.dominio)}" placeholder="Escribí el dominio o la marca" autocomplete="off"></div>
-        <div id="info-auto"></div>
-        <div id="campos-auto"></div>
-      </section>
+      <section class="tarjeta"><h2>Vehículo que se vende</h2><div id="auto-venta"></div></section>
       <section class="tarjeta">
         <h2>Cliente</h2>
         ${camposHTML(ini, [
@@ -68,52 +74,96 @@ function nueva(cont) {
           { c: 'notas', e: 'Notas', tipo: 'textarea', ancho: 'full' },
         ])}
       </section>
+      <section class="tarjeta">
+        <h2>Permuta</h2>
+        <p class="chico">Si el cliente entrega un auto en parte de pago, cargalo acá. Al guardar la venta entra al stock con sus papeles.</p>
+        <div id="perms"></div>
+        <button type="button" class="btn" id="mas-perm">${icono('mas')} Agregar auto en permuta</button>
+      </section>
       <p id="error" class="error" role="alert" hidden></p>
-      <div class="acciones"><a class="btn" href="#/ventas">Cancelar</a><button class="btn btn-primario" type="submit">Guardar venta</button></div>
+      <div class="acciones"><a class="btn" href="${volver}">Cancelar</a><button class="btn btn-primario" type="submit">Guardar venta</button></div>
     </form>`;
 
   const form = cont.querySelector('#form');
-  const inputDom = cont.querySelector('#dominio');
+  const autoVenta = cont.querySelector('#auto-venta');
+  const permsCont = cont.querySelector('#perms');
+
+  const leerPerms = () => $$('.permuta-nueva', permsCont).map(div => {
+    const o = {};
+    for (const el of $$('[data-c]', div)) o[el.dataset.c] = el.value;
+    return o;
+  });
   const valores = () => {
-    const o = { dominio: normDominio(inputDom.value) };
-    for (const el of $$('[data-c]', form)) o[el.dataset.c] = el.dataset.t === 'checkbox' ? el.checked : el.value;
+    const o = { vehiculo_id: elegido?.id || '', permutas: leerPerms() };
+    for (const el of $$('[data-c]', form)) if (!el.closest('.permuta-nueva')) o[el.dataset.c] = el.value;
     return o;
   };
   const guardarBorrador = debounce(() => {
-    const o = valores();
-    try { localStorage.setItem(BORRADOR, JSON.stringify(o)); } catch { /* sin espacio */ }
+    try { localStorage.setItem(BORRADOR, JSON.stringify(valores())); } catch { /* sin espacio */ }
   }, 400);
 
-  let autoExistente = null;
-  const revisarAuto = () => {
-    const d = normDominio(inputDom.value);
-    autoExistente = d ? vehiculoPorDominio(d) : null;
-    const info = cont.querySelector('#info-auto');
-    const camposAuto = cont.querySelector('#campos-auto');
-    if (autoExistente) {
-      const otra = ventaActivaDe(autoExistente.id);
-      const r = resumenDocs(autoExistente.id);
-      info.innerHTML = otra
-        ? `<p class="error">Este vehículo ya tiene una venta activa. <a href="#/venta/${otra.id}">Ver esa venta</a></p>`
-        : `<p class="nota bueno"><b>${etiquetaHTML(autoExistente)}</b> ya está cargado: la venta usa sus datos y sus papeles (${r.ok}/${r.total} listos).</p>`;
-      camposAuto.innerHTML = '';
-    } else {
-      info.innerHTML = d && !dominioValido(d) ? '<p class="nota">Ojo: no parece una patente argentina (ABC123 o AB123CD).</p>' : '';
-      if (!camposAuto.innerHTML) {
-        const v = valores();
-        camposAuto.innerHTML = camposHTML({ ...ini, ...v }, [
-          ...camposVehiculo({}).filter(f => f.c !== 'dominio'),
-          { c: 'tenencia', e: 'Tenencia', tipo: 'select', opciones: { propio: 'Propio', consigna: 'Consigna' } },
-          { c: 'titular', e: 'Titular / consignante (opcional)' },
-          { c: 'consignante_contacto', e: 'Contacto del consignante (si es consigna)', tipo: 'tel' },
-        ]);
-        autocompletarMarcaModelo(camposAuto, { marca: '[data-c=marca]', modelo: '[data-c=modelo]', version: '[data-c=version]', tipo: '[data-c=tipo]' });
-      }
+  const dibujarAuto = () => {
+    if (elegido) {
+      const r = resumenDocs(elegido.id);
+      autoVenta.innerHTML = `<div class="auto-elegido">
+          <div><b>${etiquetaHTML(elegido)}</b>
+            <div class="chico">${elegido.tenencia === 'consigna' ? `Consigna${elegido.titular ? ` de ${esc(elegido.titular)}` : ''}` : 'Propio'}
+              · Papeles ${r.ok}/${r.total} · ${esc(fmtPlata(elegido.precio, elegido.moneda) || 'Sin precio')}</div></div>
+          ${vehiculoInicial ? '' : '<button type="button" class="btn btn-chico" id="cambiar">Cambiar</button>'}
+        </div>
+        <p class="chico">La venta usa los datos y los papeles que ya tiene el vehículo.</p>`;
+      cont.querySelector('#cambiar')?.addEventListener('click', () => { elegido = null; dibujarAuto(); guardarBorrador(); cont.querySelector('#buscar-auto')?.focus(); });
+      return;
+    }
+    autoVenta.innerHTML = `<div class="campo"><label for="buscar-auto">Buscá el auto en stock</label>
+        <input id="buscar-auto" placeholder="Dominio, marca o modelo"></div>
+      <p class="chico">¿Todavía no está cargado? <button type="button" class="btn btn-chico" id="cargar-auto">${icono('mas')} Cargar vehículo</button></p>`;
+    const inp = cont.querySelector('#buscar-auto');
+    buscadorDominio(inp, { filtro: enStockLibre, alElegir: v => { elegido = v; dibujarAuto(); guardarBorrador(); } });
+    cont.querySelector('#cargar-auto').onclick = async () => {
+      const v = await nuevoVehiculo({ dominio: normDominio(inp.value) }, { ir: false });
+      if (!v) return;
+      if (!enStockLibre(v)) { aviso('Ese vehículo ya tiene una venta activa.', 'error'); return; }
+      elegido = v; dibujarAuto(); guardarBorrador();
+    };
+  };
+
+  const dibujarPerms = () => {
+    permsCont.innerHTML = perms.map((p, i) => `<div class="permuta-nueva" data-i="${i}">
+        <div class="permuta-cab"><h3>Auto en permuta${perms.length > 1 ? ` ${i + 1}` : ''}</h3>
+          <button type="button" class="btn btn-chico" data-quitar-perm="${i}">Quitar</button></div>
+        ${camposHTML({ tipo: 'auto', ...p }, camposPermuta())}
+      </div>`).join('');
+    for (const div of $$('.permuta-nueva', permsCont)) {
+      autocompletarMarcaModelo(div, { marca: '[data-c=marca]', modelo: '[data-c=modelo]', version: '[data-c=version]', tipo: '[data-c=tipo]' });
+      const dom = div.querySelector('[data-c=dominio]');
+      const revisar = () => {
+        const ex = normDominio(dom.value) ? vehiculoPorDominio(normDominio(dom.value)) : null;
+        let nota = div.querySelector('.nota-perm');
+        if (!nota) { nota = document.createElement('p'); nota.className = 'nota bueno nota-perm'; div.querySelector('.permuta-cab').after(nota); }
+        nota.hidden = !ex;
+        div.classList.toggle('usa-existente', !!ex);
+        if (ex) nota.innerHTML = `${etiquetaHTML(ex)} ya está cargado: se usa ese vehículo con sus datos y papeles.`;
+      };
+      dom.addEventListener('input', revisar);
+      if (dom.value) revisar();
     }
   };
-  revisarAuto();
-  buscadorDominio(inputDom, { alElegir: () => { revisarAuto(); guardarBorrador(); } });
-  inputDom.addEventListener('input', () => { revisarAuto(); guardarBorrador(); });
+  permsCont.addEventListener('click', e => {
+    const q = e.target.closest('[data-quitar-perm]');
+    if (!q) return;
+    perms = leerPerms();
+    perms.splice(Number(q.dataset.quitarPerm), 1);
+    dibujarPerms(); guardarBorrador();
+  });
+  cont.querySelector('#mas-perm').onclick = () => {
+    perms = [...leerPerms(), { tipo: 'auto' }];
+    dibujarPerms(); guardarBorrador();
+    $$('.permuta-nueva', permsCont).at(-1).querySelector('[data-c=dominio]').focus();
+  };
+
+  dibujarAuto();
+  dibujarPerms();
   form.addEventListener('input', guardarBorrador);
   form.addEventListener('change', e => {
     guardarBorrador();
@@ -128,43 +178,43 @@ function nueva(cont) {
   cont.querySelector('#descartar')?.addEventListener('click', () => {
     localStorage.removeItem(BORRADOR);
     location.hash = '#/ventas';
-    setTimeout(() => { location.hash = '#/venta/nueva'; }, 0);
+    setTimeout(() => { location.hash = vehiculoInicial ? `#/venta/nueva/${vehiculoInicial}` : '#/venta/nueva'; }, 0);
   });
 
   form.onsubmit = e => {
     e.preventDefault();
     const err = cont.querySelector('#error');
+    const falla = t => { err.textContent = t; err.hidden = false; };
     const v = valores();
+    if (!elegido) return falla('Elegí el vehículo que se vende.');
+    if (ventaActivaDe(elegido.id)) return falla('Ese vehículo ya tiene una venta activa.');
+    const permsValidas = v.permutas.filter(p => p.dominio || p.marca || p.modelo);
     const num = x => (x === '' || x == null ? null : Number(String(x).replace(/\D/g, '')) || null);
-    let vehiculoId;
-    if (autoExistente) {
-      if (ventaActivaDe(autoExistente.id)) { err.textContent = 'Ese vehículo ya tiene una venta activa.'; err.hidden = false; return; }
-      vehiculoId = autoExistente.id;
-    } else {
-      if (!v.dominio && !v.marca && !v.modelo) {
-        err.textContent = 'Cargá al menos el dominio o la marca y modelo del vehículo.';
-        err.hidden = false;
-        return;
-      }
-      vehiculoId = uuid();
-      guardar('vehiculos', {
-        id: vehiculoId, dominio: v.dominio, tipo: v.tipo || 'auto', marca: v.marca || '', modelo: v.modelo || '',
-        version: v.version || '', anio: num(v.anio), km: num(v.km), color: v.color || '', combustible: v.combustible || '',
-        transmision: v.transmision || '', tenencia: v.tenencia || 'propio', titular: v.titular || '',
-        consignante_contacto: v.tenencia === 'consigna' ? v.consignante_contacto || '' : '',
-        creado: new Date().toISOString(),
-      });
-    }
     const ventaId = uuid();
     guardar('ventas', {
-      id: ventaId, vehiculo_id: vehiculoId, vendedor_id: v.vendedor_id || null, interesado_id: v.interesado_id || null,
+      id: ventaId, vehiculo_id: elegido.id, vendedor_id: v.vendedor_id || null, interesado_id: v.interesado_id || null,
       cliente_nombre: v.cliente_nombre || '', cliente_contacto: v.cliente_contacto || '',
       fecha_venta: v.fecha_venta || hoy(), fecha_entrega: v.fecha_entrega || null, estado: v.estado || 'en_proceso',
       notas: v.notas || '',
     });
-    if (v.interesado_id) marcarCompra(v.interesado_id, vehiculoId);
+    for (const p of permsValidas) {
+      const dom = normDominio(p.dominio);
+      let auto = dom ? vehiculoPorDominio(dom) : null;
+      if (auto && auto.id === elegido.id) continue;
+      if (!auto) {
+        auto = {
+          id: uuid(), dominio: dom, tipo: p.tipo || 'auto', ...ordenarMarcaModelo(p), anio: num(p.anio), km: num(p.km),
+          color: p.color || '', combustible: p.combustible || '', transmision: p.transmision || '', tenencia: 'propio',
+          titular: v.cliente_nombre || '', moneda: 'ARS', publicado: false, archivado: false, ml_estado: 'no', mp_estado: 'no',
+          precio_consultar: false, creado: new Date().toISOString(),
+        };
+        guardar('vehiculos', auto);
+      }
+      guardar('permutas', { id: uuid(), venta_id: ventaId, vehiculo_id: auto.id });
+    }
+    if (v.interesado_id) marcarCompra(v.interesado_id, elegido.id);
     localStorage.removeItem(BORRADOR);
-    aviso('Venta guardada');
+    aviso(permsValidas.length ? 'Venta guardada. La permuta quedó en stock.' : 'Venta guardada');
     location.hash = `#/venta/${ventaId}`;
   };
   return null;
@@ -186,7 +236,7 @@ function detalle(cont, id) {
     <section class="tarjeta"><h2>Vehículo vendido</h2><div id="auto"></div></section>
     <section class="tarjeta"><h2>Permutas (autos recibidos en parte de pago)</h2><div id="permutas"></div>
       <div class="agregar-permuta">
-        <div class="campo"><label for="dom-perm">Agregar permuta: dominio</label><input id="dom-perm" placeholder="Dominio del auto que entrega el cliente"></div>
+        <div class="campo"><label for="dom-perm">Agregar auto en permuta: dominio</label><input id="dom-perm" placeholder="Dominio del auto que entrega el cliente"></div>
         <button class="btn" id="agregar-perm">+ Agregar</button>
       </div>
     </section>
@@ -275,6 +325,9 @@ function detalle(cont, id) {
           { nombre: 'version', etiqueta: 'Versión (opcional)', valor: '', placeholder: 'Ej: XEI 2.0 CVT', ayuda: 'Si escribís todo junto en Modelo, se separa solo.' },
           { nombre: 'anio', etiqueta: 'Año', tipo: 'number' },
           { nombre: 'km', etiqueta: 'Kilómetros', tipo: 'number' },
+          { nombre: 'color', etiqueta: 'Color' },
+          { nombre: 'combustible', etiqueta: 'Combustible', tipo: 'select', opciones: { '': '—', ...Object.fromEntries(COMBUSTIBLES.map(x => [x, x])) } },
+          { nombre: 'transmision', etiqueta: 'Transmisión', tipo: 'select', opciones: { '': '—', ...Object.fromEntries(TRANSMISIONES.map(x => [x, x])) } },
         ],
       });
       if (!r) return;
@@ -283,7 +336,9 @@ function detalle(cont, id) {
       if (!v) {
         v = {
           id: uuid(), dominio: dom, tipo: r.tipo, ...ordenarMarcaModelo(r),
-          anio: r.anio ? Number(r.anio) : null, km: r.km ? Number(r.km) : null, tenencia: 'propio', creado: new Date().toISOString(),
+          anio: r.anio ? Number(r.anio) : null, km: r.km ? Number(r.km) : null, color: r.color, combustible: r.combustible,
+          transmision: r.transmision, tenencia: 'propio', titular: porId('ventas', id).cliente_nombre || '', moneda: 'ARS', publicado: false,
+          archivado: false, ml_estado: 'no', mp_estado: 'no', precio_consultar: false, creado: new Date().toISOString(),
         };
         guardar('vehiculos', v);
       }
