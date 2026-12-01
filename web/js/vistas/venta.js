@@ -4,7 +4,7 @@ import { esc, hoy, normDominio, dominioValido, uuid, aviso, confirmar, dialogo, 
 import { VENTA_ESTADOS, TIPOS } from '../constantes.js';
 import { etiquetaHTML, etiquetaVehiculo, vehiculoPorDominio, ventaActivaDe, resumenDocs, interesadoActivo, textoBusqueda, esComprador } from '../negocio.js';
 import {
-  camposHTML, enlazar, refrescarCampos, documentacionHTML, enlazarDocumentacion, buscadorDominio, redibujarSiLibre, insignia,
+  camposHTML, enlazar, refrescarCampos, documentacionHTML, enlazarDocumentacion, buscadorDominio, redibujarSiLibre, insignia, autocompletarMarcaModelo, ordenarMarcaModelo,
 } from '../componentes.js';
 import { camposVehiculo } from './vehiculo.js';
 import { app } from '../estado-app.js';
@@ -107,6 +107,7 @@ function nueva(cont) {
           { c: 'titular', e: 'Titular / consignante (opcional)' },
           { c: 'consignante_contacto', e: 'Contacto del consignante (si es consigna)', tipo: 'tel' },
         ]);
+        autocompletarMarcaModelo(camposAuto, { marca: '[data-c=marca]', modelo: '[data-c=modelo]', version: '[data-c=version]', tipo: '[data-c=tipo]' });
       }
     }
   };
@@ -279,7 +280,7 @@ function detalle(cont, id) {
       v = dom ? vehiculoPorDominio(dom) : null;
       if (!v) {
         v = {
-          id: uuid(), dominio: dom, tipo: r.tipo, marca: r.marca, modelo: r.modelo,
+          id: uuid(), dominio: dom, tipo: r.tipo, ...ordenarMarcaModelo(r),
           anio: r.anio ? Number(r.anio) : null, km: r.km ? Number(r.km) : null, tenencia: 'propio', creado: new Date().toISOString(),
         };
         guardar('vehiculos', v);

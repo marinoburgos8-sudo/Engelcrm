@@ -4,7 +4,7 @@ import { esc, fmtKm, fmtPlata, normDominio, dominioValido, dialogo, uuid, aCSV, 
 import { TIPOS } from '../constantes.js';
 import { estadoVehiculo, nombreVehiculo, resumenDocs, vehiculoPorDominio, interesadosPara, dominioHTML, linkCatalogo } from '../negocio.js';
 import { borrarVehiculo } from './vehiculo.js';
-import { insignia, fotosDe, redibujarSiLibre } from '../componentes.js';
+import { insignia, fotosDe, redibujarSiLibre, ordenarMarcaModelo } from '../componentes.js';
 import { app } from '../estado-app.js';
 
 const filtro = { texto: '', estado: 'stock', orden: 'recientes' };
@@ -145,7 +145,7 @@ export async function nuevoVehiculo(datos = {}) {
     }
   }
   const v = {
-    id: uuid(), dominio, tipo: r.tipo, marca: r.marca, modelo: r.modelo, anio: r.anio ? Number(r.anio) : null,
+    id: uuid(), dominio, tipo: r.tipo, ...ordenarMarcaModelo(r), anio: r.anio ? Number(r.anio) : null,
     creado: new Date().toISOString(), tenencia: 'propio', moneda: 'ARS', publicado: false, archivado: false,
     ml_estado: 'no', mp_estado: 'no', precio_consultar: false,
   };

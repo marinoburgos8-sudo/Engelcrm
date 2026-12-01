@@ -417,6 +417,38 @@ async function correr(viewport) {
   assert.match(p208, /Peugeot 208 Allure 2021/, p208);
   assert.match(p208, /US\$ 17\.000/);
 
+  paso = 'marca y modelo';
+  await page.goto(`${BASE}/index.html?demo#/vehiculos`);
+  await page.click('#nuevo');
+  await page.fill('dialog input[name=dominio]', 'AF777AA');
+  await page.click('dialog button[value=ok]');
+  await page.waitForSelector('[data-c=marca]');
+  await page.fill('[data-c=marca]', 'toyota');
+  await page.click('main h1');
+  await page.fill('[data-c=modelo]', 'Corolla XEI 2.0 CVT');
+  await page.click('main h1');
+  await page.waitForFunction(() => document.querySelector('[data-c=version]').value === 'XEI 2.0 CVT');
+  assert.equal(await page.inputValue('[data-c=marca]'), 'Toyota');
+  assert.equal(await page.inputValue('[data-c=modelo]'), 'Corolla');
+  assert.ok(await page.$eval('[data-c=modelo]', el => !!el.list && el.list.options.length > 5), 'sugiere modelos de la marca');
+  await guardado();
+  // Botón de Ajustes: ordena un vehículo cargado con todo junto
+  await page.evaluate(() => {
+    const db = JSON.parse(localStorage.getItem('engel-demo-db'));
+    db.vehiculos.push({ id: 'ord-1', dominio: 'AF888BB', tipo: 'auto', marca: '', modelo: 'Chevrolet S10 High Country 4x4', version: '', creado: new Date().toISOString() });
+    localStorage.setItem('engel-demo-db', JSON.stringify(db));
+  });
+  await page.reload();
+  await page.goto(`${BASE}/index.html?demo#/ajustes`);
+  await page.click('#ordenar');
+  await page.waitForSelector('#ordenar-res:has-text("Listo")');
+  await guardado();
+  await page.goto(`${BASE}/index.html?demo#/vehiculo/ord-1`);
+  await page.waitForSelector('[data-c=marca]');
+  assert.equal(await page.inputValue('[data-c=marca]'), 'Chevrolet');
+  assert.equal(await page.inputValue('[data-c=modelo]'), 'S10');
+  assert.equal(await page.inputValue('[data-c=version]'), 'High Country 4x4');
+
   paso = 'admin cambia contraseña';
   await page.goto(`${BASE}/index.html?demo#/usuarios`);
   await page.click('[data-clave]');

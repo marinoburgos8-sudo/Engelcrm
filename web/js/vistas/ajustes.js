@@ -3,7 +3,7 @@ import { icono } from '../iconos.js';
 import { uuid, aviso, confirmar, descargarBlob, hoy, aCSV, sumarDias, $$ } from '../util.js';
 import { DOC_ITEMS, DOC_ESTADOS } from '../constantes.js';
 import { etiquetaVehiculo } from '../negocio.js';
-import { camposHTML, enlazar, redibujarSiLibre } from '../componentes.js';
+import { camposHTML, enlazar, redibujarSiLibre, ordenarMarcaModelo } from '../componentes.js';
 import { app } from '../estado-app.js';
 
 export default function ajustes(cont) {
@@ -12,6 +12,11 @@ export default function ajustes(cont) {
     <section class="tarjeta"><h2>Datos de la concesionaria (se ven en el catálogo)</h2><div id="f-config"></div></section>
     <section class="tarjeta"><h2>Páginas para consultar multas</h2><div id="municipios"></div>
       <button class="btn" id="agregar-mun">+ Agregar página</button></section>
+    <section class="tarjeta"><h2>Ordenar marca, modelo y versión</h2>
+      <p class="chico">Para los vehículos cargados con todo junto en "Modelo" (ej. "Corolla XEI 2.0 CVT"): deja la marca bien escrita,
+        el modelo base en "Modelo" y el resto en "Versión". Así los interesados encuentran mejor los autos. No borra nada.</p>
+      <button class="btn" id="ordenar">Ordenar vehículos cargados</button>
+      <p id="ordenar-res" role="status"></p></section>
     <section class="tarjeta"><h2>Importar datos</h2>
       <p class="chico">Cargá los autos (y ventas) del CRM anterior o de una planilla: archivo CSV/JSON o datos copiados.</p>
       <a class="btn" href="#/importar">Importar vehículos</a></section>
@@ -62,6 +67,26 @@ export default function ajustes(cont) {
   });
   cont.querySelector('#agregar-mun').onclick = () => {
     guardar('municipios', { id: uuid(), nombre: 'Nueva página', url: 'https://', orden: filas('municipios').length + 1 });
+  };
+
+  cont.querySelector('#ordenar').onclick = () => {
+    let n = 0;
+    for (const v of filas('vehiculos')) {
+      const o = ordenarMarcaModelo(v);
+      const cambios = Object.fromEntries(Object.entries(o).filter(([k, x]) => (v[k] || '') !== x));
+      if (Object.keys(cambios).length) { guardar('vehiculos', { id: v.id, ...cambios }); n++; }
+    }
+    for (const i of filas('interesados').filter(x => x.tipo === 'vende')) {
+      const o = ordenarMarcaModelo({ marca: i.v_marca, modelo: i.v_modelo, version: i.v_version });
+      const cambios = {};
+      if ((i.v_marca || '') !== o.marca) cambios.v_marca = o.marca;
+      if ((i.v_modelo || '') !== o.modelo) cambios.v_modelo = o.modelo;
+      if ((i.v_version || '') !== o.version) cambios.v_version = o.version;
+      if (Object.keys(cambios).length) { guardar('interesados', { id: i.id, ...cambios }); n++; }
+    }
+    cont.querySelector('#ordenar-res').innerHTML = n
+      ? `<span class="nota bueno">Listo: se ordenaron ${n} registro${n === 1 ? '' : 's'}.</span>`
+      : '<span class="chico">Ya estaba todo ordenado.</span>';
   };
 
   cont.querySelector('#copia').onclick = async () => {

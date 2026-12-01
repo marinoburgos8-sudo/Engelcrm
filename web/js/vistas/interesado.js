@@ -8,9 +8,8 @@ import { etiquetaHTML,
   autosPara, oferentesPara, compradoresPara, tieneBusqueda, linkCatalogo, interesadoActivo, esOferente,
   armarOportunidad, 
 } from '../negocio.js';
-import { camposHTML, enlazar, refrescarCampos, redibujarSiLibre } from '../componentes.js';
+import { camposHTML, enlazar, refrescarCampos, redibujarSiLibre, autocompletarMarcaModelo } from '../componentes.js';
 import { tarjetaOportunidad, enlazarOportunidades } from '../oportunidad-ui.js';
-import { marcasUsadas } from './vehiculo.js';
 
 const opc = arr => ({ '': 'Cualquiera', ...Object.fromEntries(arr.map(x => [x, x])) });
 const opcVacia = arr => ({ '': '—', ...Object.fromEntries(arr.map(x => [x, x])) });
@@ -40,9 +39,9 @@ export default function interesado(cont, [id]) {
         <p class="chico">Cargá lo que sepas: con marca y modelo ya se puede cruzar con los compradores.</p>
         <div id="f-auto">${camposHTML(i0, [
           { c: 'v_tipo', e: 'Tipo', tipo: 'select', opciones: TIPOS },
-          { c: 'v_marca', e: 'Marca', lista: marcasUsadas() },
-          { c: 'v_modelo', e: 'Modelo' },
-          { c: 'v_version', e: 'Versión' },
+          { c: 'v_marca', e: 'Marca', placeholder: 'Ej: Toyota' },
+          { c: 'v_modelo', e: 'Modelo', placeholder: 'Ej: Corolla' },
+          { c: 'v_version', e: 'Versión (opcional)', placeholder: 'Ej: XEI 2.0' },
           { c: 'v_anio', e: 'Año', tipo: 'anio' },
           { c: 'v_km', e: 'Kilómetros', tipo: 'num' },
           { c: 'v_color', e: 'Color' },
@@ -58,8 +57,8 @@ export default function interesado(cont, [id]) {
         <p class="chico">Todo es opcional: completá solo lo que le importa. Se cruza solo con el stock y con la gente que quiere vender.</p>
         <div id="f-busca">${camposHTML(i0, [
           { c: 'b_tipo', e: 'Tipo', tipo: 'select', opciones: { '': 'Cualquiera', ...TIPOS } },
-          { c: 'b_marca', e: 'Marca', lista: marcasUsadas() },
-          { c: 'b_modelo', e: 'Modelo' },
+          { c: 'b_marca', e: 'Marca', placeholder: 'Ej: Toyota' },
+          { c: 'b_modelo', e: 'Modelo', placeholder: 'Ej: Hilux (la versión no hace falta)' },
           { c: 'b_anio_desde', e: 'Año desde', tipo: 'anio' },
           { c: 'b_anio_hasta', e: 'Año hasta', tipo: 'anio' },
           { c: 'b_km_max', e: 'Kilómetros hasta', tipo: 'num' },
@@ -151,6 +150,8 @@ export default function interesado(cont, [id]) {
   cab();
   coinciden();
   enlazar(fDatos, 'interesados', { id }, () => coinciden());
+  if (vende) autocompletarMarcaModelo(fDatos, { marca: '[data-c=v_marca]', modelo: '[data-c=v_modelo]', version: '[data-c=v_version]', tipo: '[data-c=v_tipo]', tabla: 'interesados', clave: { id } });
+  else autocompletarMarcaModelo(fDatos, { marca: '[data-c=b_marca]', modelo: '[data-c=b_modelo]', tipo: '[data-c=b_tipo]', tabla: 'interesados', clave: { id } });
   enlazarOportunidades(coincidenCont);
   fContacto.parentElement.addEventListener('click', e => {
     const b = e.target.closest('[data-dias]');

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "probar": "node tests/recorrido.mjs",
+    "probar": "node tests/coincidencias.mjs && node tests/recorrido.mjs",
     "probar-sql": "bash scripts/probar-sql.sh"
   },
   "devDependencies": {

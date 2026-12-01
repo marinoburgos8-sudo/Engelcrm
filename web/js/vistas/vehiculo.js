@@ -9,8 +9,7 @@ import {
 import { tarjetaOportunidad, enlazarOportunidades } from '../oportunidad-ui.js';
 import {
   camposHTML, enlazar, refrescarCampos, documentacionHTML, enlazarDocumentacion, fotosHTML, enlazarFotos,
-  zipFotos, redibujarSiLibre, fmtDominio, insignia, fotosDe,
-} from '../componentes.js';
+  zipFotos, redibujarSiLibre, fmtDominio, insignia, fotosDe, autocompletarMarcaModelo } from '../componentes.js';
 import { app } from '../estado-app.js';
 
 const PESTANAS = { datos: 'Datos', papeles: 'Papeles', publicar: 'Catálogo y publicación', interesados: 'Interesados' };
@@ -18,9 +17,9 @@ const PESTANAS = { datos: 'Datos', papeles: 'Papeles', publicar: 'Catálogo y pu
 export const camposVehiculo = v => [
   { c: 'dominio', e: 'Dominio (patente)', ayuda: v.dominio && !dominioValido(v.dominio) ? 'No parece una patente argentina' : '' },
   { c: 'tipo', e: 'Tipo', tipo: 'select', opciones: TIPOS },
-  { c: 'marca', e: 'Marca', lista: marcasUsadas() },
-  { c: 'modelo', e: 'Modelo' },
-  { c: 'version', e: 'Versión', placeholder: 'Ej: XEI 1.8 CVT' },
+  { c: 'marca', e: 'Marca', placeholder: 'Ej: Toyota' },
+  { c: 'modelo', e: 'Modelo', placeholder: 'Ej: Corolla' },
+  { c: 'version', e: 'Versión (opcional)', placeholder: 'Ej: XEI 2.0 CVT' },
   { c: 'anio', e: 'Año', tipo: 'anio' },
   { c: 'km', e: 'Kilómetros', tipo: 'num' },
   { c: 'color', e: 'Color' },
@@ -104,6 +103,7 @@ function datos(cuerpo, id) {
   };
   tenencia();
   enlazar(cuerpo.querySelector('#f-datos'), 'vehiculos', { id });
+  autocompletarMarcaModelo(cuerpo.querySelector('#f-datos'), { marca: '[data-c=marca]', modelo: '[data-c=modelo]', version: '[data-c=version]', tipo: '[data-c=tipo]', tabla: 'vehiculos', clave: { id } });
   enlazar(cuerpo.querySelector('#f-notas'), 'vehiculos', { id });
   enlazar(cuerpo.querySelector('#f-arch'), 'vehiculos', { id });
 
