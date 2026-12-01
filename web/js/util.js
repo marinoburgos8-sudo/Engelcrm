@@ -135,7 +135,7 @@ export function aviso(msg, tipo = 'ok', ms = 3500) {
 }
 
 // Dialogo simple con formulario. campos: [{nombre, etiqueta, tipo, valor, opciones, requerido, ayuda}]
-export function dialogo({ titulo, campos = [], aceptar = 'Aceptar', html = '' }) {
+export function dialogo({ titulo, campos = [], aceptar = 'Aceptar', html = '', alAbrir = null }) {
   return new Promise(resolve => {
     const d = document.createElement('dialog');
     d.className = 'dialogo';
@@ -167,6 +167,7 @@ export function dialogo({ titulo, campos = [], aceptar = 'Aceptar', html = '' })
       d.remove();
     });
     d.showModal();
+    if (alAbrir) alAbrir(form);
     const primero = form.querySelector('input,select,textarea');
     if (primero) primero.focus();
   });
