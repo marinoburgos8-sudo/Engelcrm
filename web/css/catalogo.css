@@ -77,3 +77,15 @@ main.cont { padding-top: 1rem; padding-bottom: 3rem; min-height: 60vh; }
 .pie .ic { color: var(--suave); margin-right: .3rem; }
 .volver { display: inline-flex; align-items: center; gap: .35rem; }
 .cab-logo { width: 44px; height: 44px; display: block; flex: 0 0 auto; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .25)); }
+
+/* Rediseño v3: encabezado claro, tarjetas suaves */
+body { font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+.cab { background: var(--tarjeta); color: var(--texto); border-bottom: 1px solid var(--borde); }
+.cab-marca { text-transform: none; letter-spacing: -.01em; font-size: 1.05rem; font-weight: 650; }
+.cab-in { padding: .7rem 16px; }
+.btn-wa { border-radius: 8px; }
+.auto { border-radius: 12px; box-shadow: 0 1px 2px rgba(16, 24, 40, .05); }
+.auto-img { background: var(--fondo); }
+.auto-txt h2 { font-weight: 600; letter-spacing: -.01em; }
+.filtros input, .filtros select { border-radius: 8px; }
+.principal, .specs div { border-radius: 10px; }

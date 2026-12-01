@@ -174,9 +174,10 @@ async function entrarConSesion(s) {
   document.body.classList.toggle('es-admin', app.esAdmin);
   mostrar('app');
   if (app.motor.modo === 'demo') {
-    avisoFijo('banda-demo', 'Modo prueba: los datos se guardan solo en este navegador. Para usarlo en serio hay que conectar Supabase (ver README).', 'info');
+    $('#modo-prueba').hidden = false;
   }
   revisarOportunidades = crearAvisador(s.userId);
+  mostrarUsuario();
   iniciarMenu();
   iniciarEstadoGuardado();
   app.motor.escuchar(cambioRemoto);
@@ -189,6 +190,15 @@ async function entrarConSesion(s) {
   procesar();
 }
 
+// Nombre, rol e iniciales del usuario en el menu lateral
+function mostrarUsuario() {
+  const m = app.miembro;
+  const nombre = m?.nombre || app.usuario?.email || '';
+  $('#usuario-nombre').textContent = nombre;
+  $('#usuario-rol').textContent = m?.rol === 'admin' ? 'Administrador' : 'Vendedor';
+  $('#avatar').textContent = nombre.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map(x => x[0].toUpperCase()).join('');
+}
+
 function iniciarMenu() {
   ponerIconos();
   const btn = $('#btn-menu');
@@ -196,6 +206,7 @@ function iniciarMenu() {
     const abierto = document.body.classList.toggle('menu-abierto');
     btn.setAttribute('aria-expanded', abierto);
   };
+  $('#fondo-menu').onclick = () => { document.body.classList.remove('menu-abierto'); btn.setAttribute('aria-expanded', false); };
   $('#menu').addEventListener('click', e => {
     if (e.target.closest('a')) document.body.classList.remove('menu-abierto');
   });
@@ -245,7 +256,7 @@ function alCambiarDatos(tabla, origen) {
   clearTimeout(demoraRedibujo);
   demoraRedibujo = setTimeout(() => {
     actualizarContadores();
-    if (tabla === 'miembros') document.body.classList.toggle('es-admin', app.esAdmin);
+    if (tabla === 'miembros') { document.body.classList.toggle('es-admin', app.esAdmin); mostrarUsuario(); }
     if (vistaActual?.actualizar) vistaActual.actualizar(tabla, origen);
     else if (origen === 'base') {
       const activo = document.activeElement;
