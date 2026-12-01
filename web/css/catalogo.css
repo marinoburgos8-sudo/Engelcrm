@@ -10,6 +10,12 @@
 :root[data-theme="dark"] { --azul: #262a43; --acento: #e9a542; --precio: #f0b45c; --texto: #e6e9ec; --suave: #a2acb7; --borde: #2b333d; --fondo: #0f1317; --tarjeta: #171c22; --wa: #1a7d47; color-scheme: dark; }
 
 * { box-sizing: border-box; }
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--texto) 18%, transparent) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--texto) 18%, transparent); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
+:focus:not(:focus-visible) { outline: none; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--texto); background: var(--fondo); overflow-x: hidden; }
 a { color: inherit; }
 [hidden] { display: none !important; }
