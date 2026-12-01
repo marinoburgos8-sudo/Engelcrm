@@ -47,8 +47,8 @@ export default function interesado(cont, [id]) {
           { c: 'v_color', e: 'Color' },
           { c: 'v_combustible', e: 'Combustible', tipo: 'select', opciones: opcVacia(COMBUSTIBLES) },
           { c: 'v_transmision', e: 'Transmisión', tipo: 'select', opciones: opcVacia(TRANSMISIONES) },
-          { c: 'v_precio', e: 'Precio que pide', tipo: 'plata' },
           { c: 'v_moneda', e: 'Moneda', tipo: 'select', opciones: { ARS: 'Pesos', USD: 'Dólares' } },
+          { c: 'v_precio', e: 'Precio que pide', tipo: 'plata' },
         ])}</div>
         <div id="ingreso" class="acciones"></div>
       </section>`
@@ -62,8 +62,8 @@ export default function interesado(cont, [id]) {
           { c: 'b_anio_desde', e: 'Año desde', tipo: 'anio' },
           { c: 'b_anio_hasta', e: 'Año hasta', tipo: 'anio' },
           { c: 'b_km_max', e: 'Kilómetros hasta', tipo: 'num' },
-          { c: 'b_precio_max', e: 'Precio hasta', tipo: 'plata' },
           { c: 'b_moneda', e: 'Moneda del precio', tipo: 'select', opciones: { ARS: 'Pesos', USD: 'Dólares' } },
+          { c: 'b_precio_max', e: 'Precio hasta', tipo: 'plata' },
           { c: 'b_color', e: 'Color' },
           { c: 'b_combustible', e: 'Combustible', tipo: 'select', opciones: opc(COMBUSTIBLES) },
           { c: 'b_transmision', e: 'Transmisión', tipo: 'select', opciones: opc(TRANSMISIONES) },
