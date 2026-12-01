@@ -72,11 +72,9 @@ export function normDominio(s) {
 export function dominioValido(d) {
   return /^([A-Z]{3}\d{3}|[A-Z]{2}\d{3}[A-Z]{2}|\d{3}[A-Z]{3}|[A-Z]\d{3}[A-Z]{3})$/.test(normDominio(d));
 }
+// La patente se muestra toda junta, sin espacios: AB123CD / ABC123
 export function fmtDominio(d) {
-  const n = normDominio(d);
-  if (/^[A-Z]{2}\d{3}[A-Z]{2}$/.test(n)) return `${n.slice(0, 2)} ${n.slice(2, 5)} ${n.slice(5)}`;
-  if (/^[A-Z]{3}\d{3}$/.test(n)) return `${n.slice(0, 3)} ${n.slice(3)}`;
-  return n;
+  return normDominio(d);
 }
 
 export function normTexto(s) {

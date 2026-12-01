@@ -112,7 +112,7 @@ async function correr(viewport) {
   await page.fill('dialog input[name=anio]', '2019');
   await page.click('dialog button[value=ok]');
   await page.waitForSelector('#titulo:has-text("Toyota Corolla 2019")');
-  assert.match(await page.textContent('#subtitulo'), /AB 123 CD/);
+  assert.match(await page.textContent('#subtitulo'), /AB123CD/);
   await page.fill('[data-c=km]', '62000');
   await page.fill('[data-c=color]', 'Blanco');
   await page.selectOption('[data-c=combustible]', 'Nafta');
@@ -226,7 +226,7 @@ async function correr(viewport) {
   await cat.click('.auto');
   await cat.waitForSelector('.ficha h1:has-text("Toyota Corolla")');
   const textoFicha = await cat.textContent('body');
-  assert.doesNotMatch(textoFicha, /SECRETO|AB123CD|AB 123 CD|formulario 08/, 'el catalogo no muestra datos internos');
+  assert.doesNotMatch(textoFicha, /SECRETO|AB123CD|AB123CD|formulario 08/, 'el catalogo no muestra datos internos');
   assert.equal(await cat.locator('.miniaturas button').count(), 2);
   await cat.click('#volver');
   await cat.waitForSelector('.grilla');
@@ -241,7 +241,7 @@ async function correr(viewport) {
   await page.fill('[data-c=cliente_nombre]', 'Laura Gómez');
   await page.fill('[data-c=fecha_entrega]', '2020-01-01');
   await page.click('#form button[type=submit]');
-  await page.waitForSelector('#titulo:has-text("Venta: AB 123 CD")');
+  await page.waitForSelector('#titulo:has-text("Venta: AB123CD")');
   assert.equal(await page.inputValue('.doc[data-item=titulo] [data-doc=estado]'), 'listo', 'los papeles pasan a la venta');
   await page.fill('#dom-perm', 'abc123');
   await page.click('#agregar-perm');
@@ -278,7 +278,7 @@ async function correr(viewport) {
   await page.fill('#n-mun', 'La Plata');
   await page.fill('#n-cant', '2');
   await page.click('#form-nueva button');
-  await page.waitForSelector('.grupo-multas:has-text("ABC 123")');
+  await page.waitForSelector('.grupo-multas:has-text("ABC123")');
   await page.waitForFunction(() => document.querySelector('#cont-multas').textContent === '1');
   await page.click('[data-detalles]');
   await page.fill('.detalles textarea', 'Acta 123');
@@ -375,7 +375,7 @@ async function correr(viewport) {
   await page.waitForSelector('#docs-res:has-text("se saltearon 4 repetidos")');
   await page.waitForSelector('#docs-res:has-text("ZZ999ZZ")');
   await page.goto(`${BASE}/index.html?demo#/vehiculos`);
-  await page.click('.tabla-autos tbody tr:has-text("AE 901 ZZ")');
+  await page.click('.tabla-autos tbody tr:has-text("AE901ZZ")');
   assert.equal(await page.inputValue('[data-c=marca]'), 'KYC');
   assert.equal(await page.inputValue('[data-c=modelo]'), 'Mamut Box Refrigerado');
   assert.equal(await page.inputValue('[data-c=anio]'), '2023');
@@ -388,8 +388,8 @@ async function correr(viewport) {
   assert.match(await page.inputValue('[data-c=notas]'), /VIN: TESTVIN0EJEMPLO01/);
   await page.goto(`${BASE}/index.html?demo#/vehiculos`);
   const dias = Math.floor((Date.now() - Date.parse('2026-11-16T12:00:00Z')) / 86400000);
-  assert.match(await page.textContent('.tabla-autos tbody tr:has-text("AE 901 ZZ")'), new RegExp(`${dias} días`), 'días en stock desde la fecha de ingreso de Gala');
-  await page.click('.tabla-autos tbody tr:has-text("AE 901 ZZ") .auto-nombre');
+  assert.match(await page.textContent('.tabla-autos tbody tr:has-text("AE901ZZ")'), new RegExp(`${dias} días`), 'días en stock desde la fecha de ingreso de Gala');
+  await page.click('.tabla-autos tbody tr:has-text("AE901ZZ") .auto-nombre');
   await page.click('.pestanas a:has-text("Papeles")');
   await page.waitForSelector('.doc[data-item=titulo] .adjunto:has-text("Titulo o CAT (titu.pdf)")');
   assert.equal(await page.inputValue('.doc[data-item=titulo] [data-doc=estado]'), 'listo');
@@ -398,7 +398,7 @@ async function correr(viewport) {
   assert.equal(await page.inputValue('.doc[data-item=f08] [data-doc=estado]'), 'faltante', 'la fecha 8 nov no se confunde con el 08');
   assert.equal(await page.locator('.adjunto').count(), 2, 'sin archivos duplicados');
   await page.goto(`${BASE}/index.html?demo#/vehiculos`);
-  await page.click('.tabla-autos tbody tr:has-text("AE 902 ZZ")');
+  await page.click('.tabla-autos tbody tr:has-text("AE902ZZ")');
   assert.equal(await page.inputValue('[data-c=tenencia]'), 'consigna');
   assert.equal(await page.inputValue('[data-c=transmision]'), 'Automática');
   assert.equal(await page.inputValue('[data-c=color]'), 'Gris Plata');
@@ -410,10 +410,10 @@ async function correr(viewport) {
   await page.click('#importar');
   await guardado();
   await page.goto(`${BASE}/index.html?demo#/vehiculos`);
-  const gol = await page.textContent('.tabla-autos tbody tr:has-text("ABC 987")');
+  const gol = await page.textContent('.tabla-autos tbody tr:has-text("ABC987")');
   assert.match(gol, /Volkswagen Gol Trend 2014/, gol);
   assert.match(gol, /110\.000 km/);
-  const p208 = await page.textContent('.tabla-autos tbody tr:has-text("AF 123 GH")');
+  const p208 = await page.textContent('.tabla-autos tbody tr:has-text("AF123GH")');
   assert.match(p208, /Peugeot 208 Allure 2021/, p208);
   assert.match(p208, /US\$ 17\.000/);
 
