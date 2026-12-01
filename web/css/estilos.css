@@ -5,6 +5,7 @@
   --marca: #383d60;        /* azul Engel: barra superior */
   --marca-acento: #e9a542; /* naranja Engel: linea bajo la barra y detalles */
   --marca-celeste: #60b3c1;/* celeste Engel */
+  --dominio-fondo: #3c8d9a;/* celeste Engel mas profundo: fondo de la patente (letras blancas) */
   --marca-texto: #ffffff;  /* texto sobre la barra */
 }
 
@@ -183,17 +184,17 @@ main { margin-left: var(--menu-ancho); padding: 1rem 16px 4rem; max-width: calc(
 .insignia.gris, .insignia.archivado, .insignia.p-no, .insignia.p-finalizado, .insignia.perdido { background: var(--fondo); color: var(--texto-suave); }
 .insignias { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .4rem; }
 .contador:not(:empty) { background: var(--contador); color: #fff; border-radius: 99px; font-size: .72rem; padding: .05rem .45rem; font-weight: 700; }
-/* Dominio: etiqueta celeste (color del logo) para identificarlo rapido */
+/* Dominio: etiqueta celeste (tono del logo, un punto mas profundo para que el blanco se lea) */
 .dominio {
   display: inline-block; font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-weight: 700;
-  letter-spacing: .06em; font-size: .86rem; line-height: 1.35; white-space: nowrap;
-  background: var(--marca-celeste); color: #141a2e; padding: .05rem .45rem; border-radius: 4px;
-  border: 1px solid color-mix(in srgb, var(--marca-celeste) 70%, #000);
-  text-decoration: none; vertical-align: .05em;
+  letter-spacing: .07em; font-size: 14px; line-height: 1.35; white-space: nowrap;
+  background: var(--dominio-fondo); color: #ffffff; padding: .05rem .5rem; border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--dominio-fondo) 80%, #000);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, .18); text-decoration: none; vertical-align: .05em;
 }
 a .dominio { text-decoration: none; }
-h2 .dominio { font-size: .9rem; letter-spacing: .08em; }
-#subtitulo .dominio { font-size: .95rem; }
+h2 .dominio { font-size: 14px; letter-spacing: .08em; }
+#subtitulo .dominio { font-size: 15px; }
 
 /* --- Panel --- */
 .numeros { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .7rem; margin-bottom: 1rem; }
