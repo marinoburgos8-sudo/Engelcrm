@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.window = { addEventListener() {} };
-const { coincide } = await import('../web/js/negocio.js');
+const { coincide, evaluar } = await import('../web/js/negocio.js');
 const { separarModelo, marcaCanonica, marcaEnTexto } = await import('../web/js/marcas.js');
 
 const auto = v => ({ archivado: false, id: String(Math.random()), ...v });
@@ -24,10 +24,23 @@ const casos = [
   ['Camioneta: no descarta un auto mal tipificado', { b_tipo: 'camioneta', b_combustible: 'Diésel' }, { tipo: 'auto', marca: 'Toyota', modelo: 'Hilux', combustible: 'Diésel' }, true],
   ['Moto no coincide con auto', { b_tipo: 'moto' }, { tipo: 'auto', marca: 'Fiat', modelo: 'Palio' }, false],
   ['Modelo que no está en la lista', { b_marca: 'KYC', b_modelo: 'Mamut' }, { marca: 'KYC', modelo: 'MAMUT BOX REFRIGERADO' }, true],
-  ['Año fuera de rango no coincide', { b_marca: 'Toyota', b_modelo: 'Hilux', b_anio_desde: 2020 }, { marca: 'Toyota', modelo: 'Hilux SRV', anio: 2016 }, false],
+  ['Con marca y modelo, el año fuera de rango no descarta (baja la prioridad)', { b_marca: 'Toyota', b_modelo: 'Hilux', b_anio_desde: 2020 }, { marca: 'Toyota', modelo: 'Hilux SRV', anio: 2016 }, true],
+  ['Sin marca ni modelo, los demás datos sí descartan', { b_tipo: 'camioneta', b_combustible: 'Nafta' }, { tipo: 'camioneta', marca: 'Toyota', modelo: 'Hilux', combustible: 'Diésel' }, false],
+  ['Mayúsculas y acentos no importan', { b_marca: 'TOYOTA', b_modelo: 'HILUX', b_combustible: 'diesel', b_transmision: 'AUTOMATICA' }, { marca: 'toyota', modelo: 'hilux srv', combustible: 'Diésel', transmision: 'Automática' }, true],
   ['Sin dato de km no descarta', { b_marca: 'Toyota', b_km_max: 50000 }, { marca: 'Toyota', modelo: 'Etios', km: null }, true],
 ];
 for (const [nombre, b, v, esperado] of casos) assert.equal(coincide(busca(b), auto(v)), esperado, nombre);
+
+// Prioridad: el que coincide en más datos va primero
+const comprador = busca({ b_marca: 'Toyota', b_modelo: 'Hilux', b_anio_desde: 2020, b_km_max: 80000, b_combustible: 'Diésel' });
+const mejor = evaluar(comprador, auto({ marca: 'Toyota', modelo: 'Hilux SRV', anio: 2021, km: 50000, combustible: 'Diésel' }));
+const peor = evaluar(comprador, auto({ marca: 'Toyota', modelo: 'Hilux DX', anio: 2015, km: 200000, combustible: 'Diésel' }));
+assert.ok(mejor.base && peor.base, 'los dos son oportunidad (misma marca y modelo)');
+assert.ok(mejor.puntaje > peor.puntaje, 'el que coincide en más datos tiene más prioridad');
+assert.equal(mejor.si, 5);
+assert.equal(peor.no, 2);
+const sinDato = evaluar(comprador, auto({ marca: 'Toyota', modelo: 'Hilux' }));
+assert.ok(sinDato.puntaje < mejor.puntaje && sinDato.puntaje > peor.puntaje, 'sin datos queda en el medio');
 
 assert.deepEqual(separarModelo('Toyota', 'Corolla XEI 2.0 CVT'), { modelo: 'Corolla', version: 'XEI 2.0 CVT', conocido: true });
 assert.deepEqual(separarModelo('Toyota', 'Corolla Cross XEI'), { modelo: 'Corolla Cross', version: 'XEI', conocido: true });

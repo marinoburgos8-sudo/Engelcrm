@@ -235,5 +235,5 @@ export const CODIGO_EXPORTAR = String.raw`(async () => {
   alert('Listo: leí ' + leidos + ' de ' + urls.length + ' vehículos (en total ' + total + ').\n' +
     'Archivos descargados: ' + bajados + (fallidos ? ' (' + fallidos + ' no se pudieron: bajalos a mano y poné la patente al principio del nombre)' : '') + '.\n\n' +
     'Si hay más páginas en la lista: pasá a la siguiente, flecha ARRIBA y Enter.\n' +
-    'Al final, en el CRM nuevo importá el ÚLTIMO "autos-crm-viejo.tsv" y después subí los archivos en el paso 4.');
+    'Al final, en el CRM nuevo importá el ÚLTIMO "autos-crm-viejo.tsv" y después subí los archivos en "Archivos de documentación".');
 })();`;

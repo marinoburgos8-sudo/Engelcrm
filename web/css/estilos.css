@@ -528,3 +528,8 @@ main > h1 + p.chico, .cabecera + p.chico { margin-top: -8px; margin-bottom: 20px
 /* Infracciones */
 #dom-consulta { max-width: 360px; }
 .muted { color: var(--texto-3); }
+
+/* Oportunidad: estado y cuanto coincide en la cabecera */
+.op-cab-izq { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; min-width: 0; }
+.op-coincide { color: var(--texto-3); font-size: .84rem; }
+.op-coincide .naranja { color: var(--naranja); }
