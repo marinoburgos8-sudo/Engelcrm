@@ -100,7 +100,7 @@ async function correr(viewport) {
   await page.fill('#clave', 'x');
   await page.click('#form-login button[type=submit]');
   await page.waitForSelector('#app:not([hidden])');
-  await page.waitForSelector('text=Link del catálogo');
+  await page.waitForSelector('text=Catálogo para clientes');
   await sinScroll('panel');
 
   paso = 'cargar vehiculo';
@@ -201,7 +201,7 @@ async function correr(viewport) {
   await guardado();
   await page.waitForFunction(() => document.querySelector('#cont-oportunidades').textContent === '1');
   await enMenu('Panel');
-  await page.waitForSelector('text=Oportunidades nuevas para contactar');
+  await page.waitForSelector('.tarea:has-text("Oportunidad")');
 
   paso = 'ingresar al stock';
   await page.goto(`${BASE}/index.html?demo#/interesados`);
@@ -252,7 +252,7 @@ async function correr(viewport) {
   await guardado();
   await sinScroll('venta');
   await page.goto(`${BASE}/index.html?demo#/panel`);
-  await page.waitForSelector('text=Entregas vencidas');
+  await page.waitForSelector('.tarea:has-text("Entrega vencida")');
 
   paso = 'vendido sale del catalogo';
   await cat.reload();

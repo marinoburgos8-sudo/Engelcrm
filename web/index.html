@@ -8,6 +8,9 @@
   <title>Engel CRM</title>
   <link rel="icon" href="img/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="css/estilos.css">
 </head>
 <body>
@@ -45,26 +48,52 @@
   </section>
 
   <div id="app" hidden>
-    <header class="barra">
-      <button id="btn-menu" class="btn-icono menu-movil" aria-label="Abrir menú" aria-expanded="false"><i data-ic="menu"></i></button>
-      <a href="#/panel" class="marca" aria-label="Engel Automotores, inicio"><img class="logo-barra" src="img/logo-128.png" alt="" width="44" height="44"><span class="marca-texto">Engel<small>Automotores</small></span><span class="marca-sep"></span><span class="marca-crm">CRM</span></a>
-      <span id="estado-guardado" class="guardado" aria-live="polite"></span>
-    </header>
-    <div id="avisos-fijos"></div>
-    <nav id="menu" class="menu" aria-label="Secciones">
-      <a href="#/panel" data-ruta="panel"><i data-ic="inicio"></i> Panel</a>
-      <a href="#/vehiculos" data-ruta="vehiculos"><i data-ic="auto"></i> Vehículos</a>
-      <a href="#/ventas" data-ruta="ventas"><i data-ic="ventas"></i> Ventas</a>
-      <a href="#/oportunidades" data-ruta="oportunidades"><i data-ic="oportunidades"></i> Oportunidades <span class="contador" id="cont-oportunidades"></span></a>
-      <a href="#/interesados" data-ruta="interesados"><i data-ic="interesados"></i> Interesados <span class="contador" id="cont-interesados"></span></a>
-      <a href="#/infracciones" data-ruta="infracciones"><i data-ic="alerta"></i> Infracciones <span class="contador" id="cont-multas"></span></a>
-      <a href="#/catalogo" data-ruta="catalogo"><i data-ic="catalogo"></i> Catálogo y publicaciones</a>
-      <a href="#/historial" data-ruta="historial"><i data-ic="historial"></i> Historial</a>
-      <a href="#/ajustes" data-ruta="ajustes" class="solo-admin"><i data-ic="ajustes"></i> Ajustes</a>
-      <a href="#/usuarios" data-ruta="usuarios" class="solo-admin"><i data-ic="usuarios"></i> Usuarios</a>
-      <a href="#/cuenta" data-ruta="cuenta"><i data-ic="cuenta"></i> Mi cuenta</a>
-    </nav>
-    <main id="vista" tabindex="-1"></main>
+    <aside id="menu" class="lateral" aria-label="Secciones">
+      <a href="#/panel" class="lateral-marca" aria-label="Engel Automotores, inicio">
+        <img src="img/logo-128.png" alt="" width="40" height="40">
+        <span><b>Engel Automotores</b><small>CRM</small></span>
+      </a>
+      <nav class="lateral-nav">
+        <div class="grupo">
+          <span class="grupo-titulo">General</span>
+          <a href="#/panel" data-ruta="panel"><i data-ic="inicio"></i><span>Panel</span></a>
+          <a href="#/vehiculos" data-ruta="vehiculos"><i data-ic="auto"></i><span>Vehículos</span></a>
+          <a href="#/ventas" data-ruta="ventas"><i data-ic="ventas"></i><span>Ventas</span></a>
+        </div>
+        <div class="grupo">
+          <span class="grupo-titulo">Clientes</span>
+          <a href="#/oportunidades" data-ruta="oportunidades"><i data-ic="oportunidades"></i><span>Oportunidades</span><span class="contador" id="cont-oportunidades"></span></a>
+          <a href="#/interesados" data-ruta="interesados"><i data-ic="interesados"></i><span>Interesados</span><span class="contador" id="cont-interesados"></span></a>
+        </div>
+        <div class="grupo">
+          <span class="grupo-titulo">Gestión</span>
+          <a href="#/infracciones" data-ruta="infracciones"><i data-ic="alerta"></i><span>Infracciones</span><span class="contador" id="cont-multas"></span></a>
+          <a href="#/catalogo" data-ruta="catalogo"><i data-ic="catalogo"></i><span>Catálogo</span></a>
+          <a href="#/historial" data-ruta="historial"><i data-ic="historial"></i><span>Historial</span></a>
+        </div>
+        <div class="grupo solo-admin">
+          <span class="grupo-titulo">Administración</span>
+          <a href="#/ajustes" data-ruta="ajustes"><i data-ic="ajustes"></i><span>Ajustes</span></a>
+          <a href="#/usuarios" data-ruta="usuarios"><i data-ic="usuarios"></i><span>Usuarios</span></a>
+        </div>
+      </nav>
+      <a href="#/cuenta" data-ruta="cuenta" class="lateral-usuario">
+        <span class="avatar" id="avatar" aria-hidden="true"></span>
+        <span class="usuario-texto"><b id="usuario-nombre"></b><small id="usuario-rol"></small></span>
+      </a>
+    </aside>
+    <div class="fondo-menu" id="fondo-menu"></div>
+    <div class="contenido">
+      <header class="barra">
+        <button id="btn-menu" class="btn-icono menu-movil" aria-label="Abrir menú" aria-expanded="false"><i data-ic="menu"></i></button>
+        <a href="#/panel" class="barra-marca" aria-label="Inicio"><img src="img/logo-128.png" alt="" width="32" height="32"><b>Engel</b></a>
+        <span class="barra-espacio"></span>
+        <span id="modo-prueba" class="pastilla-prueba" hidden title="Los datos se guardan solo en este navegador">Modo prueba</span>
+        <span id="estado-guardado" class="guardado" aria-live="polite"></span>
+      </header>
+      <div id="avisos-fijos"></div>
+      <main id="vista" tabindex="-1"></main>
+    </div>
   </div>
 
   <script type="module" src="js/app.js"></script>

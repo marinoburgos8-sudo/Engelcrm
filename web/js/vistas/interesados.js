@@ -68,22 +68,25 @@ export default function interesados(cont) {
       lista.innerHTML = `<p class="vacio">${filas('interesados').length ? 'No hay interesados con ese filtro.' : 'Todavía no hay interesados. Tocá "+ Nuevo interesado".'}</p>`;
       return;
     }
-    lista.innerHTML = `<ul class="lista-filas">${is.map(i => {
+    lista.innerHTML = `<div class="tarjeta" style="padding-top:6px;padding-bottom:6px"><ul class="lista-filas">${is.map(i => {
       const n = cantidadCoincidencias(i);
       const vende = esOferente(i);
       const dias = diasHasta(i.proximo_contacto);
-      return `<li>
+      const meta = [estadoInteresado(i), ORIGENES[i.origen] || i.origen].filter(Boolean);
+      return `<li class="fila-persona">
         <div class="crece">
-          <a href="#/interesado/${i.id}"><strong>${esc(i.nombre || 'Sin nombre')}</strong></a>
-          ${insignia(vende ? 'Vende' : 'Compra', vende ? 'vende' : 'compra')}
-          ${insignia(estadoInteresado(i), i.estado)} ${insignia(ORIGENES[i.origen] || i.origen, 'gris')}
-          ${n ? insignia(`${n} coincidencia${n > 1 ? 's' : ''}`, 'bueno') : ''}
-          <br><small>${vende ? `Ofrece: ${esc(textoOferta(i))}` : `Busca: ${esc(textoBusqueda(i))}`}</small>
-          ${i.proximo_contacto && interesadoActivo(i) ? `<br><small class="${dias <= 0 ? 'rojo' : ''}">Contactar: ${fmtFecha(i.proximo_contacto)}</small>` : ''}
+          <div class="persona-cab"><a class="persona-nombre" href="#/interesado/${i.id}">${esc(i.nombre || 'Sin nombre')}</a>
+            ${insignia(vende ? 'Vende' : 'Compra', vende ? 'violeta' : 'stock')}</div>
+          <div class="persona-busca">${vende ? `Ofrece: ${esc(textoOferta(i))}` : `Busca: ${esc(textoBusqueda(i))}`}</div>
+          <div class="persona-meta">${meta.map(esc).join(' · ')}${i.proximo_contacto && interesadoActivo(i)
+            ? ` · <span class="${dias <= 0 ? 'rojo' : ''}">Contactar ${dias === 0 ? 'hoy' : dias < 0 ? `desde el ${fmtFecha(i.proximo_contacto)}` : `el ${fmtFecha(i.proximo_contacto)}`}</span>` : ''}</div>
         </div>
-        ${i.telefono ? `<a class="btn btn-wa btn-chico" href="${esc(linkWhatsApp(i.telefono))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+        <div class="persona-acc">
+          ${n ? insignia(`${n} coincidencia${n > 1 ? 's' : ''}`, 'bueno') : ''}
+          ${i.telefono ? `<a class="btn btn-chico btn-wa-suave" href="${esc(linkWhatsApp(i.telefono))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+        </div>
       </li>`;
-    }).join('')}</ul>`;
+    }).join('')}</ul></div>`;
   };
 
   cont.querySelector('#tipos').addEventListener('click', e => {

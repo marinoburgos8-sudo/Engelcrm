@@ -32,11 +32,11 @@ export default function catalogo(cont) {
           return `<tr>
             <td>${fotos[0] ? `<img class="miniatura" src="${esc(app.motor.urlPublica('fotos', fotos[0].path))}" alt="">` : ''}</td>
             <td data-e="Vehículo"><a href="#/vehiculo/${v.id}/publicar">${esc(nombreVehiculo(v))}</a><br>${dominioHTML(v.dominio)} <small>${esc(fmtKm(v.km))}</small></td>
-            <td data-e="Precio">${v.precio_consultar ? 'Consultar' : esc(fmtPlata(v.precio, v.moneda)) || '<span class="naranja">sin precio</span>'}</td>
-            <td data-e="Fotos">${fotos.length || '<span class="naranja">0</span>'}</td>
+            <td data-e="Precio" class="col-precio">${v.precio_consultar ? 'Consultar' : esc(fmtPlata(v.precio, v.moneda)) || '<span class="muted">Sin precio</span>'}</td>
+            <td data-e="Fotos">${fotos.length || '<span class="muted">Sin fotos</span>'}</td>
             <td data-e="Catálogo"><label class="check"><input type="checkbox" data-pub="${v.id}" ${v.publicado ? 'checked' : ''}> Publicado</label></td>
-            <td data-e="MercadoLibre">${insignia(PUBLI_ESTADOS[v.ml_estado], `p-${v.ml_estado}`)}</td>
-            <td data-e="Marketplace">${insignia(PUBLI_ESTADOS[v.mp_estado], `p-${v.mp_estado}`)}</td>
+            <td data-e="MercadoLibre">${v.ml_estado === 'no' ? '<span class="muted">—</span>' : insignia(PUBLI_ESTADOS[v.ml_estado], `p-${v.ml_estado}`)}</td>
+            <td data-e="Marketplace">${v.mp_estado === 'no' ? '<span class="muted">—</span>' : insignia(PUBLI_ESTADOS[v.mp_estado], `p-${v.mp_estado}`)}</td>
           </tr>`;
         }).join('')}</tbody></table></div>` : '<p class="vacio">No hay vehículos en stock.</p>'}`;
     cont.querySelector('#copiar').onclick = async () => { if (await copiar(linkCatalogo())) aviso('Link copiado'); };
