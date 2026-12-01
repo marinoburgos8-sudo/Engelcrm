@@ -7,6 +7,7 @@ import { vehiculoPorDominio, ventaActivaDe } from '../negocio.js';
 import { icono } from '../iconos.js';
 import { CODIGO_EXPORTAR } from '../exportar-viejo.js';
 import { app } from '../estado-app.js';
+import { ordenarMarcaModelo } from '../componentes.js';
 import { explicarError } from '../db.js';
 import { copiar } from '../util.js';
 
@@ -325,6 +326,8 @@ function convertir(dato, mapa) {
   };
   const ingreso = fecha(val('ingreso'));
   if (ingreso) v.creado = `${ingreso}T12:00:00.000Z`;
+  // Marca bien escrita y modelo/version separados con la lista de modelos ("Corolla XEI" -> "Corolla" + "XEI")
+  Object.assign(v, ordenarMarcaModelo(v));
   // "Renault Sandero 1.6" en una sola columna: separa la marca
   if (!v.marca && v.modelo.includes(' ')) {
     const dobles = ['mercedes benz', 'land rover', 'alfa romeo', 'aston martin', 'great wall'];

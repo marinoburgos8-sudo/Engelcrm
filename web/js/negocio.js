@@ -2,6 +2,7 @@
 import { filas, porId, config } from './datos.js';
 import { DOC_ITEMS, INTERESADO_ACTIVOS, TIPOS } from './constantes.js';
 import { fmtDominio, fmtKm, fmtPlata, normTexto, normDominio, esc } from './util.js';
+import { clave, marcaCanonica, marcaEnTexto, separarModelo } from './marcas.js';
 
 export function nombreVehiculo(v) {
   if (!v) return '(sin datos)';
@@ -96,9 +97,23 @@ export function textoOferta(o) {
 // (ej. no tiene km cargados) no se lo descarta.
 function coincideDatos(i, v) {
   const contiene = (a, b) => normTexto(a).includes(normTexto(b)) || normTexto(b).includes(normTexto(a));
-  if (i.b_tipo && v.tipo && v.tipo !== i.b_tipo) return false;
-  if (i.b_marca && !(v.marca && contiene(v.marca, i.b_marca))) return false;
-  if (i.b_modelo && !(v.modelo && contiene(`${v.modelo} ${v.version || ''}`, i.b_modelo))) return false;
+  // Tipo: solo separa motos de autos (auto / camioneta / utilitario se confunden seguido al cargar)
+  if (i.b_tipo && v.tipo && (i.b_tipo === 'moto') !== (v.tipo === 'moto')) return false;
+  // Marca: "VW" = "Volkswagen"; si el auto no tiene marca, se busca al principio del modelo
+  const textoAuto = `${v.modelo || ''} ${v.version || ''}`.trim();
+  const enTexto = !v.marca ? marcaEnTexto(textoAuto) : null;
+  const marcaAuto = v.marca ? marcaCanonica(v.marca) : enTexto?.marca || '';
+  const modeloAuto = enTexto ? enTexto.resto : textoAuto;
+  if (i.b_marca && clave(marcaCanonica(i.b_marca)) !== clave(marcaAuto)) return false;
+  // Modelo: se compara el MODELO BASE, sin la version ("Hilux SRV" encuentra "Hilux SR 4x4").
+  // "Corolla" y "Corolla Cross" son modelos distintos.
+  if (i.b_modelo) {
+    if (!modeloAuto) return false;
+    const marca = i.b_marca || marcaAuto;
+    const buscado = separarModelo(marca, i.b_modelo);
+    const delAuto = separarModelo(marca, modeloAuto);
+    if (!mismoModelo(buscado, delAuto, modeloAuto)) return false;
+  }
   if (i.b_anio_desde && v.anio && v.anio < i.b_anio_desde) return false;
   if (i.b_anio_hasta && v.anio && v.anio > i.b_anio_hasta) return false;
   if (i.b_km_max && v.km != null && v.km > i.b_km_max) return false;
@@ -108,6 +123,23 @@ function coincideDatos(i, v) {
   if (i.b_transmision && v.transmision && v.transmision !== i.b_transmision) return false;
   return true;
 }
+// Variantes que son OTRO vehiculo aunque compartan el nombre (ej. Corolla Cross no es un Corolla)
+const OTRO_VEHICULO = /(^|\s)(cross|aircross|cactus|picasso|grand picasso|crossback|allroad|oroch|mach-e)(\s|$)/i;
+function mismoModelo(buscado, delAuto, textoAuto) {
+  const kb = clave(buscado.modelo);
+  const ka = clave(delAuto.modelo);
+  if (kb === ka) return true;
+  // Variante de la misma familia: "Gol" <-> "Gol Trend", "Onix" <-> "Onix Plus", "Ka" <-> "Ka+"
+  const [corto, largo] = kb.length < ka.length ? [buscado.modelo, delAuto.modelo] : [delAuto.modelo, buscado.modelo];
+  // ("Grand Siena" <-> "Siena", "New Beetle" <-> "Beetle")
+  if (clave(largo).startsWith(clave(corto)) || clave(largo).endsWith(clave(corto))) {
+    return !OTRO_VEHICULO.test(largo.replace(new RegExp(corto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), '').trim());
+  }
+  // Modelo que no esta en la lista: alcanza con que la palabra buscada aparezca en el auto
+  if (!delAuto.conocido) return textoAuto.split(/\s+/).map(clave).includes(kb);
+  return false;
+}
+
 export function coincide(i, v) {
   return esComprador(i) && tieneBusqueda(i) && enStock(v) && coincideDatos(i, v);
 }

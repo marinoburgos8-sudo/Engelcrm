@@ -9,6 +9,7 @@ import {
 import { etiquetaHTML } from './negocio.js';
 import { explicarError } from './db.js';
 import { app } from './estado-app.js';
+import { marcasSugeridas, modelosDe, marcaCanonica, marcaConocida, marcaEnTexto, separarModelo } from './marcas.js';
 
 // ---------------------------------------------------------------------
 // Formularios con guardado automatico
@@ -333,3 +334,82 @@ export async function zipFotos(vehiculoId) {
 export const insignia = (texto, clase = '') => `<span class="insignia ${clase}">${esc(texto)}</span>`;
 export const linkVehiculo = v => `<a href="#/vehiculo/${v.id}">${etiquetaHTML(v)}</a>`;
 export { fmtDominio };
+
+// ---------------------------------------------------------------------
+// Marca y modelo: sugerencias mientras se escribe, marca bien escrita
+// ("vw" -> "Volkswagen") y modelo/version separados al salir del campo
+// ("Corolla XEI 2.0" -> modelo "Corolla", version "XEI 2.0").
+// opciones: { marca, modelo, version, tipo } (selectores dentro de cont),
+//           tabla y clave para guardar solo (si no, solo cambia los campos)
+// ---------------------------------------------------------------------
+function datalist(id, opciones) {
+  let d = document.getElementById(id);
+  if (!d) { d = document.createElement('datalist'); d.id = id; document.body.appendChild(d); }
+  d.innerHTML = opciones.map(o => `<option value="${esc(o)}">`).join('');
+  return d;
+}
+export function autocompletarMarcaModelo(cont, { marca, modelo, version, tipo, tabla, clave }) {
+  const iMarca = cont.querySelector(marca);
+  const iModelo = cont.querySelector(modelo);
+  const iVersion = version ? cont.querySelector(version) : null;
+  const iTipo = tipo ? cont.querySelector(tipo) : null;
+  if (!iMarca || !iModelo) return;
+  const tipoActual = () => (iTipo?.value === 'moto' ? 'moto' : 'auto');
+  const ponerMarcas = () => iMarca.setAttribute('list', datalist(`dl-marcas-${tipoActual()}`, marcasSugeridas(tipoActual())).id);
+  const idModelos = `dl-modelos-${Math.random().toString(36).slice(2, 8)}`;
+  iModelo.setAttribute('list', idModelos);
+  const ponerModelos = () => datalist(idModelos, modelosDe(iMarca.value, tipoActual()));
+  ponerMarcas();
+  ponerModelos();
+  iMarca.addEventListener('input', ponerModelos);
+  iTipo?.addEventListener('change', () => { ponerMarcas(); ponerModelos(); });
+  const guardarCampos = cambios => { if (tabla) guardar(tabla, { ...clave, ...cambios }); };
+  iMarca.addEventListener('blur', () => setTimeout(() => {
+    const escrito = iMarca.value.trim();
+    const canon = marcaCanonica(escrito);
+    if (escrito && marcaConocida(escrito) && canon !== escrito) {
+      iMarca.value = canon;
+      guardarCampos({ [iMarca.dataset.c]: canon });
+      ponerModelos();
+    }
+  }, 30));
+  iModelo.addEventListener('blur', () => setTimeout(() => {
+    let texto = iModelo.value.trim();
+    if (!texto) return;
+    const cambios = {};
+    // Marca escrita dentro del modelo ("Toyota Corolla")
+    const enTexto = marcaEnTexto(texto);
+    if (enTexto && enTexto.resto && (!iMarca.value.trim() || marcaCanonica(iMarca.value) === enTexto.marca)) {
+      iMarca.value = enTexto.marca;
+      texto = enTexto.resto;
+      cambios[iMarca.dataset.c] = enTexto.marca;
+      cambios[iModelo.dataset.c] = texto;
+      iModelo.value = texto;
+      ponerModelos();
+    }
+    if (iVersion && !iVersion.value.trim()) {
+      const sep = separarModelo(iMarca.value, texto);
+      if (sep.conocido && sep.version) {
+        iModelo.value = sep.modelo;
+        iVersion.value = sep.version;
+        cambios[iModelo.dataset.c] = sep.modelo;
+        cambios[iVersion.dataset.c] = sep.version;
+      }
+    }
+    if (Object.keys(cambios).length) guardarCampos(cambios);
+  }, 30));
+}
+
+// Para altas desde ventanas (vehiculo nuevo, permuta): ordena marca/modelo/version
+export function ordenarMarcaModelo({ marca = '', modelo = '', version = '' }) {
+  let m = marcaConocida(marca) ? marcaCanonica(marca) : String(marca || '').trim();
+  let mod = String(modelo || '').trim();
+  let ver = String(version || '').trim();
+  const enTexto = mod ? marcaEnTexto(mod) : null;
+  if (enTexto && enTexto.resto && (!m || m === enTexto.marca)) { m = enTexto.marca; mod = enTexto.resto; }
+  if (mod && !ver) {
+    const sep = separarModelo(m, mod);
+    if (sep.conocido && sep.version) { mod = sep.modelo; ver = sep.version; }
+  }
+  return { marca: m, modelo: mod, version: ver };
+}
