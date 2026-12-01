@@ -31,7 +31,7 @@ export default function catalogo(cont) {
           const fotos = fotosDe(v.id);
           return `<tr>
             <td>${fotos[0] ? `<img class="miniatura" src="${esc(app.motor.urlPublica('fotos', fotos[0].path))}" alt="">` : ''}</td>
-            <td data-e="Vehículo"><a href="#/vehiculo/${v.id}/publicar">${esc(nombreVehiculo(v))}</a><br>${dominioHTML(v.dominio)} <small>${esc(fmtKm(v.km))}</small></td>
+            <td data-e="Vehículo"><div class="celda-auto"><a href="#/vehiculo/${v.id}/publicar">${esc(nombreVehiculo(v))}</a><br>${dominioHTML(v.dominio)} <small>${esc(fmtKm(v.km))}</small></div></td>
             <td data-e="Precio" class="col-precio">${v.precio_consultar ? 'Consultar' : esc(fmtPlata(v.precio, v.moneda)) || '<span class="muted">Sin precio</span>'}</td>
             <td data-e="Fotos">${fotos.length || '<span class="muted">Sin fotos</span>'}</td>
             <td data-e="Catálogo"><label class="check"><input type="checkbox" data-pub="${v.id}" ${v.publicado ? 'checked' : ''}> Publicado</label></td>
