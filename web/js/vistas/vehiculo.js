@@ -43,6 +43,7 @@ export default function vehiculo(cont, [id, pestana = 'datos']) {
     <a class="volver" href="#/vehiculos">${icono('atras')} Vehículos</a>
     <div class="cabecera">
       <div><h1 id="titulo"></h1><div id="subtitulo" class="subtitulo"></div></div>
+      <div class="acciones" id="acc-cab"></div>
     </div>
     <nav class="pestanas" aria-label="Secciones del vehículo">
       ${Object.entries(PESTANAS).map(([k, t]) => `<a href="#/vehiculo/${id}/${k}" class="${k === pestana ? 'activa' : ''}" ${k === pestana ? 'aria-current="page"' : ''}>${t}${k === 'interesados' ? ' <span class="contador" id="n-int"></span>' : ''}</a>`).join('')}
@@ -62,6 +63,8 @@ export default function vehiculo(cont, [id, pestana = 'datos']) {
       ${insignia(e.texto, e.clave)}
       ${venta ? `<a href="#/venta/${venta.id}">Ver venta a ${esc(venta.cliente_nombre || 'cliente')} (${fmtFecha(venta.fecha_venta)})</a>` : ''}
       ${perm?.venta ? `<a href="#/venta/${perm.venta.id}">Entró como permuta (${fmtFecha(perm.venta.fecha_venta)})</a>` : ''}`;
+    cont.querySelector('#acc-cab').innerHTML = e.clave === 'stock'
+      ? `<a class="btn btn-primario" href="#/venta/nueva/${v.id}">${icono('ventas')} Vender</a>` : '';
     const n = e.clave === 'stock' ? interesadosPara(v).length : 0;
     cont.querySelector('#n-int').textContent = n || '';
   };

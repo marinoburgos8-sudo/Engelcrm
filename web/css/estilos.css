@@ -459,6 +459,15 @@ a .dominio { text-decoration: none; }
 .adjunto .btn-icono { min-width: 28px; min-height: 28px; }
 .permuta { border: 1px solid var(--borde); border-radius: var(--radio); padding: 12px 14px; margin-bottom: 10px; }
 .permuta summary { cursor: pointer; display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.auto-elegido { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px;
+  border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie-2); margin-bottom: 8px; }
+.auto-elegido .chico { margin: 4px 0 0; }
+.permuta-nueva { border: 1px solid var(--borde); border-radius: var(--radio); padding: 14px 16px 16px; margin-bottom: 12px; }
+.permuta-cab { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.permuta-cab h3 { margin: 0; font-size: .95rem; }
+.permuta-nueva .nota-perm { margin: -4px 0 12px; }
+.permuta-nueva.usa-existente .campo:not(:has([data-c=dominio])) { display: none; }
+#auto-venta > .chico:last-child { margin-bottom: 0; }
 .agregar-permuta { display: flex; gap: .6rem; align-items: flex-end; flex-wrap: wrap; margin-top: 1rem; }
 .agregar-permuta .campo { flex: 1 1 240px; }
 

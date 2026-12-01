@@ -123,7 +123,7 @@ export default function vehiculos(cont) {
   return { actualizar: () => redibujarSiLibre(lista, dibujar) };
 }
 
-export async function nuevoVehiculo(datos = {}) {
+export async function nuevoVehiculo(datos = {}, { ir = true } = {}) {
   const r = await dialogo({
     titulo: 'Cargar vehículo',
     aceptar: 'Cargar',
@@ -142,7 +142,7 @@ export async function nuevoVehiculo(datos = {}) {
   if (dominio) {
     const existe = vehiculoPorDominio(dominio);
     if (existe) {
-      location.hash = `#/vehiculo/${existe.id}`;
+      if (ir) location.hash = `#/vehiculo/${existe.id}`;
       return existe;
     }
   }
@@ -155,7 +155,7 @@ export async function nuevoVehiculo(datos = {}) {
   if (dominio && !dominioValido(dominio)) {
     setTimeout(() => aviso('Ojo: el dominio no tiene formato de patente argentina. Revisalo.', 'info', 6000), 300);
   }
-  location.hash = `#/vehiculo/${v.id}`;
+  if (ir) location.hash = `#/vehiculo/${v.id}`;
   return v;
 }
 
