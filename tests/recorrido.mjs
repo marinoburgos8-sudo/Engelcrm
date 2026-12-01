@@ -164,7 +164,9 @@ async function correr(viewport) {
   assert.match(wa, /^https:\/\/wa\.me\/5491167890123\?text=/, `link de WhatsApp: ${wa}`);
   await page.fill('#f-busca [data-c=b_km_max]', '50000');
   await page.click('main h1');
-  await page.waitForSelector('#coinciden:has-text("no hay nada que coincida")');
+  // Con marca cargada, los km fuera de rango no descartan: se avisa con menor prioridad
+  await page.waitForSelector('#coinciden .op-coincide:has-text("No coincide: kilómetros")');
+  await page.waitForSelector('#coinciden .op-cab:has-text("1 de 2 coinciden")');
   await page.fill('#f-busca [data-c=b_km_max]', '');
   await page.click('main h1');
   await guardado();
@@ -430,7 +432,13 @@ async function correr(viewport) {
   await page.waitForFunction(() => document.querySelector('[data-c=version]').value === 'XEI 2.0 CVT');
   assert.equal(await page.inputValue('[data-c=marca]'), 'Toyota');
   assert.equal(await page.inputValue('[data-c=modelo]'), 'Corolla');
-  assert.ok(await page.$eval('[data-c=modelo]', el => !!el.list && el.list.options.length > 5), 'sugiere modelos de la marca');
+  await page.fill('[data-c=modelo]', '');
+  await page.type('[data-c=modelo]', 'Hil');
+  await page.waitForSelector('.sugerencias li:has-text("Hilux")');
+  await page.click('.sugerencias li:has-text("Hilux")');
+  assert.equal(await page.inputValue('[data-c=modelo]'), 'Hilux', 'sugiere modelos de la marca');
+  await page.fill('[data-c=modelo]', 'Corolla');
+  await page.click('main h1');
   await guardado();
   // Botón de Ajustes: ordena un vehículo cargado con todo junto
   await page.evaluate(() => {

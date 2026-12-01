@@ -95,34 +95,71 @@ export function textoOferta(o) {
 
 // Solo filtra por lo que el comprador cargo. Si al auto le falta un dato
 // (ej. no tiene km cargados) no se lo descarta.
-function coincideDatos(i, v) {
-  const contiene = (a, b) => normTexto(a).includes(normTexto(b)) || normTexto(b).includes(normTexto(a));
-  // Tipo: solo separa motos de autos (auto / camioneta / utilitario se confunden seguido al cargar)
-  if (i.b_tipo && v.tipo && (i.b_tipo === 'moto') !== (v.tipo === 'moto')) return false;
+// Evalua un auto contra lo que busca un comprador.
+// - base: si hay oportunidad. Con MARCA y/o MODELO cargados, decide solo eso
+//   (y que no sea moto vs auto). El resto suma para ordenar, no descarta.
+//   Sin marca ni modelo, el resto de los datos tiene que coincidir.
+// - detalles: cada dato que cargo el comprador -> 'si' | 'no' | 'sin dato'
+// - puntaje: para ordenar (mas coincidencias primero)
+// Nada distingue mayusculas ni acentos.
+export function evaluar(i, v) {
+  const k = clave;
+  const detalles = [];
+  const nota = (criterio, estado, texto = '') => detalles.push({ criterio, estado, texto });
+
+  if (i.b_tipo && v.tipo && (i.b_tipo === 'moto') !== (v.tipo === 'moto')) return { base: false, detalles, puntaje: 0 };
+
   // Marca: "VW" = "Volkswagen"; si el auto no tiene marca, se busca al principio del modelo
   const textoAuto = `${v.modelo || ''} ${v.version || ''}`.trim();
   const enTexto = !v.marca ? marcaEnTexto(textoAuto) : null;
   const marcaAuto = v.marca ? marcaCanonica(v.marca) : enTexto?.marca || '';
   const modeloAuto = enTexto ? enTexto.resto : textoAuto;
-  if (i.b_marca && clave(marcaCanonica(i.b_marca)) !== clave(marcaAuto)) return false;
-  // Modelo: se compara el MODELO BASE, sin la version ("Hilux SRV" encuentra "Hilux SR 4x4").
-  // "Corolla" y "Corolla Cross" son modelos distintos.
-  if (i.b_modelo) {
-    if (!modeloAuto) return false;
-    const marca = i.b_marca || marcaAuto;
-    const buscado = separarModelo(marca, i.b_modelo);
-    const delAuto = separarModelo(marca, modeloAuto);
-    if (!mismoModelo(buscado, delAuto, modeloAuto)) return false;
+  let base = true;
+  if (i.b_marca) {
+    const ok = k(marcaCanonica(i.b_marca)) === k(marcaAuto);
+    nota('Marca', ok ? 'si' : 'no');
+    if (!ok) base = false;
   }
-  if (i.b_anio_desde && v.anio && v.anio < i.b_anio_desde) return false;
-  if (i.b_anio_hasta && v.anio && v.anio > i.b_anio_hasta) return false;
-  if (i.b_km_max && v.km != null && v.km > i.b_km_max) return false;
-  if (i.b_precio_max && v.precio != null && !v.precio_consultar && v.moneda === i.b_moneda && v.precio > i.b_precio_max) return false;
-  if (i.b_color && v.color && !contiene(v.color, i.b_color)) return false;
-  if (i.b_combustible && v.combustible && v.combustible !== i.b_combustible) return false;
-  if (i.b_transmision && v.transmision && v.transmision !== i.b_transmision) return false;
-  return true;
+  // Modelo base, sin la version ("Hilux SRV" encuentra "Hilux SR 4x4"; "Corolla" no es "Corolla Cross")
+  if (i.b_modelo && base) {
+    const marca = i.b_marca || marcaAuto;
+    const ok = !!modeloAuto && mismoModelo(separarModelo(marca, i.b_modelo), separarModelo(marca, modeloAuto), modeloAuto);
+    nota('Modelo', ok ? 'si' : 'no');
+    if (!ok) base = false;
+  }
+  const porMarcaModelo = !!(i.b_marca || i.b_modelo);
+  if (!base) return { base: false, detalles, puntaje: 0 };
+
+  // Resto de los datos: suman (o descartan, si no hay marca ni modelo)
+  const comparar = (criterio, buscado, tieneDato, ok, texto) => {
+    if (!buscado) return;
+    if (!tieneDato) nota(criterio, 'sin dato');
+    else nota(criterio, ok ? 'si' : 'no', ok ? '' : texto);
+  };
+  if (i.b_tipo) comparar('Tipo', true, !!v.tipo, v.tipo === i.b_tipo || (i.b_tipo === 'camioneta' && v.tipo === 'utilitario'), TIPOS[v.tipo] || '');
+  if (i.b_anio_desde || i.b_anio_hasta) {
+    comparar('Año', true, !!v.anio, (!i.b_anio_desde || v.anio >= i.b_anio_desde) && (!i.b_anio_hasta || v.anio <= i.b_anio_hasta), `es ${v.anio}`);
+  }
+  comparar('Kilómetros', i.b_km_max, v.km != null, v.km <= i.b_km_max, `tiene ${fmtKm(v.km)}`);
+  if (i.b_precio_max) {
+    const comparable = v.precio != null && !v.precio_consultar && v.moneda === i.b_moneda;
+    comparar('Precio', true, comparable, v.precio <= i.b_precio_max, `pide ${fmtPlata(v.precio, v.moneda)}`);
+  }
+  comparar('Color', i.b_color, !!v.color, normTexto(v.color).includes(normTexto(i.b_color)) || normTexto(i.b_color).includes(normTexto(v.color)), `es ${v.color}`);
+  comparar('Combustible', i.b_combustible, !!v.combustible, k(v.combustible) === k(i.b_combustible) ||
+    (k(i.b_combustible) === 'gnc' && k(v.combustible).includes('gnc')), `es ${v.combustible}`);
+  comparar('Transmisión', i.b_transmision, !!v.transmision, k(v.transmision) === k(i.b_transmision), `es ${v.transmision}`);
+
+  const si = detalles.filter(d => d.estado === 'si').length;
+  const no = detalles.filter(d => d.estado === 'no').length;
+  // Sin marca ni modelo: los demas datos tienen que coincidir (salvo el tipo auto/camioneta, que se carga mal seguido)
+  if (!porMarcaModelo && detalles.some(d => d.estado === 'no' && d.criterio !== 'Tipo')) return { base: false, detalles, puntaje: 0 };
+  // Puntaje: cada coincidencia suma, cada "no" resta, los datos faltantes suman poquito
+  const puntaje = si * 10 - no * 6 + detalles.filter(d => d.estado === 'sin dato').length * 2;
+  return { base: true, detalles, puntaje, si, no, total: detalles.length };
 }
+const coincideDatos = (i, v) => evaluar(i, v).base;
+
 // Variantes que son OTRO vehiculo aunque compartan el nombre (ej. Corolla Cross no es un Corolla)
 const OTRO_VEHICULO = /(^|\s)(cross|aircross|cactus|picasso|grand picasso|crossback|allroad|oroch|mach-e)(\s|$)/i;
 function mismoModelo(buscado, delAuto, textoAuto) {
@@ -143,10 +180,12 @@ function mismoModelo(buscado, delAuto, textoAuto) {
 export function coincide(i, v) {
   return esComprador(i) && tieneBusqueda(i) && enStock(v) && coincideDatos(i, v);
 }
-export const autosPara = i => filas('vehiculos').filter(v => coincide(i, v));
-export const interesadosPara = v => filas('interesados').filter(i => interesadoActivo(i) && coincide(i, v));
-export const oferentesPara = i => (compradorActivo(i) ? filas('interesados').filter(o => oferenteActivo(o) && o.id !== i.id && coincideDatos(i, autoDeOferente(o))) : []);
-export const compradoresPara = o => (esOferente(o) ? filas('interesados').filter(i => compradorActivo(i) && i.id !== o.id && coincideDatos(i, autoDeOferente(o))) : []);
+export const autosPara = i => filas('vehiculos').filter(v => coincide(i, v)).sort((a, b) => evaluar(i, b).puntaje - evaluar(i, a).puntaje);
+export const interesadosPara = v => filas('interesados').filter(i => interesadoActivo(i) && coincide(i, v)).sort((a, b) => evaluar(b, v).puntaje - evaluar(a, v).puntaje);
+export const oferentesPara = i => (compradorActivo(i) ? filas('interesados').filter(o => oferenteActivo(o) && o.id !== i.id && coincideDatos(i, autoDeOferente(o)))
+  .sort((a, b) => evaluar(i, autoDeOferente(b)).puntaje - evaluar(i, autoDeOferente(a)).puntaje) : []);
+export const compradoresPara = o => (esOferente(o) ? filas('interesados').filter(i => compradorActivo(i) && i.id !== o.id && coincideDatos(i, autoDeOferente(o)))
+  .sort((a, b) => evaluar(b, autoDeOferente(o)).puntaje - evaluar(a, autoDeOferente(o)).puntaje) : []);
 
 // ---------------------------------------------------------------------
 // Oportunidades: comprador <-> auto en stock, o comprador <-> quien vende.
@@ -156,7 +195,8 @@ export const compradoresPara = o => (esOferente(o) ? filas('interesados').filter
 export function armarOportunidad(c, { vehiculo, oferente }) {
   const clave = vehiculo ? `${c.id}:v:${vehiculo.id}` : `${c.id}:o:${oferente.id}`;
   const fila = filas('oportunidades').find(x => x.clave === clave);
-  return { clave, comprador: c, vehiculo, oferente, estado: fila?.estado || 'nueva', notas: fila?.notas || '', fila };
+  const ev = evaluar(c, vehiculo || autoDeOferente(oferente));
+  return { clave, comprador: c, vehiculo, oferente, estado: fila?.estado || 'nueva', notas: fila?.notas || '', fila, ev };
 }
 export function oportunidades() {
   const lista = [];
@@ -166,7 +206,8 @@ export function oportunidades() {
     for (const v of stock) if (coincideDatos(c, v)) lista.push(armarOportunidad(c, { vehiculo: v }));
     for (const o of oferentes) if (o.id !== c.id && coincideDatos(c, autoDeOferente(o))) lista.push(armarOportunidad(c, { oferente: o }));
   }
-  return lista;
+  // Primero las que coinciden en mas cosas
+  return lista.sort((a, b) => b.ev.puntaje - a.ev.puntaje);
 }
 // La otra persona a contactar (consignante o particular). Si el auto es propio, no hay.
 export function contraparte(op) {

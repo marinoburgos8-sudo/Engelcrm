@@ -20,6 +20,17 @@ function botonWA(tel, texto, etiqueta) {
   return `<a class="btn btn-wa btn-chico" data-wa target="_blank" rel="noopener" href="${esc(linkWhatsApp(tel, texto))}">${esc(etiqueta)}</a>`;
 }
 
+// "5 de 6 coinciden" + detalle de lo que coincide y lo que no
+function resumenCoincidencia(ev) {
+  if (!ev?.total) return '';
+  const de = e => ev.detalles.filter(d => d.estado === e);
+  const partes = [];
+  if (de('si').length) partes.push(`<span>Coincide: ${de('si').map(d => esc(d.criterio.toLowerCase())).join(', ')}</span>`);
+  if (de('no').length) partes.push(`<span class="naranja">No coincide: ${de('no').map(d => esc(`${d.criterio.toLowerCase()}${d.texto ? ` (${d.texto})` : ''}`)).join(', ')}</span>`);
+  if (de('sin dato').length) partes.push(`<span>Sin dato: ${de('sin dato').map(d => esc(d.criterio.toLowerCase())).join(', ')}</span>`);
+  return `${insignia(`${ev.si} de ${ev.total} coinciden`, ev.no ? 'pendiente' : 'ok')}<small class="op-coincide">${partes.join(' · ')}</small>`;
+}
+
 export function tarjetaOportunidad(op) {
   const c = op.comprador;
   const auto = autoDeOportunidad(op);
@@ -56,7 +67,10 @@ export function tarjetaOportunidad(op) {
 
   return `<article class="tarjeta oportunidad op-${op.estado}" data-clave="${esc(op.clave)}">
     <div class="op-cab">
-      ${insignia(op.estado === 'nueva' ? 'Nueva' : OPORTUNIDAD_ESTADOS[op.estado], `op-e-${op.estado}`)}
+      <div class="op-cab-izq">
+        ${insignia(op.estado === 'nueva' ? 'Nueva' : OPORTUNIDAD_ESTADOS[op.estado], `op-e-${op.estado}`)}
+        ${resumenCoincidencia(op.ev)}
+      </div>
       ${resp.length ? `<small>Responsable: ${esc(resp.join(' y '))}</small>` : '<small>Sin responsable asignado</small>'}
     </div>
     <div class="op-cuerpo">

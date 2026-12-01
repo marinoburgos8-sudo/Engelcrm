@@ -366,7 +366,7 @@ export default function importar(cont) {
         <li>Hacé clic abajo de todo, pegá con <b>Ctrl + V</b> y apretá <b>Enter</b>. Si Chrome no te deja pegar, escribí <code>allow pasting</code> (o <code>permitir pegar</code>), Enter, y pegá de nuevo.</li>
         <li>Te pregunta si abre cada vehículo: tocá <b>Aceptar</b> y esperá sin cerrar la pestaña. Si pregunta por <b>descargar varios archivos</b>, tocá <b>Permitir</b>.</li>
         <li>Si la lista tiene más páginas: pasá a la siguiente, volvé a la consola, <b>flecha arriba</b> y <b>Enter</b>.</li>
-        <li>Volvé acá: en el paso 1 elegí el <b>último</b> <code>autos-crm-viejo.tsv</code> descargado e importá. Después, en el paso 4, elegí todos los archivos de documentación descargados.</li>
+        <li>Volvé acá: en el paso 1 elegí el <b>último</b> <code>autos-crm-viejo.tsv</code> descargado e importá. Después, en "Archivos de documentación", elegí todos los archivos de documentación descargados.</li>
       </ol>
       <p class="chico">Si no puede abrir los vehículos solo, te avisa: entonces entrá a cada vehículo y corré el código ahí (flecha arriba + Enter en cada uno).</p>
       <p class="chico">El código solo lee la tabla que ves en pantalla (como copiarla a mano); no cambia nada del CRM viejo.</p>
@@ -376,7 +376,7 @@ export default function importar(cont) {
       <h2>1. Elegí el archivo o pegá los datos</h2>
       <p class="chico">Sirve un archivo <b>CSV</b> (por ejemplo, el que descarga Supabase), un <b>JSON</b> (copia completa) o datos copiados de una planilla.</p>
       <div class="acciones">
-        <label class="btn">${icono('descargar')} Elegir archivo<input type="file" id="archivo" accept=".csv,.tsv,.txt,.json,text/csv,application/json" hidden></label>
+        <label class="btn">${icono('subir')} Elegir archivo<input type="file" id="archivo" accept=".csv,.tsv,.txt,.json,text/csv,application/json" hidden></label>
       </div>
       <div class="campo" style="margin-top:.8rem"><label for="pegar">…o pegá acá</label>
         <textarea id="pegar" rows="5" placeholder="dominio;marca;modelo;anio&#10;AB123CD;Toyota;Corolla;2019"></textarea></div>
@@ -407,10 +407,10 @@ export default function importar(cont) {
       <p id="resultado" role="status"></p>
     </section>
     <section class="tarjeta">
-      <h2>4. Archivos de documentación (opcional)</h2>
+      <h2>Archivos de documentación (opcional)</h2>
       <p class="chico">Elegí todos los archivos juntos (PDF o fotos). Cada uno se agrega al vehículo cuya <b>patente</b> está en el nombre del archivo
         (ej. <code>AG309AU - titulo.pdf</code>). Si el nombre dice título, 08, cédula, VTV, verificación, informe, multas o patentes, va a ese papel; si no, a "Otros".
-        Primero importá los vehículos (paso 3).</p>
+        Primero importá los vehículos (pasos 1 a 3).</p>
       <div class="acciones"><label class="btn">${icono('adjunto')} Elegir archivos<input type="file" id="docs" multiple hidden></label></div>
       <div id="docs-res"></div>
     </section>`;

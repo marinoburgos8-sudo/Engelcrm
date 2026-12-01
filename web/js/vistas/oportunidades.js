@@ -44,7 +44,7 @@ export default function vistaOportunidades(cont) {
     const ops = oportunidades()
       .filter(op => filtro.quien === 'todas' || esMia(op, app.usuario.userId))
       .filter(op => filtro.estado === 'todas' || (filtro.estado === 'pendientes' ? OPORTUNIDAD_PENDIENTES.includes(op.estado) : op.estado === filtro.estado))
-      .sort((a, b) => ORDEN[a.estado] - ORDEN[b.estado] || (a.comprador.creado < b.comprador.creado ? 1 : -1));
+      .sort((a, b) => ORDEN[a.estado] - ORDEN[b.estado] || b.ev.puntaje - a.ev.puntaje);
     lista.innerHTML = ops.length
       ? ops.map(op => tarjetaOportunidad(op)).join('')
       : `<p class="vacio">No hay oportunidades ${filtro.estado === 'pendientes' ? 'pendientes' : 'con ese filtro'}.<br>

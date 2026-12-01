@@ -16,7 +16,7 @@ export default function ajustes(cont) {
       <p class="chico">Para los vehículos cargados con todo junto en "Modelo" (ej. "Corolla XEI 2.0 CVT"): deja la marca bien escrita,
         el modelo base en "Modelo" y el resto en "Versión". Así los interesados encuentran mejor los autos. No borra nada.</p>
       <button class="btn" id="ordenar">Ordenar vehículos cargados</button>
-      <p id="ordenar-res" role="status"></p></section>
+      <div id="ordenar-res" role="status"></div></section>
     <section class="tarjeta"><h2>Importar datos</h2>
       <p class="chico">Cargá los autos (y ventas) del CRM anterior o de una planilla: archivo CSV/JSON o datos copiados.</p>
       <a class="btn" href="#/importar">Importar vehículos</a></section>
@@ -85,8 +85,8 @@ export default function ajustes(cont) {
       if (Object.keys(cambios).length) { guardar('interesados', { id: i.id, ...cambios }); n++; }
     }
     cont.querySelector('#ordenar-res').innerHTML = n
-      ? `<span class="nota bueno">Listo: se ordenaron ${n} registro${n === 1 ? '' : 's'}.</span>`
-      : '<span class="chico">Ya estaba todo ordenado.</span>';
+      ? `<p class="nota bueno">Listo: se ordenaron ${n} registro${n === 1 ? '' : 's'}.</p>`
+      : '<p class="nota bueno">Ya estaba todo ordenado.</p>';
   };
 
   cont.querySelector('#copia').onclick = async () => {

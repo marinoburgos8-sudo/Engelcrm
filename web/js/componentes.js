@@ -9,7 +9,7 @@ import {
 import { etiquetaHTML } from './negocio.js';
 import { explicarError } from './db.js';
 import { app } from './estado-app.js';
-import { marcasSugeridas, modelosDe, marcaCanonica, marcaConocida, marcaEnTexto, separarModelo } from './marcas.js';
+import { marcasSugeridas, modelosDe, marcaCanonica, marcaConocida, marcaEnTexto, separarModelo, clave } from './marcas.js';
 
 // ---------------------------------------------------------------------
 // Formularios con guardado automatico
@@ -342,11 +342,48 @@ export { fmtDominio };
 // opciones: { marca, modelo, version, tipo } (selectores dentro de cont),
 //           tabla y clave para guardar solo (si no, solo cambia los campos)
 // ---------------------------------------------------------------------
-function datalist(id, opciones) {
-  let d = document.getElementById(id);
-  if (!d) { d = document.createElement('datalist'); d.id = id; document.body.appendChild(d); }
-  d.innerHTML = opciones.map(o => `<option value="${esc(o)}">`).join('');
-  return d;
+// Lista de sugerencias con el diseño del CRM (la misma del buscador de dominio)
+function sugerir(input, opciones) {
+  const lista = document.createElement('ul');
+  lista.className = 'sugerencias';
+  lista.hidden = true;
+  input.parentElement.style.position = 'relative';
+  input.parentElement.appendChild(lista);
+  input.setAttribute('autocomplete', 'off');
+  let items = [];
+  let sel = -1;
+  const pintar = () => lista.querySelectorAll('li').forEach((li, i) => li.classList.toggle('activa', i === sel));
+  const mostrar = () => {
+    const q = clave(input.value);
+    const todas = opciones();
+    const empiezan = todas.filter(o => clave(o).startsWith(q));
+    const contienen = q ? todas.filter(o => !clave(o).startsWith(q) && clave(o).includes(q)) : [];
+    items = [...empiezan, ...contienen].slice(0, 8);
+    if (items.length === 1 && clave(items[0]) === q) items = [];
+    sel = -1;
+    lista.innerHTML = items.map((o, i) => `<li data-i="${i}">${esc(o)}</li>`).join('');
+    lista.hidden = !items.length;
+  };
+  const elegir = i => {
+    if (!items[i]) return;
+    input.value = items[i];
+    lista.hidden = true;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  input.addEventListener('input', e => { if (e.isTrusted) mostrar(); });
+  input.addEventListener('focus', mostrar);
+  input.addEventListener('blur', () => setTimeout(() => { lista.hidden = true; }, 150));
+  input.addEventListener('keydown', e => {
+    if (lista.hidden) return;
+    if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, items.length - 1); pintar(); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { sel = Math.max(sel - 1, 0); pintar(); e.preventDefault(); }
+    else if (e.key === 'Enter' && sel >= 0) { elegir(sel); e.preventDefault(); }
+    else if (e.key === 'Escape') lista.hidden = true;
+  });
+  lista.addEventListener('mousedown', e => {
+    const li = e.target.closest('li');
+    if (li) { e.preventDefault(); elegir(Number(li.dataset.i)); }
+  });
 }
 export function autocompletarMarcaModelo(cont, { marca, modelo, version, tipo, tabla, clave }) {
   const iMarca = cont.querySelector(marca);
@@ -355,14 +392,8 @@ export function autocompletarMarcaModelo(cont, { marca, modelo, version, tipo, t
   const iTipo = tipo ? cont.querySelector(tipo) : null;
   if (!iMarca || !iModelo) return;
   const tipoActual = () => (iTipo?.value === 'moto' ? 'moto' : 'auto');
-  const ponerMarcas = () => iMarca.setAttribute('list', datalist(`dl-marcas-${tipoActual()}`, marcasSugeridas(tipoActual())).id);
-  const idModelos = `dl-modelos-${Math.random().toString(36).slice(2, 8)}`;
-  iModelo.setAttribute('list', idModelos);
-  const ponerModelos = () => datalist(idModelos, modelosDe(iMarca.value, tipoActual()));
-  ponerMarcas();
-  ponerModelos();
-  iMarca.addEventListener('input', ponerModelos);
-  iTipo?.addEventListener('change', () => { ponerMarcas(); ponerModelos(); });
+  sugerir(iMarca, () => marcasSugeridas(tipoActual()));
+  sugerir(iModelo, () => modelosDe(iMarca.value, tipoActual()));
   const guardarCampos = cambios => { if (tabla) guardar(tabla, { ...clave, ...cambios }); };
   iMarca.addEventListener('blur', () => setTimeout(() => {
     const escrito = iMarca.value.trim();
@@ -370,7 +401,6 @@ export function autocompletarMarcaModelo(cont, { marca, modelo, version, tipo, t
     if (escrito && marcaConocida(escrito) && canon !== escrito) {
       iMarca.value = canon;
       guardarCampos({ [iMarca.dataset.c]: canon });
-      ponerModelos();
     }
   }, 30));
   iModelo.addEventListener('blur', () => setTimeout(() => {
@@ -385,7 +415,6 @@ export function autocompletarMarcaModelo(cont, { marca, modelo, version, tipo, t
       cambios[iMarca.dataset.c] = enTexto.marca;
       cambios[iModelo.dataset.c] = texto;
       iModelo.value = texto;
-      ponerModelos();
     }
     if (iVersion && !iVersion.value.trim()) {
       const sep = separarModelo(iMarca.value, texto);
