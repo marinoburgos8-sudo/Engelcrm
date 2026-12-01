@@ -4,7 +4,7 @@ import { esc, fmtKm, fmtPlata, normDominio, dominioValido, dialogo, uuid, aCSV, 
 import { TIPOS } from '../constantes.js';
 import { estadoVehiculo, nombreVehiculo, resumenDocs, vehiculoPorDominio, interesadosPara, dominioHTML, linkCatalogo } from '../negocio.js';
 import { borrarVehiculo } from './vehiculo.js';
-import { insignia, fotosDe, redibujarSiLibre, ordenarMarcaModelo } from '../componentes.js';
+import { insignia, fotosDe, redibujarSiLibre, ordenarMarcaModelo, autocompletarMarcaModelo } from '../componentes.js';
 import { app } from '../estado-app.js';
 
 const filtro = { texto: '', estado: 'stock', orden: 'recientes' };
@@ -127,11 +127,13 @@ export async function nuevoVehiculo(datos = {}) {
   const r = await dialogo({
     titulo: 'Cargar vehículo',
     aceptar: 'Cargar',
+    alAbrir: f => autocompletarMarcaModelo(f, { marca: '[name=marca]', modelo: '[name=modelo]', version: '[name=version]', tipo: '[name=tipo]' }),
     campos: [
       { nombre: 'dominio', etiqueta: 'Dominio (patente)', valor: datos.dominio || '', placeholder: 'AB123CD o ABC123', ayuda: 'Si es 0 km y todavía no tiene, dejalo vacío.' },
       { nombre: 'tipo', etiqueta: 'Tipo', tipo: 'select', opciones: TIPOS, valor: 'auto' },
-      { nombre: 'marca', etiqueta: 'Marca', valor: datos.marca || '' },
-      { nombre: 'modelo', etiqueta: 'Modelo', valor: datos.modelo || '' },
+      { nombre: 'marca', etiqueta: 'Marca', valor: datos.marca || '', placeholder: 'Ej: Toyota', autocomplete: 'off' },
+      { nombre: 'modelo', etiqueta: 'Modelo', valor: datos.modelo || '', placeholder: 'Ej: Corolla', autocomplete: 'off' },
+      { nombre: 'version', etiqueta: 'Versión (opcional)', valor: datos.version || '', placeholder: 'Ej: XEI 2.0 CVT', ayuda: 'Si escribís todo junto en Modelo, se separa solo.' },
       { nombre: 'anio', etiqueta: 'Año', tipo: 'number', valor: datos.anio || '' },
     ],
   });

@@ -266,11 +266,13 @@ function detalle(cont, id) {
       const r = await dialogo({
         titulo: 'Auto recibido en permuta',
         aceptar: 'Agregar',
+        alAbrir: f => autocompletarMarcaModelo(f, { marca: '[name=marca]', modelo: '[name=modelo]', version: '[name=version]', tipo: '[name=tipo]' }),
         campos: [
           { nombre: 'dominio', etiqueta: 'Dominio', valor: d },
           { nombre: 'tipo', etiqueta: 'Tipo', tipo: 'select', opciones: TIPOS, valor: 'auto' },
-          { nombre: 'marca', etiqueta: 'Marca' },
-          { nombre: 'modelo', etiqueta: 'Modelo' },
+          { nombre: 'marca', etiqueta: 'Marca', valor: '', placeholder: 'Ej: Toyota', autocomplete: 'off' },
+          { nombre: 'modelo', etiqueta: 'Modelo', valor: '', placeholder: 'Ej: Corolla', autocomplete: 'off' },
+          { nombre: 'version', etiqueta: 'Versión (opcional)', valor: '', placeholder: 'Ej: XEI 2.0 CVT', ayuda: 'Si escribís todo junto en Modelo, se separa solo.' },
           { nombre: 'anio', etiqueta: 'Año', tipo: 'number' },
           { nombre: 'km', etiqueta: 'Kilómetros', tipo: 'number' },
         ],
