@@ -1,28 +1,60 @@
-# Cada 2 dias consulta la base. Sirve para dos cosas:
-#  1) Supabase gratis pausa el proyecto tras 7 dias sin uso: esta consulta lo mantiene activo.
-#  2) Si la base no responde, esta accion FALLA y GitHub te manda un mail.
+# Mantiene Supabase siempre activo y avisa si la base no responde.
+#
+# - Supabase gratis PAUSA el proyecto tras 7 dias sin actividad. Esta accion
+#   corre TODOS LOS DIAS y hace dos consultas reales (por la web y directa a la
+#   base de datos), asi nunca pasan 7 dias sin uso.
+# - GitHub apaga las tareas programadas de los repositorios publicos si pasan
+#   60 dias sin cambios. Por eso, en cada corrida, la accion se vuelve a
+#   "activar" sola: nunca llega a apagarse.
+# - Si la base no responde, la accion FALLA y GitHub te manda un mail.
 name: Control de la base
 on:
   schedule:
-    - cron: '17 12 */2 * *'
+    - cron: '23 11 * * *'   # todos los dias (08:23 hora de Argentina)
   workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write   # para mantener esta tarea activa (ver arriba)
 
 jobs:
   consultar:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Consultar Supabase
+
+      - name: Consultar Supabase por la web (como el CRM y el catalogo)
         run: |
           URL=$(sed -n "s/^export const SUPABASE_URL = '\(.*\)';/\1/p" web/js/config.js)
           KEY=$(sed -n "s/^export const SUPABASE_ANON_KEY = '\(.*\)';/\1/p" web/js/config.js)
           if [ -z "$URL" ]; then echo "Supabase todavia no esta configurado en web/js/config.js"; exit 0; fi
-          for i in 1 2 3; do
+          for i in 1 2 3 4 5; do
             if R=$(curl -fsS --max-time 30 -X POST "$URL/rest/v1/rpc/version_esquema" \
                  -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}'); then
-              echo "La base responde (version $R)"; exit 0
+              echo "La base responde por la web (version $R)"; exit 0
             fi
-            sleep 20
+            echo "Intento $i fallo, reintento en 30 segundos..."; sleep 30
           done
           echo "::error::La base NO responde. Entra a supabase.com, abri el proyecto y toca 'Restore project'."
           exit 1
+
+      - name: Consulta directa a la base de datos
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then echo "Sin secreto SUPABASE_DB_URL: se saltea"; exit 0; fi
+          for i in 1 2 3; do
+            if psql "$SUPABASE_DB_URL" -tAc "select count(*) from public.vehiculos" > /tmp/n 2>/tmp/err; then
+              echo "Consulta directa OK ($(cat /tmp/n) vehiculos)"; exit 0
+            fi
+            cat /tmp/err; sleep 30
+          done
+          echo "::error::No se pudo consultar la base directamente (revisar el secreto SUPABASE_DB_URL o si el proyecto esta pausado)."
+          exit 1
+
+      - name: Mantener esta tarea activa (evita que GitHub la apague a los 60 dias)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X PUT "repos/${{ github.repository }}/actions/workflows/salud.yml/enable" && echo "Tarea programada: activa"
