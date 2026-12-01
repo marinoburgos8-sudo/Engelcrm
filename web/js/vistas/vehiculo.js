@@ -199,8 +199,8 @@ function publicar(cuerpo, id) {
     const x = porId('vehiculos', id);
     fCat.innerHTML = camposHTML(x, [
       { c: 'publicado', e: 'Mostrar en el catálogo', tipo: 'checkbox', ancho: 'full', ayuda: 'Cuando se vende, desaparece solo del catálogo.' },
-      { c: 'precio', e: 'Precio', tipo: 'plata' },
       { c: 'moneda', e: 'Moneda', tipo: 'select', opciones: { ARS: `Pesos (${MONEDAS.ARS})`, USD: `Dólares (${MONEDAS.USD})` } },
+      { c: 'precio', e: 'Precio', tipo: 'plata' },
       { c: 'precio_consultar', e: 'Mostrar "Consultar" en lugar del precio', tipo: 'checkbox', ancho: 'full' },
       { c: 'descripcion', e: 'Descripción para clientes', tipo: 'textarea', ancho: 'full', filas: 5, placeholder: 'Único dueño, service oficiales, cubiertas nuevas…' },
     ]);
