@@ -6,7 +6,7 @@ import { notificacionesDisponibles, notificacionesActivas, pedirNotificaciones }
 import { aviso } from '../util.js';
 import { app } from '../estado-app.js';
 
-const filtro = { estado: 'pendientes', quien: 'mias' };
+const filtro = { estado: 'pendientes', quien: 'todas' };
 const ORDEN = { nueva: 0, contactado: 1, negociando: 2, concretada: 3, descartada: 4 };
 
 export default function vistaOportunidades(cont) {
@@ -21,8 +21,9 @@ export default function vistaOportunidades(cont) {
         ${Object.entries(OPORTUNIDAD_ESTADOS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}
         <option value="todas">Todas</option>
       </select>
-      <select id="quien" aria-label="De quién"><option value="mias">Mías (y sin responsable)</option><option value="todas">De todos</option></select>
+      <select id="quien" aria-label="De quién"><option value="todas">De todos los vendedores</option><option value="mias">Solo mías (y sin responsable)</option></select>
     </div>
+    <div id="ocultas"></div>
     <div id="lista"></div>`;
   const lista = cont.querySelector('#lista');
   cont.querySelector('#estado').value = filtro.estado;
@@ -41,16 +42,36 @@ export default function vistaOportunidades(cont) {
   };
 
   const dibujar = () => {
-    const ops = oportunidades()
-      .filter(op => filtro.quien === 'todas' || esMia(op, app.usuario.userId))
-      .filter(op => filtro.estado === 'todas' || (filtro.estado === 'pendientes' ? OPORTUNIDAD_PENDIENTES.includes(op.estado) : op.estado === filtro.estado))
+    const todas = oportunidades();
+    const pasaQuien = op => filtro.quien === 'todas' || esMia(op, app.usuario.userId);
+    const pasaEstado = op => filtro.estado === 'todas' || (filtro.estado === 'pendientes' ? OPORTUNIDAD_PENDIENTES.includes(op.estado) : op.estado === filtro.estado);
+    const ops = todas.filter(op => pasaQuien(op) && pasaEstado(op))
       .sort((a, b) => ORDEN[a.estado] - ORDEN[b.estado] || b.ev.puntaje - a.ev.puntaje);
+    // Nunca esconder coincidencias sin avisar: se dice cuantas quedan afuera por los filtros
+    const porQuien = todas.filter(op => !pasaQuien(op) && pasaEstado(op)).length;
+    const porEstado = todas.filter(op => !pasaEstado(op)).length;
+    const estados = [...new Set(todas.filter(op => !pasaEstado(op)).map(op => OPORTUNIDAD_ESTADOS[op.estado].split(':')[0].toLowerCase()))];
+    const motivos = [];
+    if (porQuien) motivos.push(`${porQuien} de otro vendedor`);
+    if (porEstado) motivos.push(`${porEstado} en estado ${estados.join(' o ')}`);
+    const total = porQuien + porEstado;
+    cont.querySelector('#ocultas').innerHTML = total
+      ? `<p class="nota">${total === 1 ? 'Hay 1 coincidencia que no se ve' : `Hay ${total} coincidencias que no se ven`} con estos filtros (${motivos.join(' y ')}).
+          ${porQuien ? '<button class="btn btn-chico" data-ver="quien">Ver de todos</button>' : ''}
+          ${porEstado ? '<button class="btn btn-chico" data-ver="estado">Ver todas</button>' : ''}</p>` : '';
     lista.innerHTML = ops.length
       ? ops.map(op => tarjetaOportunidad(op)).join('')
       : `<p class="vacio">No hay oportunidades ${filtro.estado === 'pendientes' ? 'pendientes' : 'con ese filtro'}.<br>
          Aparecen solas cuando un interesado que quiere comprar coincide con un auto en stock o con alguien que quiere vender.</p>`;
   };
   enlazarOportunidades(lista);
+  cont.querySelector('#ocultas').addEventListener('click', e => {
+    const b = e.target.closest('[data-ver]');
+    if (!b) return;
+    if (b.dataset.ver === 'quien') { filtro.quien = 'todas'; cont.querySelector('#quien').value = 'todas'; }
+    else { filtro.estado = 'todas'; cont.querySelector('#estado').value = 'todas'; }
+    dibujar();
+  });
   cont.querySelector('#estado').onchange = e => { filtro.estado = e.target.value; dibujar(); };
   cont.querySelector('#quien').onchange = e => { filtro.quien = e.target.value; dibujar(); };
   notif();

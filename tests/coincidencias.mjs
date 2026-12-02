@@ -27,6 +27,12 @@ const casos = [
   ['Con marca y modelo, el año fuera de rango no descarta (baja la prioridad)', { b_marca: 'Toyota', b_modelo: 'Hilux', b_anio_desde: 2020 }, { marca: 'Toyota', modelo: 'Hilux SRV', anio: 2016 }, true],
   ['Sin marca ni modelo, los demás datos sí descartan', { b_tipo: 'camioneta', b_combustible: 'Nafta' }, { tipo: 'camioneta', marca: 'Toyota', modelo: 'Hilux', combustible: 'Diésel' }, false],
   ['Mayúsculas y acentos no importan', { b_marca: 'TOYOTA', b_modelo: 'HILUX', b_combustible: 'diesel', b_transmision: 'AUTOMATICA' }, { marca: 'toyota', modelo: 'hilux srv', combustible: 'Diésel', transmision: 'Automática' }, true],
+  ['Golf NO es Gol (palabra distinta)', { b_marca: 'Volkswagen', b_modelo: 'Golf' }, { marca: 'Volkswagen', modelo: 'Gol' }, false],
+  ['Gol NO es Golf', { b_marca: 'VW', b_modelo: 'Gol' }, { marca: 'Volkswagen', modelo: 'Golf Highline 1.4 TSI' }, false],
+  ['Golf NO es Gol Trend', { b_marca: 'VW', b_modelo: 'golf' }, { marca: 'Volkswagen', modelo: 'Gol Trend Pack' }, false],
+  ['208 NO es 2008', { b_marca: 'Peugeot', b_modelo: '208' }, { marca: 'Peugeot', modelo: '2008 Allure' }, false],
+  ['Ka encuentra Ka+', { b_marca: 'Ford', b_modelo: 'Ka' }, { marca: 'Ford', modelo: 'Ka+ SEL' }, true],
+  ['Golf encuentra Golf GTI', { b_marca: 'VW', b_modelo: 'Golf' }, { marca: 'Volkswagen', modelo: 'Golf GTI' }, true],
   ['Sin dato de km no descarta', { b_marca: 'Toyota', b_km_max: 50000 }, { marca: 'Toyota', modelo: 'Etios', km: null }, true],
 ];
 for (const [nombre, b, v, esperado] of casos) assert.equal(coincide(busca(b), auto(v)), esperado, nombre);

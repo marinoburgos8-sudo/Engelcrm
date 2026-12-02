@@ -162,15 +162,25 @@ const coincideDatos = (i, v) => evaluar(i, v).base;
 
 // Variantes que son OTRO vehiculo aunque compartan el nombre (ej. Corolla Cross no es un Corolla)
 const OTRO_VEHICULO = /(^|\s)(cross|aircross|cactus|picasso|grand picasso|crossback|allroad|oroch|mach-e)(\s|$)/i;
+// Palabras de un modelo sin mayusculas ni acentos; el "+" cuenta como palabra ("Ka+" -> ka +)
+const palabras = s => String(s || '').replace(/\+/g, ' + ').split(/[\s/-]+/).map(clave).filter(Boolean);
 function mismoModelo(buscado, delAuto, textoAuto) {
   const kb = clave(buscado.modelo);
   const ka = clave(delAuto.modelo);
   if (kb === ka) return true;
-  // Variante de la misma familia: "Gol" <-> "Gol Trend", "Onix" <-> "Onix Plus", "Ka" <-> "Ka+"
-  const [corto, largo] = kb.length < ka.length ? [buscado.modelo, delAuto.modelo] : [delAuto.modelo, buscado.modelo];
-  // ("Grand Siena" <-> "Siena", "New Beetle" <-> "Beetle")
-  if (clave(largo).startsWith(clave(corto)) || clave(largo).endsWith(clave(corto))) {
-    return !OTRO_VEHICULO.test(largo.replace(new RegExp(corto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), '').trim());
+  // Variante de la misma familia, comparando PALABRAS enteras (nunca letras sueltas):
+  // "Gol" <-> "Gol Trend", "Onix" <-> "Onix Plus", "Ka" <-> "Ka+", "Siena" <-> "Grand Siena".
+  // Asi "Gol" no es "Golf" y "208" no es "2008".
+  const pb = palabras(buscado.modelo);
+  const pa = palabras(delAuto.modelo);
+  const [corto, largo] = pb.length <= pa.length ? [pb, pa] : [pa, pb];
+  if (corto.length && corto.length < largo.length) {
+    const alPrincipio = corto.every((w, n) => largo[n] === w);
+    const alFinal = corto.every((w, n) => largo[largo.length - corto.length + n] === w);
+    if (alPrincipio || alFinal) {
+      const resto = (alPrincipio ? largo.slice(corto.length) : largo.slice(0, largo.length - corto.length)).join(' ');
+      return !OTRO_VEHICULO.test(resto);
+    }
   }
   // Modelo que no esta en la lista: alcanza con que la palabra buscada aparezca en el auto
   if (!delAuto.conocido) return textoAuto.split(/\s+/).map(clave).includes(kb);
