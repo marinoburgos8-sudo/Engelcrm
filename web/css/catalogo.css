@@ -34,8 +34,16 @@ main.cont { padding-top: 1rem; padding-bottom: 3rem; min-height: 60vh; }
 .intro { color: var(--suave); margin: .2rem 0 1rem; }
 .filtros { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .6rem; }
 .filtros input, .filtros select { font: inherit; font-size: 16px; padding: .55rem .7rem; border: 1px solid var(--borde); border-radius: 5px; background: var(--tarjeta); color: var(--texto); min-height: 44px; }
-.filtros input { flex: 1 1 220px; }
-.filtros select { flex: 1 1 150px; }
+.filtros { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; }
+.filtros input { width: 100%; }
+.filtros-grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .6rem; }
+.filtro { display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
+.filtro span { font-size: .8rem; font-weight: 600; color: var(--suave); }
+.filtro select { width: 100%; }
+@media (max-width: 520px) { .filtros-grilla { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.cantidad-fila { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: .3rem 0 .8rem; }
+.cantidad-fila .cantidad { margin: 0; }
+.btn-limpiar { font: inherit; font-size: .9rem; background: none; border: 0; padding: .3rem 0; color: var(--texto); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .cantidad { color: var(--suave); font-size: .9rem; margin: .3rem 0 .8rem; }
 
 .grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 1rem; }

@@ -9,7 +9,8 @@ const $ = s => document.querySelector(s);
 let motor;
 let autos = [];
 let cfg = {};
-const filtro = { texto: '', tipo: '', marca: '', orden: 'recientes' };
+const filtro = { texto: '', tipo: '', marca: '', modelo: '', desde: '', hasta: '', orden: 'recientes' };
+const FILTROS = ['tipo', 'marca', 'modelo', 'desde', 'hasta'];
 
 const nombre = a => [a.marca, a.modelo, a.version].filter(Boolean).join(' ') || TIPOS[a.tipo] || 'Vehículo';
 const precio = a => (a.precio == null ? 'Consultar' : fmtPlata(a.precio, a.moneda));
@@ -62,28 +63,52 @@ function ir(url) {
 
 // ------------------------------- Lista -------------------------------
 function lista() {
-  const marcas = [...new Set(autos.map(a => a.marca).filter(Boolean))].sort();
+  const marcas = [...new Set(autos.map(a => a.marca).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
   const tipos = [...new Set(autos.map(a => a.tipo))];
+  const anios = [...new Set(autos.map(a => a.anio).filter(Boolean))].sort((a, b) => a - b);
+  const opcion = (v, t) => `<option value="${esc(v)}">${esc(t)}</option>`;
   $('#contenido').innerHTML = `
     ${cfg.texto_catalogo ? `<p class="intro">${esc(cfg.texto_catalogo)}</p>` : ''}
     <div class="filtros">
-      <input type="search" id="q" placeholder="Buscar marca o modelo" value="${esc(filtro.texto)}" aria-label="Buscar">
-      ${tipos.length > 1 ? `<select id="tipo" aria-label="Tipo"><option value="">Todos los tipos</option>${tipos.map(t => `<option value="${t}">${esc(TIPOS[t] || t)}</option>`).join('')}</select>` : ''}
-      ${marcas.length > 1 ? `<select id="marca" aria-label="Marca"><option value="">Todas las marcas</option>${marcas.map(m => `<option>${esc(m)}</option>`).join('')}</select>` : ''}
-      <select id="orden" aria-label="Ordenar">
-        <option value="recientes">Más recientes</option><option value="menor">Menor precio</option>
-        <option value="mayor">Mayor precio</option><option value="anio">Más nuevos</option><option value="km">Menos km</option>
-      </select>
+      <input type="search" id="q" placeholder="Buscar marca, modelo o versión" value="${esc(filtro.texto)}" aria-label="Buscar">
+      <div class="filtros-grilla">
+        ${tipos.length > 1 ? `<label class="filtro"><span>Tipo</span><select id="tipo">${opcion('', 'Todos')}${tipos.map(t => opcion(t, TIPOS[t] || t)).join('')}</select></label>` : ''}
+        <label class="filtro"><span>Marca</span><select id="marca">${opcion('', 'Todas')}${marcas.map(m => opcion(m, m)).join('')}</select></label>
+        <label class="filtro"><span>Modelo</span><select id="modelo"></select></label>
+        <label class="filtro"><span>Año desde</span><select id="desde">${opcion('', 'Cualquiera')}${anios.map(a => opcion(a, a)).join('')}</select></label>
+        <label class="filtro"><span>Año hasta</span><select id="hasta">${opcion('', 'Cualquiera')}${[...anios].reverse().map(a => opcion(a, a)).join('')}</select></label>
+        <label class="filtro"><span>Ordenar</span><select id="orden">
+          ${opcion('recientes', 'Más recientes')}${opcion('menor', 'Menor precio')}${opcion('mayor', 'Mayor precio')}${opcion('anio', 'Más nuevos')}${opcion('km', 'Menos km')}
+        </select></label>
+      </div>
     </div>
-    <p class="cantidad" id="cantidad"></p>
+    <div class="cantidad-fila"><p class="cantidad" id="cantidad"></p><button type="button" class="btn-limpiar" id="limpiar" hidden>Limpiar filtros</button></div>
     <div class="grilla" id="grilla"></div>`;
-  for (const k of ['tipo', 'marca', 'orden']) {
+  // Los modelos dependen de la marca elegida (solo los que hay publicados)
+  const modelos = () => {
+    const ms = [...new Set(autos.filter(a => !filtro.marca || a.marca === filtro.marca).map(a => a.modelo).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, 'es'));
+    if (filtro.modelo && !ms.includes(filtro.modelo)) filtro.modelo = '';
+    $('#modelo').innerHTML = opcion('', ms.length ? 'Todos' : '—') + ms.map(m => opcion(m, m)).join('');
+    $('#modelo').value = filtro.modelo;
+  };
+  modelos();
+  for (const k of [...FILTROS, 'orden']) {
     const el = $(`#${k}`);
     if (!el) continue;
     el.value = filtro[k];
-    el.onchange = () => { filtro[k] = el.value; dibujarGrilla(); };
+    el.onchange = () => {
+      filtro[k] = el.value;
+      if (k === 'marca') modelos();
+      dibujarGrilla();
+    };
   }
   $('#q').oninput = e => { filtro.texto = e.target.value; dibujarGrilla(); };
+  $('#limpiar').onclick = () => {
+    filtro.texto = '';
+    for (const k of FILTROS) filtro[k] = '';
+    lista();
+  };
   dibujarGrilla();
 }
 
@@ -99,8 +124,12 @@ function dibujarGrilla() {
   const vs = autos
     .filter(a => !filtro.tipo || a.tipo === filtro.tipo)
     .filter(a => !filtro.marca || a.marca === filtro.marca)
+    .filter(a => !filtro.modelo || a.modelo === filtro.modelo)
+    .filter(a => !filtro.desde || (a.anio && a.anio >= Number(filtro.desde)))
+    .filter(a => !filtro.hasta || (a.anio && a.anio <= Number(filtro.hasta)))
     .filter(a => !t || normTexto(`${a.marca} ${a.modelo} ${a.version} ${a.anio || ''} ${a.color}`).includes(t))
     .sort(orden);
+  $('#limpiar').hidden = !(filtro.texto || FILTROS.some(k => filtro[k]));
   $('#cantidad').textContent = autos.length ? `${vs.length} vehículo${vs.length === 1 ? '' : 's'}` : '';
   $('#grilla').innerHTML = vs.length ? vs.map(a => `
     <a class="auto" href="?${extra()}auto=${a.id}" data-id="${a.id}">
