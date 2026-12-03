@@ -4,7 +4,7 @@ import { icono } from './iconos.js';
 import { DOC_ITEMS, DOC_ESTADOS } from './constantes.js';
 import {
   esc, debounce, fmtNum, leerNum, normDominio, fmtDominio, aviso, uuid, achicarImagen,
-  nombreArchivoSeguro, cargarJSZip, descargarBlob, confirmar, $$,
+  nombreArchivoSeguro, cargarJSZip, descargarBlob, confirmar, $$, enParalelo,
 } from './util.js';
 import { etiquetaHTML } from './negocio.js';
 import { explicarError } from './db.js';
@@ -261,51 +261,89 @@ export function fotosDe(vehiculoId) {
   return filas('fotos').filter(f => f.vehiculo_id === vehiculoId).sort((a, b) => a.orden - b.orden || (a.creado > b.creado ? 1 : -1));
 }
 
+// Fotos que se estan subiendo, por vehiculo (para mostrar el avance aunque la grilla se redibuje)
+const subiendo = new Map();
+
 export function fotosHTML(vehiculoId) {
   const fotos = fotosDe(vehiculoId);
+  const sub = subiendo.get(vehiculoId);
   return `<div class="fotos">
     ${fotos.map((f, i) => `<figure class="foto" data-foto="${f.id}">
       <img src="${esc(app.motor.urlPublica('fotos', f.path))}" alt="Foto ${i + 1}" loading="lazy">
-      ${i === 0 ? '<span class="portada">Portada</span>' : ''}
+      ${i === 0 ? '<span class="portada">Portada</span>'
+        : `<button type="button" class="hacer-portada" data-portada>${icono('estrella')} Hacer portada</button>`}
       <div class="foto-acc">
         <button class="btn-icono" data-mover="-1" ${i === 0 ? 'disabled' : ''} aria-label="Mover a la izquierda">${icono('izquierda')}</button>
         <button class="btn-icono" data-mover="1" ${i === fotos.length - 1 ? 'disabled' : ''} aria-label="Mover a la derecha">${icono('derecha')}</button>
         <button class="btn-icono" data-borrar-foto aria-label="Borrar foto">${icono('cerrar')}</button>
       </div>
     </figure>`).join('')}
-    <label class="foto foto-nueva">${icono('mas')}<span>Agregar fotos</span><input type="file" accept="image/*" multiple data-fotos hidden></label>
+    ${sub ? `<div class="foto foto-subiendo" role="status">${avanceFotos(sub)}</div>` : ''}
+    <label class="foto foto-nueva">${icono('mas')}<span>Agregar fotos</span><small>Podés elegir muchas juntas</small><input type="file" accept="image/*" multiple data-fotos hidden></label>
   </div>`;
 }
+
+const avanceFotos = sub => `<span class="girando"></span><b>Subiendo ${sub.hechas} de ${sub.total}</b>
+  <span class="barra-avance"><span style="width:${Math.round(100 * sub.hechas / sub.total)}%"></span></span>`;
 
 export function enlazarFotos(cont, vehiculoId) {
   cont.addEventListener('change', async e => {
     if (!e.target.matches('[data-fotos]')) return;
     const files = [...e.target.files];
     e.target.value = '';
-    let orden = Math.max(-1, ...fotosDe(vehiculoId).map(f => f.orden));
-    for (const f of files) {
-      aviso(`Subiendo ${f.name}…`, 'info', 1500);
+    if (!files.length) return;
+    // Cada foto ya sabe su lugar, aunque terminen de subir en otro orden
+    const base = Math.max(-1, ...fotosDe(vehiculoId).map(f => f.orden)) + 1;
+    const previo = subiendo.get(vehiculoId);
+    const sub = previo ? (previo.total += files.length, previo) : { hechas: 0, total: files.length, fallidas: [] };
+    subiendo.set(vehiculoId, sub);
+    const pintar = () => {
+      const el = cont.querySelector('.foto-subiendo');
+      if (el) el.innerHTML = avanceFotos(sub);
+      else cont.querySelector('.foto-nueva')?.insertAdjacentHTML('beforebegin', `<div class="foto foto-subiendo" role="status">${avanceFotos(sub)}</div>`);
+    };
+    pintar();
+    await enParalelo(files, 3, async (f, k) => {
       try {
         const img = await achicarImagen(f, 1600, 0.82);
         const path = `${vehiculoId}/${uuid()}.jpg`;
-        await app.motor.subir('fotos', path, img);
-        guardar('fotos', { id: uuid(), vehiculo_id: vehiculoId, path, orden: ++orden });
+        for (let intento = 1; ; intento++) {
+          try { await app.motor.subir('fotos', path, img); break; } catch (err) {
+            if (intento >= 3) throw err;
+            await new Promise(r => setTimeout(r, 1000 * intento));
+          }
+        }
+        guardar('fotos', { id: uuid(), vehiculo_id: vehiculoId, path, orden: base + k });
       } catch (err) {
-        aviso(`No se pudo subir ${f.name}: ${explicarError(err)}`, 'error', 7000);
+        sub.fallidas.push(`${f.name} (${explicarError(err)})`);
       }
-    }
+      sub.hechas++;
+      pintar();
+    });
+    if (sub.hechas < sub.total) return; // todavia sigue otra tanda elegida despues
+    subiendo.delete(vehiculoId);
+    cont.querySelector('.foto-subiendo')?.remove();
+    const ok = sub.total - sub.fallidas.length;
+    if (sub.fallidas.length) aviso(`Se subieron ${ok} de ${sub.total} fotos. No se pudieron subir: ${sub.fallidas.join(', ')}. Probá elegirlas de nuevo.`, 'error', 12000);
+    else aviso(`Listo: se ${ok === 1 ? 'subió 1 foto' : `subieron ${ok} fotos`}`);
   });
   cont.addEventListener('click', async e => {
     const fig = e.target.closest('[data-foto]');
     if (!fig) return;
     const fotos = fotosDe(vehiculoId);
     const i = fotos.findIndex(f => f.id === fig.dataset.foto);
+    const reordenar = () => fotos.forEach((f, k) => { if (f.orden !== k) guardar('fotos', { id: f.id, orden: k }); });
     const mover = e.target.closest('[data-mover]');
     if (mover) {
       const j = i + Number(mover.dataset.mover);
       if (j < 0 || j >= fotos.length) return;
       [fotos[i], fotos[j]] = [fotos[j], fotos[i]];
-      fotos.forEach((f, k) => { if (f.orden !== k) guardar('fotos', { id: f.id, orden: k }); });
+      reordenar();
+    }
+    if (e.target.closest('[data-portada]')) {
+      fotos.unshift(...fotos.splice(i, 1));
+      reordenar();
+      aviso('Portada cambiada');
     }
     if (e.target.closest('[data-borrar-foto]')) {
       if (!(await confirmar('¿Borrar esta foto?', 'Borrar'))) return;
