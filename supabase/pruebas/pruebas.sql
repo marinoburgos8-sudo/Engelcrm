@@ -182,5 +182,19 @@ do $$ begin
   assert version_esquema() = 5;
 end $$;
 
+-- Tarea diaria (salud.yml, conexion directa como dueño de la base): fecha de entrega pasada -> entregado; la de hoy sigue igual
+reset role;
+set local request.jwt.claim.sub = '';
+insert into ventas (id, vehiculo_id, estado, fecha_entrega) values ('20000000-0000-0000-0000-000000000009', '10000000-0000-0000-0000-000000000001', 'lista', current_date - 2);
+with c as (update public.ventas set estado = 'entregado' where estado in ('en_proceso', 'lista') and fecha_entrega < (now() at time zone 'America/Argentina/Buenos_Aires')::date returning 1) select count(*) from c;
+do $$ begin
+  assert (select estado from ventas where id = '20000000-0000-0000-0000-000000000009') = 'entregado', 'entrega vencida pasa a entregado';
+end $$;
+update ventas set estado = 'lista', fecha_entrega = (now() at time zone 'America/Argentina/Buenos_Aires')::date where id = '20000000-0000-0000-0000-000000000009';
+with c as (update public.ventas set estado = 'entregado' where estado in ('en_proceso', 'lista') and fecha_entrega < (now() at time zone 'America/Argentina/Buenos_Aires')::date returning 1) select count(*) from c;
+do $$ begin
+  assert (select estado from ventas where id = '20000000-0000-0000-0000-000000000009') = 'lista', 'la entrega de hoy no se toca';
+end $$;
+
 rollback;
 \echo 'PRUEBAS SQL OK'

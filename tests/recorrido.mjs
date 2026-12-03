@@ -204,6 +204,18 @@ async function correr(viewport) {
   await page.waitForFunction(() => document.querySelector('#cont-oportunidades').textContent === '1');
   await enMenu('Panel');
   await page.waitForSelector('.tarea:has-text("Oportunidad")');
+  assert.match(await page.locator('.tarea:has-text("Oportunidad")').first().getAttribute('href'), /^#\/interesado\/[^/]+$/, 'la oportunidad lleva al perfil del cliente');
+  for (const href of ['#/ventas/activas', '#/oportunidades/nueva/mias', '#/vehiculos/stock', '#/interesados/activos']) {
+    assert.equal(await page.locator(`.stats a[href="${href}"]`).count(), 1, `el resumen tiene ${href}`);
+  }
+  await page.click('.tarea:has-text("Oportunidad")');
+  await page.waitForURL(/#\/interesado\//);
+  await page.waitForSelector('#app a.volver[href="#/interesados"]');
+  await enMenu('Panel');
+  await page.click('.stats a[href="#/ventas/activas"]');
+  await page.waitForSelector('#lista');
+  assert.equal(await page.inputValue('#estado'), 'activas', 'el resumen abre las ventas en curso');
+  await page.selectOption('#estado', 'todas');
 
   paso = 'ingresar al stock';
   await page.goto(`${BASE}/index.html?demo#/interesados`);
@@ -261,8 +273,11 @@ async function correr(viewport) {
   await page.waitForSelector('.permuta:has-text("Fiat Uno")');
   await guardado();
   await sinScroll('venta');
+  // La fecha de entrega ya pasó: la venta queda "Entregado" sola
+  await page.waitForFunction(() => document.querySelector('#f-venta [data-c=estado]')?.value === 'entregado');
   await page.goto(`${BASE}/index.html?demo#/panel`);
-  await page.waitForSelector('.tarea:has-text("Entrega vencida")');
+  await page.waitForSelector('#vista h1');
+  assert.equal(await page.locator('.tarea:has-text("Entrega vencida")').count(), 0, 'no quedan entregas vencidas');
 
   paso = 'vendido sale del catalogo';
   await cat.reload();

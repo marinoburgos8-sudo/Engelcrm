@@ -39,7 +39,7 @@ export default function panel(cont) {
         tipo: 'vencida', href: `#/venta/${s.id}`, titulo: etiquetaHTML(auto(s)),
         detalle: `${esc(s.cliente_nombre || 'Sin cliente')} · era el ${fmtFecha(s.fecha_entrega)}` })),
       ...nuevas.map(op => ({
-        tipo: 'oportunidad', href: '#/oportunidades',
+        tipo: 'oportunidad', href: `#/interesado/${op.comprador.id}`,
         titulo: `${esc(op.comprador.nombre || 'Un cliente')} busca ${op.vehiculo ? etiquetaHTML(op.vehiculo) : esc(nombreVehiculo(autoDeOportunidad(op)))}`,
         detalle: op.oferente ? `Lo vende ${esc(op.oferente.nombre || 'un particular')}` : op.vehiculo.tenencia === 'consigna' ? 'En consigna' : 'En stock' })),
       ...interesados.filter(i => i.proximo_contacto && i.proximo_contacto <= hoy()).map(i => ({
@@ -69,10 +69,10 @@ export default function panel(cont) {
       </header>
 
       <section class="stats" aria-label="Resumen">
-        ${stat('#/vehiculos', stock.length, 'En stock', `${publicados.length} en el catálogo`)}
-        ${stat('#/ventas', activas.length, 'Ventas en curso', `${tareas.filter(t => t.tipo === 'vencida').length} con entrega vencida`)}
-        ${stat('#/oportunidades', nuevas.length, 'Oportunidades nuevas', 'para contactar')}
-        ${stat('#/interesados', interesados.length, 'Interesados activos', `${tareas.filter(t => t.tipo === 'contactar').length} para contactar hoy`)}
+        ${stat('#/vehiculos/stock', stock.length, 'En stock', `${publicados.length} en el catálogo`)}
+        ${stat('#/ventas/activas', activas.length, 'Ventas en curso', `${tareas.filter(t => t.tipo === 'vencida').length} con entrega vencida`)}
+        ${stat('#/oportunidades/nueva/mias', nuevas.length, 'Oportunidades nuevas', 'para contactar')}
+        ${stat('#/interesados/activos', interesados.length, 'Interesados activos', `${tareas.filter(t => t.tipo === 'contactar').length} para contactar hoy`)}
       </section>
 
       <div class="panel-grilla">

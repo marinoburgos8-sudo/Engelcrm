@@ -26,7 +26,8 @@ const ORDENES = {
   anio: (a, b) => (b.anio || 0) - (a.anio || 0),
 };
 
-export default function vehiculos(cont) {
+export default function vehiculos(cont, [estado] = []) {
+  if (estado) { filtro.estado = estado; filtro.texto = ''; }
   cont.innerHTML = `
     <div class="cabecera">
       <h1>Vehículos <span class="chico" id="cantidad"></span></h1>

@@ -1,7 +1,7 @@
 // Reglas del negocio que usan varias pantallas.
 import { filas, porId, config } from './datos.js';
 import { DOC_ITEMS, INTERESADO_ACTIVOS, TIPOS } from './constantes.js';
-import { fmtDominio, fmtKm, fmtPlata, normTexto, normDominio, esc } from './util.js';
+import { fmtDominio, fmtKm, fmtPlata, normTexto, normDominio, esc, hoy } from './util.js';
 import { clave, marcaCanonica, marcaEnTexto, separarModelo, esFamilia, marcaPorModelo, tipoPorModelo } from './marcas.js';
 
 export function nombreVehiculo(v) {
@@ -23,6 +23,11 @@ export const vehiculoPorDominio = d => filas('vehiculos').find(v => v.dominio &&
 
 export function ventaActivaDe(vehiculoId) {
   return filas('ventas').find(s => s.vehiculo_id === vehiculoId && s.estado !== 'cancelado');
+}
+// Ventas con fecha de entrega ya pasada (antes de hoy) que siguen en proceso o listas: pasan solas a "Entregado".
+// Para que una siga abierta, hay que correr la fecha de entrega para adelante.
+export function ventasParaEntregar(fecha = hoy()) {
+  return filas('ventas').filter(s => ['en_proceso', 'lista'].includes(s.estado) && s.fecha_entrega && s.fecha_entrega < fecha);
 }
 export function permutaDe(vehiculoId) {
   const p = filas('permutas').find(x => x.vehiculo_id === vehiculoId);

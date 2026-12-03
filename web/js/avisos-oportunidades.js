@@ -23,7 +23,7 @@ export function crearAvisador(userId) {
         for (const op of sinVer.slice(0, 3)) {
           const texto = `${op.comprador.nombre || 'Un cliente'} busca algo como ${nombreVehiculo(autoDeOportunidad(op))}${op.oferente ? ` que ofrece ${op.oferente.nombre || 'un particular'}` : ''}`;
           aviso(`Oportunidad nueva: ${texto}`, 'info', 8000);
-          notificar('Oportunidad nueva', texto);
+          notificar('Oportunidad nueva', texto, `#/interesado/${op.comprador.id}`);
         }
       }
       sinVer.forEach(op => vistas.add(op.clave));
@@ -34,11 +34,11 @@ export function crearAvisador(userId) {
   };
 }
 
-function notificar(titulo, cuerpo) {
+function notificar(titulo, cuerpo, destino = '#/oportunidades') {
   if (!('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return;
   try {
-    const n = new Notification(titulo, { body: cuerpo, icon: 'img/favicon.png', tag: 'engel-oportunidad' });
-    n.onclick = () => { window.focus(); location.hash = '#/oportunidades'; n.close(); };
+    const n = new Notification(titulo, { body: cuerpo, icon: 'img/favicon.png', tag: `engel-${destino}` });
+    n.onclick = () => { window.focus(); location.hash = destino; n.close(); };
   } catch { /* algunos celulares no permiten notificaciones sin instalar la app */ }
 }
 

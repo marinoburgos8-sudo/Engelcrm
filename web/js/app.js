@@ -1,11 +1,11 @@
 // Arranque: login, menu, navegacion, tiempo real y actualizaciones.
 import { obtenerMotor, explicarError } from './db.js';
 import { icono, ponerIconos } from './iconos.js';
-import { iniciarDatos, cargarTodo, alCambiar, alEstado, cambioRemoto, filas, hayPendientes, procesar } from './datos.js';
+import { iniciarDatos, cargarTodo, alCambiar, alEstado, cambioRemoto, filas, hayPendientes, procesar, guardar } from './datos.js';
 import { app } from './estado-app.js';
 import { ESQUEMA_REQUERIDO } from './config.js';
 import { $, $$, esc } from './util.js';
-import { interesadoActivo } from './negocio.js';
+import { interesadoActivo, ventasParaEntregar } from './negocio.js';
 import { hoy } from './util.js';
 import { crearAvisador } from './avisos-oportunidades.js';
 
@@ -183,6 +183,8 @@ async function entrarConSesion(s) {
   app.motor.escuchar(cambioRemoto);
   alCambiar(alCambiarDatos);
   window.addEventListener('hashchange', navegar);
+  entregarVencidas();
+  setInterval(entregarVencidas, 30 * 60 * 1000);
   navegar();
   actualizarContadores();
   revisarEsquema();
@@ -252,18 +254,31 @@ function navegar() {
 }
 
 let demoraRedibujo;
+// Se juntan los cambios de 120 ms y se avisa a la pantalla de TODAS las tablas que cambiaron
+// (antes solo de la ultima, y se podian perder cambios, ej. una venta que pasa sola a entregada)
+const cambiadas = new Map();
 function alCambiarDatos(tabla, origen) {
+  if (!cambiadas.has(tabla) || origen === 'base') cambiadas.set(tabla, origen);
   clearTimeout(demoraRedibujo);
   demoraRedibujo = setTimeout(() => {
+    entregarVencidas();
+    const lote = [...cambiadas];
+    cambiadas.clear();
     actualizarContadores();
-    if (tabla === 'miembros') { document.body.classList.toggle('es-admin', app.esAdmin); mostrarUsuario(); }
-    if (vistaActual?.actualizar) vistaActual.actualizar(tabla, origen);
-    else if (origen === 'base') {
+    if (lote.some(([t]) => t === 'miembros')) { document.body.classList.toggle('es-admin', app.esAdmin); mostrarUsuario(); }
+    if (vistaActual?.actualizar) {
+      for (const [t, o] of lote) vistaActual?.actualizar?.(t, o);
+    } else if (lote.some(([, o]) => o === 'base')) {
       const activo = document.activeElement;
       const escribiendo = activo && $('#vista').contains(activo) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activo.tagName);
       if (!escribiendo && !document.querySelector('dialog[open]')) navegar();
     }
   }, 120);
+}
+
+// Fecha de entrega pasada -> la venta queda "Entregado" sola
+function entregarVencidas() {
+  for (const s of ventasParaEntregar()) guardar('ventas', { id: s.id, estado: 'entregado' });
 }
 
 function actualizarContadores() {

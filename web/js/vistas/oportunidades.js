@@ -9,7 +9,9 @@ import { app } from '../estado-app.js';
 const filtro = { estado: 'pendientes', quien: 'todas' };
 const ORDEN = { nueva: 0, contactado: 1, negociando: 2, concretada: 3, descartada: 4 };
 
-export default function vistaOportunidades(cont) {
+export default function vistaOportunidades(cont, [estado, quien] = []) {
+  if (estado) filtro.estado = estado;
+  if (quien) filtro.quien = quien;
   cont.innerHTML = `
     <h1>Oportunidades</h1>
     <p class="chico">Cruces entre quien <b>quiere comprar</b> y un auto que coincide: en stock (propio o en consigna) o de alguien que
