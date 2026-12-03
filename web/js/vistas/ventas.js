@@ -5,7 +5,7 @@ import { VENTA_ESTADOS } from '../constantes.js';
 import { etiquetaHTML, etiquetaVehiculo, resumenDocs } from '../negocio.js';
 import { insignia } from '../componentes.js';
 
-const filtro = { texto: '', estado: 'activas' };
+const filtro = { texto: '', estado: 'todas' };
 
 export default function ventas(cont) {
   cont.innerHTML = `
@@ -19,9 +19,9 @@ export default function ventas(cont) {
     <div class="filtros">
       <input type="search" id="buscar" placeholder="Buscar por dominio, cliente o auto" value="${esc(filtro.texto)}" aria-label="Buscar">
       <select id="estado" aria-label="Mostrar">
+        <option value="todas">Todas</option>
         <option value="activas">En curso</option>
         ${Object.entries(VENTA_ESTADOS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}
-        <option value="todas">Todas</option>
       </select>
     </div>
     <div id="lista"></div>`;
