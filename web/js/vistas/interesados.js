@@ -16,7 +16,8 @@ export function cantidadCoincidencias(i) {
   return esOferente(i) ? (i.vehiculo_id ? 0 : compradoresPara(i).length) : autosPara(i).length + oferentesPara(i).length;
 }
 
-export default function interesados(cont) {
+export default function interesados(cont, [estado] = []) {
+  if (estado) { filtro.estado = estado; filtro.tipo = 'todos'; filtro.texto = ''; }
   cont.innerHTML = `
     <div class="cabecera">
       <h1>Interesados</h1>

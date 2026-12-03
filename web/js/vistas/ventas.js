@@ -7,7 +7,8 @@ import { insignia } from '../componentes.js';
 
 const filtro = { texto: '', estado: 'todas' };
 
-export default function ventas(cont) {
+export default function ventas(cont, [estado] = []) {
+  if (estado) { filtro.estado = estado; filtro.texto = ''; }
   cont.innerHTML = `
     <div class="cabecera">
       <h1>Ventas</h1>
