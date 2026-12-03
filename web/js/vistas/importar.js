@@ -1,13 +1,13 @@
 // Importar vehiculos (y ventas) desde el CRM viejo u otra planilla.
 // Acepta CSV / TSV / JSON (archivo o texto pegado), detecta las columnas
 // por su nombre y deja corregir la correspondencia antes de importar.
-import { filas, guardar, porId } from '../datos.js';
-import { esc, uuid, normDominio, normTexto, leerNum, aviso, hoy, dominioValido, nombreArchivoSeguro } from '../util.js';
-import { vehiculoPorDominio, ventaActivaDe } from '../negocio.js';
+import { filas, guardar, porId, borrar } from '../datos.js';
+import { esc, uuid, normDominio, normTexto, leerNum, aviso, hoy, dominioValido, nombreArchivoSeguro, confirmar } from '../util.js';
+import { vehiculoPorDominio, ventaActivaDe, etiquetaHTML } from '../negocio.js';
 import { icono } from '../iconos.js';
 import { CODIGO_EXPORTAR } from '../exportar-viejo.js';
 import { app } from '../estado-app.js';
-import { ordenarMarcaModelo } from '../componentes.js';
+import { ordenarMarcaModelo, fotosDe } from '../componentes.js';
 import { explicarError } from '../db.js';
 import { copiar } from '../util.js';
 
@@ -413,6 +413,12 @@ export default function importar(cont) {
         Primero importá los vehículos (pasos 1 a 3).</p>
       <div class="acciones"><label class="btn">${icono('adjunto')} Elegir archivos<input type="file" id="docs" multiple hidden></label></div>
       <div id="docs-res"></div>
+    </section>
+    <section class="tarjeta" id="deshacer">
+      <h2>Deshacer una importación</h2>
+      <p class="chico">Si importaste algo mal o incompleto, borrá acá todos los vehículos de esa carga juntos y volvé a importar.
+        Los que ya están en una venta o permuta no se borran.</p>
+      <div id="cargas"></div>
     </section>`;
 
   const $ = s => cont.querySelector(s);
@@ -640,7 +646,56 @@ export default function importar(cont) {
       ${errores.length ? `<p class="error">${errores.map(esc).join('<br>')}</p>` : ''}`;
   });
 
-  return { actualizar() {} };
+  const dibujarCargas = () => {
+    const cargas = cargasRecientes();
+    $('#cargas').innerHTML = cargas.length ? cargas.map((c, n) => {
+      const quien = filas('miembros').find(m => m.user_id === c.por);
+      const fecha = new Date(c.desde).toLocaleString('es-AR', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      return `<div class="carga">
+        <div class="carga-cab">
+          <div><b>${fecha}</b> · ${c.autos.length} vehículo${c.autos.length === 1 ? '' : 's'}${quien ? ` · cargó ${esc(quien.nombre || quien.email)}` : ''}
+            <div class="chico">${esc(c.autos.slice(0, 3).map(v => [v.marca, v.modelo, v.anio].filter(Boolean).join(' ')).join(', '))}${c.autos.length > 3 ? '…' : ''}</div>
+            ${c.trabados ? `<div class="chico">${c.trabados === 1 ? '1 está' : `${c.trabados} están`} en una venta o permuta y no se borra${c.trabados === 1 ? '' : 'n'}.</div>` : ''}</div>
+          <button class="btn btn-peligro btn-chico" data-deshacer="${n}" ${c.autos.length === c.trabados ? 'disabled' : ''}>Borrar esta carga</button>
+        </div>
+        <details><summary>Ver cuáles son</summary><ul class="lista-simple">${c.autos.map(v => `<li>${etiquetaHTML(v)}</li>`).join('')}</ul></details>
+      </div>`;
+    }).join('') : '<p class="chico">No hay cargas de varios vehículos juntos para deshacer.</p>';
+    cont.querySelectorAll('[data-deshacer]').forEach(b => b.onclick = async () => {
+      const c = cargas[Number(b.dataset.deshacer)];
+      const borrables = c.autos.filter(v => !enVentaOPermuta(v.id));
+      if (!(await confirmar(`¿Borrar los ${borrables.length} vehículos de esta carga, con sus papeles y fotos? No se puede deshacer.`, 'Borrar'))) return;
+      const docs = [], fotos = [];
+      for (const v of borrables) {
+        docs.push(...filas('archivos').filter(a => a.vehiculo_id === v.id).map(a => a.path));
+        fotos.push(...fotosDe(v.id).map(f => f.path));
+        borrar('vehiculos', v);
+      }
+      if (docs.length) app.motor.borrarArchivos('documentos', docs).catch(() => {});
+      if (fotos.length) app.motor.borrarArchivos('fotos', fotos).catch(() => {});
+      aviso(`Se borraron ${borrables.length} vehículos`);
+      dibujarCargas();
+    });
+  };
+  dibujarCargas();
+  return { actualizar(t) { if (t === 'vehiculos') dibujarCargas(); } };
+}
+
+const enVentaOPermuta = id => filas('ventas').some(s => s.vehiculo_id === id) || filas('permutas').some(p => p.vehiculo_id === id);
+
+// Cargas: vehiculos creados juntos (menos de 2 segundos entre uno y otro, por la misma persona).
+// Una importacion los crea todos en el mismo momento. Se muestran las 5 mas recientes de 2 o mas.
+function cargasRecientes() {
+  const vs = filas('vehiculos').filter(v => v.creado).sort((a, b) => String(a.creado).localeCompare(String(b.creado)));
+  const grupos = [];
+  for (const v of vs) {
+    const t = Date.parse(v.creado);
+    const g = grupos.at(-1);
+    if (g && t - g.hasta < 2000 && (g.por || null) === (v.creado_por || null)) { g.autos.push(v); g.hasta = t; }
+    else grupos.push({ desde: t, hasta: t, por: v.creado_por || null, autos: [v] });
+  }
+  return grupos.filter(g => g.autos.length > 1).reverse().slice(0, 5)
+    .map(g => ({ ...g, trabados: g.autos.filter(v => enVentaOPermuta(v.id)).length }));
 }
 
 // Archivos bajados sin extension (ej. "... 12 nov 2026 - Recibido"): se reconoce por
