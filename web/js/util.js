@@ -199,19 +199,33 @@ export function campoHTML(c) {
 // Achica fotos antes de subirlas (ahorra espacio y datos del celular)
 export async function achicarImagen(file, maximo = 1600, calidad = 0.82) {
   if (!file.type.startsWith('image/') || file.type === 'image/gif') return file;
+  let bmp, c;
   try {
-    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
     const escala = Math.min(1, maximo / Math.max(bmp.width, bmp.height));
-    const c = document.createElement('canvas');
+    c = document.createElement('canvas');
     c.width = Math.round(bmp.width * escala);
     c.height = Math.round(bmp.height * escala);
-    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const g = c.getContext('2d');
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close(); bmp = null; // libera la foto original enseguida (en el celular cada una ocupa decenas de MB)
     const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', calidad));
-    if (!blob || blob.size >= file.size) return file;
+    if (!blob || (blob.size >= file.size && file.type === 'image/jpeg')) return file;
     return new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' });
   } catch {
     return file;
+  } finally {
+    bmp?.close();
+    if (c) { c.width = 0; c.height = 0; }
   }
+}
+
+// Corre tareas de a varias a la vez (no todas juntas, para no saturar el celular)
+export async function enParalelo(items, cuantas, fn) {
+  let i = 0;
+  const trabajador = async () => { while (i < items.length) { const k = i++; await fn(items[k], k); } };
+  await Promise.all(Array.from({ length: Math.min(cuantas, items.length) }, trabajador));
 }
 
 export function nombreArchivoSeguro(n) {

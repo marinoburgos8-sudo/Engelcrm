@@ -165,7 +165,7 @@ function publicar(cuerpo, id) {
     </section>
     <section class="tarjeta">
       <h2>Fotos</h2>
-      <p class="chico">La primera es la portada. Se achican solas antes de subirse.</p>
+      <p class="chico">La primera es la portada: para cambiarla, tocá "Hacer portada" en la que quieras. Podés elegir muchas fotos juntas; se achican solas para que suban rápido.</p>
       <div id="fotos"></div>
       <div class="acciones"><button class="btn" id="zip-fotos">${icono('descargar')} Descargar fotos (ZIP)</button></div>
     </section>

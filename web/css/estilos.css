@@ -480,6 +480,16 @@ a .dominio { text-decoration: none; }
 .foto-nueva { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem; border: 1px dashed var(--borde-fuerte); cursor: pointer; color: var(--texto-3); font-size: .85rem; }
 .foto-nueva:hover { color: var(--texto); border-color: var(--texto-3); }
 .foto-nueva .ic { width: 24px; height: 24px; }
+.foto-nueva small { font-size: .72rem; color: var(--texto-3); }
+.hacer-portada { position: absolute; top: 8px; left: 8px; display: inline-flex; align-items: center; gap: .3rem; background: rgba(0, 0, 0, .55); color: #fff; border: 0; font: inherit; font-size: .72rem; font-weight: 600; padding: .2rem .55rem; border-radius: 99px; cursor: pointer; opacity: 0; transition: opacity .15s; }
+.hacer-portada .ic { width: 13px; height: 13px; }
+.foto:hover .hacer-portada, .hacer-portada:focus-visible { opacity: 1; }
+@media (hover: none) { .hacer-portada { opacity: 1; } }
+.hacer-portada:hover { background: rgba(0, 0, 0, .8); }
+.foto-subiendo { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .45rem; padding: 10px; font-size: .82rem; text-align: center; }
+.foto-subiendo .girando { width: 26px; height: 26px; }
+.barra-avance { width: 80%; height: 6px; border-radius: 99px; background: var(--borde); overflow: hidden; }
+.barra-avance span { display: block; height: 100%; background: var(--marca); transition: width .2s; }
 
 /* ---------------------------------------------------------------------
    Oportunidades
