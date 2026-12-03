@@ -207,23 +207,86 @@ export function marcaEnTexto(texto) {
 // Separa modelo base y version usando la lista de modelos de la marca.
 // "Corolla XEI 2.0 CVT" -> { modelo: 'Corolla', version: 'XEI 2.0 CVT', conocido: true }
 // "Corolla Cross XEI"   -> { modelo: 'Corolla Cross', version: 'XEI', conocido: true }
+// Dos nombres del MISMO vehiculo: se guardan y comparan con el nombre de la derecha
+const MODELO_ALIAS = {
+  Honda: { 'CB 250 Twister': 'Twister', 'XR 250 Tornado': 'Tornado', 'Wave 110': 'Wave' },
+  Gilera: { 'Smash 110': 'Smash' },
+  DFSK: { 580: 'Glory 580' },
+  MINI: { 'Cooper S': 'Cooper' },
+  Chevrolet: { Classic: 'Corsa Classic' },
+  Yamaha: { 'FZ-S': 'FZ' },
+};
+// Nombres de familia genericos: "Tiggo" (sin numero) abarca cualquier Tiggo
+const FAMILIAS = {
+  Chery: ['Tiggo'], Motomel: ['Skua'], KTM: ['Duke', 'Adventure'], Benelli: ['TRK'], Suzuki: ['GSX'],
+};
+export function esFamilia(marca, a, b) {
+  const fams = FAMILIAS[marcaCanonica(marca)] || [];
+  const w = t => String(t || '').toLowerCase().split(/[\s-]+/).filter(Boolean);
+  return fams.some(f => {
+    const kf = clave(f);
+    return [a, b].some(x => clave(x) === kf) && [a, b].every(x => w(x).some(p => clave(p) === kf));
+  });
+}
+// Palabras que suelen ser version aunque exista un modelo con ese nombre
+const NO_ES_MODELO = new Set(['max', 'go', 'eco', 'custom', 'sport', 'classic', 'plus', 'pro', 'gt', 'way']);
+
+// Tipo segun el modelo, para corregir vehiculos cargados como "Auto" por defecto
+const UTILITARIOS = 'Kangoo|Master|Trafic|Partner|Expert|Boxer|Berlingo|Jumpy|Jumper|Fiorino|Doblo|Ducato|Qubo|Scudo|Caddy|Transporter|Crafter|Multivan|Delivery|Transit|Transit Connect|Courier|Sprinter|Vito|Hiace|Express|N300|Combo|Dokker|H1|Staria|Daily|K01|C31|C35|EC35|Glory 580|Porter|H100|Kangoo E-Tech|e-Partner|ë-Berlingo';
+const CAMIONETAS = 'Hilux|SW4|Ranger|Amarok|S10|Trailblazer|Frontier|Navara|Alaskan|Oroch|Toro|Strada|Saveiro|Montana|Maverick|F-150|F-100|Ranchera|L200|D-Max|Tunland|Tunland G7|Tunland V9|Wingle|Poer|Hunter|Shark|Gladiator|Ram 1500|Ram 2500|1500|2500|Duster|Captur|Koleos|Ecosport|Kuga|Territory|Bronco|Bronco Sport|Everest|Explorer|Tracker|Equinox|Captiva|Blazer|Tahoe|Suburban|Compass|Renegade|Commander|Cherokee|Grand Cherokee|Wrangler|T-Cross|Taos|Tiguan|Tiguan Allspace|Nivus|Tera|Touareg|Teramont|Atlas|2008|3008|5008|C3 Aircross|C4 Cactus|C5 Aircross|Pulse|Fastback|Corolla Cross|Yaris Cross|RAV4|Land Cruiser|Land Cruiser Prado|Fortuner|4Runner|HR-V|WR-V|CR-V|ZR-V|Pilot|Kicks|X-Trail|Murano|Pathfinder|Tucson|Creta|Santa Fe|Kona|Sportage|Seltos|Sorento|Stonic|Jimny|Vitara|Grand Vitara|Tiggo|Tiggo 2|Tiggo 3|Tiggo 4|Tiggo 5|Tiggo 7|Tiggo 8|Tiggo 2 Pro|Tiggo 4 Pro|Tiggo 7 Pro|Tiggo 8 Pro|H6|H6 GT|Jolion|Q3|Q5|Q7|Q8|X1|X3|X5|X6|GLA|GLC|GLE|Evoque|Range Rover|Range Rover Sport|Range Rover Evoque|Range Rover Velar|Discovery|Discovery Sport|Defender|Outlander|Eclipse Cross|ASX|Pajero|Montero|Forester|Outback|XV|Crosstrek|CX-3|CX-30|CX-5|CX-9|ZS|HS|CS35|CS35 Plus|CS55|CS55 Plus|Song|Song Plus|Yuan Plus|Atto 3|Seal U|Musso|Musso Grand|Rexton|Korando|Tivoli';
+const TIPO_MODELO = {};
+for (const m of UTILITARIOS.split('|')) TIPO_MODELO[clave(m)] = 'utilitario';
+for (const m of CAMIONETAS.split('|')) TIPO_MODELO[clave(m)] = 'camioneta';
+export function tipoPorModelo(marca, modelo) {
+  const canon = marcaCanonica(marca);
+  const k = clave(modelo);
+  if (!k) return '';
+  const enMotos = MOTOS[canon] && lista(MOTOS[canon]).some(m => clave(m) === k);
+  const enAutos = AUTOS[canon] && lista(AUTOS[canon]).some(m => clave(m) === k);
+  if (enMotos && !enAutos) return 'moto';
+  if (MOTOS[canon] && !AUTOS[canon]) return 'moto';
+  if (canon && !enAutos && !enMotos) return '';
+  return TIPO_MODELO[k] || '';
+}
+
+// Marca deducida del modelo cuando no se cargo ("Gol Trend" -> Volkswagen). Solo si es una sola marca.
+export function marcaPorModelo(texto) {
+  const k = clave(String(texto || '').split(/\s+/)[0]);
+  if (k.length < 2) return '';
+  const encontradas = TODAS.filter(m => separarModelo(m, texto).conocido);
+  return encontradas.length === 1 ? encontradas[0] : '';
+}
+
 export function separarModelo(marca, texto) {
   const p = palabras(texto);
   if (!p.length) return { modelo: '', version: '', conocido: false };
+  const canon = marcaCanonica(marca);
   const modelos = modelosDe(marca);
-  let mejor = null;
-  for (const mod of modelos) {
-    const km = clave(mod);
-    let acum = '';
-    for (let n = 1; n <= p.length; n++) {
-      acum += clave(p[n - 1]);
-      if (acum === km) {
-        if (!mejor || km.length > mejor.k.length) mejor = { modelo: mod, n, k: km };
-        break;
+  // Modelo conocido mas largo que coincide con las primeras palabras (desde la palabra "desde")
+  const buscar = desde => {
+    let mejor = null;
+    for (const mod of modelos) {
+      const km = clave(mod);
+      let acum = '';
+      for (let n = desde + 1; n <= p.length; n++) {
+        acum += clave(p[n - 1]);
+        if (acum === km) {
+          if (!mejor || km.length > mejor.k.length) mejor = { modelo: mod, n, k: km };
+          break;
+        }
+        if (!km.startsWith(acum)) break;
       }
-      if (!km.startsWith(acum)) break;
     }
+    return mejor;
+  };
+  let mejor = buscar(0);
+  if (mejor) {
+    // "Hilux SW4" es una SW4, "S10 Trailblazer" es una Trailblazer: si lo que sigue es otro modelo, manda ese
+    const otro = mejor.n < p.length ? buscar(mejor.n) : null;
+    if (otro && otro.k.length >= 3 && !NO_ES_MODELO.has(otro.k) && !/^\d+$/.test(otro.k)) mejor = otro;
+    const alias = MODELO_ALIAS[canon]?.[mejor.modelo];
+    return { modelo: alias || mejor.modelo, version: p.slice(mejor.n).join(' '), conocido: true };
   }
-  if (mejor) return { modelo: mejor.modelo, version: p.slice(mejor.n).join(' '), conocido: true };
   return { modelo: p[0], version: p.slice(1).join(' '), conocido: false };
 }
+export { AUTOS, MOTOS };

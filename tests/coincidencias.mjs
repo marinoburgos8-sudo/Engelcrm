@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.window = { addEventListener() {} };
 const { coincide, evaluar } = await import('../web/js/negocio.js');
-const { separarModelo, marcaCanonica, marcaEnTexto } = await import('../web/js/marcas.js');
+const { separarModelo, marcaCanonica, marcaEnTexto, esFamilia, AUTOS, MOTOS } = await import('../web/js/marcas.js');
 
 const auto = v => ({ archivado: false, id: String(Math.random()), ...v });
 const busca = b => ({ tipo: 'compra', estado: 'nuevo', b_moneda: 'USD', ...b });
@@ -14,11 +14,24 @@ const casos = [
   ['Corolla NO es Corolla Cross', { b_marca: 'Toyota', b_modelo: 'Corolla' }, { marca: 'Toyota', modelo: 'Corolla Cross XEI' }, false],
   ['Corolla Cross NO es Corolla', { b_marca: 'Toyota', b_modelo: 'Corolla Cross' }, { marca: 'Toyota', modelo: 'Corolla XEI' }, false],
   ['VW = Volkswagen', { b_marca: 'VW', b_modelo: 'amarok' }, { marca: 'Volkswagen', modelo: 'Amarok V6 Extreme' }, true],
-  ['Gol encuentra Gol Trend', { b_marca: 'Volkswagen', b_modelo: 'Gol' }, { marca: 'Volkswagen', modelo: 'Gol Trend Pack' }, true],
-  ['Onix encuentra Onix Plus', { b_marca: 'Chevrolet', b_modelo: 'Onix' }, { marca: 'Chevrolet', modelo: 'Onix Plus LTZ' }, true],
-  ['Siena encuentra Grand Siena', { b_marca: 'Fiat', b_modelo: 'Siena' }, { marca: 'Fiat', modelo: 'Grand Siena Attractive' }, true],
+  ['Gol NO es Gol Trend (son autos distintos)', { b_marca: 'Volkswagen', b_modelo: 'Gol' }, { marca: 'Volkswagen', modelo: 'Gol Trend Pack' }, false],
+  ['Gol Trend NO es Gol', { b_marca: 'Volkswagen', b_modelo: 'Gol Trend' }, { marca: 'Volkswagen', modelo: 'Gol 1.4 Power' }, false],
+  ['Gol Trend encuentra Gol Trend con version', { b_marca: 'VW', b_modelo: 'gol trend' }, { marca: 'Volkswagen', modelo: 'Gol Trend Highline 1.6' }, true],
+  ['Gol encuentra Gol con version', { b_marca: 'VW', b_modelo: 'Gol' }, { marca: 'Volkswagen', modelo: 'Gol Power 1.4 3P' }, true],
+  ['Onix NO es Onix Plus', { b_marca: 'Chevrolet', b_modelo: 'Onix' }, { marca: 'Chevrolet', modelo: 'Onix Plus LTZ' }, false],
+  ['Siena NO es Grand Siena', { b_marca: 'Fiat', b_modelo: 'Siena' }, { marca: 'Fiat', modelo: 'Grand Siena Attractive' }, false],
+  ['Polo NO es Polo Classic', { b_marca: 'VW', b_modelo: 'Polo' }, { marca: 'Volkswagen', modelo: 'Polo Classic 1.6' }, false],
+  ['Cherokee NO es Grand Cherokee', { b_marca: 'Jeep', b_modelo: 'Cherokee' }, { marca: 'Jeep', modelo: 'Grand Cherokee Limited' }, false],
+  ['Mazda 3 NO es CX-3', { b_marca: 'Mazda', b_modelo: '3' }, { marca: 'Mazda', modelo: 'CX-3' }, false],
+  ['Hilux NO es SW4 (aunque diga Hilux SW4)', { b_marca: 'Toyota', b_modelo: 'Hilux' }, { marca: 'Toyota', modelo: 'Hilux SW4 SRX' }, false],
+  ['SW4 encuentra Hilux SW4', { b_marca: 'Toyota', b_modelo: 'SW4' }, { marca: 'Toyota', modelo: 'Hilux SW4 SRX' }, true],
+  ['Range Rover NO es Evoque', { b_marca: 'Land Rover', b_modelo: 'Range Rover' }, { marca: 'Land Rover', modelo: 'Range Rover Evoque' }, false],
+  ['Classic = Corsa Classic (mismo auto)', { b_marca: 'Chevrolet', b_modelo: 'Classic' }, { marca: 'Chevrolet', modelo: 'Corsa Classic 1.4' }, true],
+  ['Tiggo sin numero abarca Tiggo 4', { b_marca: 'Chery', b_modelo: 'Tiggo' }, { marca: 'Chery', modelo: 'Tiggo 4 Pro' }, true],
+  ['Tiggo 4 NO es Tiggo 7', { b_marca: 'Chery', b_modelo: 'Tiggo 4' }, { marca: 'Chery', modelo: 'Tiggo 7 Pro' }, false],
+  ['Twister = CB 250 Twister (misma moto)', { b_tipo: 'moto', b_marca: 'Honda', b_modelo: 'Twister' }, { tipo: 'moto', marca: 'Honda', modelo: 'CB 250 Twister' }, true],
   ['C3 NO es C3 Aircross', { b_marca: 'Citroen', b_modelo: 'C3' }, { marca: 'Citroën', modelo: 'C3 Aircross Feel' }, false],
-  ['Tiguan encuentra Tiguan Allspace', { b_marca: 'VW', b_modelo: 'Tiguan' }, { marca: 'Volkswagen', modelo: 'Tiguan Allspace' }, true],
+  ['Tiguan NO es Tiguan Allspace', { b_marca: 'VW', b_modelo: 'Tiguan' }, { marca: 'Volkswagen', modelo: 'Tiguan Allspace' }, false],
   ['208 con la marca dentro del modelo', { b_marca: 'Peugeot', b_modelo: '208' }, { marca: '', modelo: 'Peugeot 208 Allure 1.6' }, true],
   ['Otra marca no coincide', { b_marca: 'Ford', b_modelo: 'Ranger' }, { marca: 'Toyota', modelo: 'Hilux' }, false],
   ['Camioneta: no descarta un auto mal tipificado', { b_tipo: 'camioneta', b_combustible: 'Diésel' }, { tipo: 'auto', marca: 'Toyota', modelo: 'Hilux', combustible: 'Diésel' }, true],
@@ -31,8 +44,20 @@ const casos = [
   ['Gol NO es Golf', { b_marca: 'VW', b_modelo: 'Gol' }, { marca: 'Volkswagen', modelo: 'Golf Highline 1.4 TSI' }, false],
   ['Golf NO es Gol Trend', { b_marca: 'VW', b_modelo: 'golf' }, { marca: 'Volkswagen', modelo: 'Gol Trend Pack' }, false],
   ['208 NO es 2008', { b_marca: 'Peugeot', b_modelo: '208' }, { marca: 'Peugeot', modelo: '2008 Allure' }, false],
-  ['Ka encuentra Ka+', { b_marca: 'Ford', b_modelo: 'Ka' }, { marca: 'Ford', modelo: 'Ka+ SEL' }, true],
+  ['Ka NO es Ka+', { b_marca: 'Ford', b_modelo: 'Ka' }, { marca: 'Ford', modelo: 'Ka+ SEL' }, false],
   ['Golf encuentra Golf GTI', { b_marca: 'VW', b_modelo: 'Golf' }, { marca: 'Volkswagen', modelo: 'Golf GTI' }, true],
+  ['Sin marca cargada: Gol NO es Gol Trend', { b_modelo: 'Gol' }, { marca: '', modelo: 'Gol Trend' }, false],
+  ['Sin marca cargada: Gol Trend encuentra Gol Trend', { b_modelo: 'Gol Trend' }, { marca: '', modelo: 'Gol Trend Pack' }, true],
+  ['Auto sin marca y búsqueda con marca', { b_marca: 'Volkswagen', b_modelo: 'Amarok' }, { marca: '', modelo: 'Amarok V6' }, true],
+  ['Busca utilitario: NO le aparece una moto cargada como Auto', { b_tipo: 'utilitario' }, { tipo: 'auto', marca: 'Honda', modelo: 'Wave 110' }, false],
+  ['Busca utilitario: NO le aparece una moto de marca de motos', { b_tipo: 'utilitario', b_precio_max: 20000 }, { tipo: 'auto', marca: 'Motomel', modelo: 'Skua 150' }, false],
+  ['Busca utilitario: NO le aparece un auto', { b_tipo: 'utilitario' }, { tipo: 'auto', marca: 'Toyota', modelo: 'Corolla' }, false],
+  ['Busca utilitario: NO le aparece una camioneta', { b_tipo: 'utilitario' }, { tipo: 'camioneta', marca: 'Toyota', modelo: 'Hilux' }, false],
+  ['Busca utilitario: aparece una Kangoo aunque esté cargada como Auto', { b_tipo: 'utilitario' }, { tipo: 'auto', marca: 'Renault', modelo: 'Kangoo Express' }, true],
+  ['Busca utilitario: aparece uno cargado como Utilitario', { b_tipo: 'utilitario' }, { tipo: 'utilitario', marca: 'Fiat', modelo: 'Fiorino' }, true],
+  ['Busca moto: aparece una Wave cargada como Auto', { b_tipo: 'moto' }, { tipo: 'auto', marca: 'Honda', modelo: 'Wave' }, true],
+  ['Busca auto con marca y modelo: el tipo igual se respeta', { b_tipo: 'utilitario', b_marca: 'Renault', b_modelo: 'Kangoo' }, { tipo: 'auto', marca: 'Renault', modelo: 'Kangoo' }, true],
+  ['Tipo distinto descarta aunque coincida marca y modelo', { b_tipo: 'moto', b_marca: 'Honda' }, { tipo: 'auto', marca: 'Honda', modelo: 'Civic' }, false],
   ['Sin dato de km no descarta', { b_marca: 'Toyota', b_km_max: 50000 }, { marca: 'Toyota', modelo: 'Etios', km: null }, true],
 ];
 for (const [nombre, b, v, esperado] of casos) assert.equal(coincide(busca(b), auto(v)), esperado, nombre);
@@ -55,4 +80,20 @@ assert.equal(separarModelo('Mercedes', 'Sprinter 415 Furgón').modelo, 'Sprinter
 assert.equal(marcaCanonica('vw'), 'Volkswagen');
 assert.equal(marcaCanonica('CITROEN'), 'Citroën');
 assert.deepEqual(marcaEnTexto('Mercedes Benz Sprinter 415'), { marca: 'Mercedes-Benz', resto: 'Sprinter 415' });
-console.log(`COINCIDENCIAS OK (${casos.length} casos)`);
+// Auditoria de toda la base: dos modelos distintos de una marca NUNCA coinciden entre si,
+// salvo los nombres del mismo vehiculo (alias) y las familias genericas ("Tiggo" sin numero).
+let pares = 0;
+for (const base of [AUTOS, MOTOS]) {
+  for (const [marca, txt] of Object.entries(base)) {
+    const ms = txt.split('|');
+    for (const a of ms) for (const b of ms) {
+      if (a === b) continue;
+      const esperado = separarModelo(marca, a).modelo === separarModelo(marca, b).modelo || esFamilia(marca, a, b);
+      const tipo = base === MOTOS ? 'moto' : undefined;
+      const r = coincide(busca({ b_marca: marca, b_modelo: a }), auto({ marca, modelo: b, tipo }));
+      assert.equal(r, esperado, `${marca}: buscar "${a}" ${esperado ? 'debería' : 'NO debería'} encontrar "${b}"`);
+      pares++;
+    }
+  }
+}
+console.log(`COINCIDENCIAS OK (${casos.length} casos y ${pares} pares de modelos de la base)`);
