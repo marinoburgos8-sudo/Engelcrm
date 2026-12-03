@@ -2,7 +2,7 @@ import { filas, guardar, borrar, TABLAS, config, porId } from '../datos.js';
 import { icono } from '../iconos.js';
 import { uuid, aviso, confirmar, descargarBlob, hoy, aCSV, sumarDias, $$ } from '../util.js';
 import { DOC_ITEMS, DOC_ESTADOS } from '../constantes.js';
-import { etiquetaVehiculo } from '../negocio.js';
+import { etiquetaVehiculo, tipoDeVehiculo } from '../negocio.js';
 import { camposHTML, enlazar, redibujarSiLibre, ordenarMarcaModelo } from '../componentes.js';
 import { app } from '../estado-app.js';
 
@@ -12,9 +12,10 @@ export default function ajustes(cont) {
     <section class="tarjeta"><h2>Datos de la concesionaria (se ven en el catálogo)</h2><div id="f-config"></div></section>
     <section class="tarjeta"><h2>Páginas para consultar multas</h2><div id="municipios"></div>
       <button class="btn" id="agregar-mun">+ Agregar página</button></section>
-    <section class="tarjeta"><h2>Ordenar marca, modelo y versión</h2>
+    <section class="tarjeta"><h2>Ordenar marca, modelo, versión y tipo</h2>
       <p class="chico">Para los vehículos cargados con todo junto en "Modelo" (ej. "Corolla XEI 2.0 CVT"): deja la marca bien escrita,
-        el modelo base en "Modelo" y el resto en "Versión". Así los interesados encuentran mejor los autos. No borra nada.</p>
+        el modelo base en "Modelo" y el resto en "Versión". También corrige el tipo de los que quedaron como "Auto" y por el modelo son
+        moto, utilitario o camioneta (ej. Kangoo, Hilux, Wave). Así los interesados encuentran mejor los autos. No borra nada.</p>
       <button class="btn" id="ordenar">Ordenar vehículos cargados</button>
       <div id="ordenar-res" role="status"></div></section>
     <section class="tarjeta"><h2>Importar datos</h2>
@@ -74,6 +75,9 @@ export default function ajustes(cont) {
     for (const v of filas('vehiculos')) {
       const o = ordenarMarcaModelo(v);
       const cambios = Object.fromEntries(Object.entries(o).filter(([k, x]) => (v[k] || '') !== x));
+      // Tipo: los que quedaron como "Auto" y por el modelo son moto, utilitario o camioneta
+      const tipo = tipoDeVehiculo({ ...v, ...o });
+      if (tipo !== (v.tipo || 'auto')) cambios.tipo = tipo;
       if (Object.keys(cambios).length) { guardar('vehiculos', { id: v.id, ...cambios }); n++; }
     }
     for (const i of filas('interesados').filter(x => x.tipo === 'vende')) {

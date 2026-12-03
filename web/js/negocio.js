@@ -2,7 +2,7 @@
 import { filas, porId, config } from './datos.js';
 import { DOC_ITEMS, INTERESADO_ACTIVOS, TIPOS } from './constantes.js';
 import { fmtDominio, fmtKm, fmtPlata, normTexto, normDominio, esc } from './util.js';
-import { clave, marcaCanonica, marcaEnTexto, separarModelo } from './marcas.js';
+import { clave, marcaCanonica, marcaEnTexto, separarModelo, esFamilia, marcaPorModelo, tipoPorModelo } from './marcas.js';
 
 export function nombreVehiculo(v) {
   if (!v) return '(sin datos)';
@@ -107,13 +107,20 @@ export function evaluar(i, v) {
   const detalles = [];
   const nota = (criterio, estado, texto = '') => detalles.push({ criterio, estado, texto });
 
-  if (i.b_tipo && v.tipo && (i.b_tipo === 'moto') !== (v.tipo === 'moto')) return { base: false, detalles, puntaje: 0 };
 
   // Marca: "VW" = "Volkswagen"; si el auto no tiene marca, se busca al principio del modelo
   const textoAuto = `${v.modelo || ''} ${v.version || ''}`.trim();
   const enTexto = !v.marca ? marcaEnTexto(textoAuto) : null;
-  const marcaAuto = v.marca ? marcaCanonica(v.marca) : enTexto?.marca || '';
+  const marcaAuto = v.marca ? marcaCanonica(v.marca) : enTexto?.marca || marcaPorModelo(textoAuto);
   const modeloAuto = enTexto ? enTexto.resto : textoAuto;
+  // Tipo: si el interesado eligio uno, el vehiculo TIENE que ser de ese tipo.
+  // Si el auto quedo como "Auto" (el valor por defecto) pero el modelo es una moto,
+  // un utilitario o una camioneta conocida, manda el modelo.
+  if (i.b_tipo) {
+    const tipoAuto = tipoDeVehiculo(v, marcaAuto, modeloAuto);
+    if (tipoAuto !== i.b_tipo) return { base: false, detalles: [{ criterio: 'Tipo', estado: 'no', texto: TIPOS[tipoAuto] || '' }], puntaje: 0 };
+    nota('Tipo', 'si');
+  }
   let base = true;
   if (i.b_marca) {
     const ok = k(marcaCanonica(i.b_marca)) === k(marcaAuto);
@@ -122,8 +129,8 @@ export function evaluar(i, v) {
   }
   // Modelo base, sin la version ("Hilux SRV" encuentra "Hilux SR 4x4"; "Corolla" no es "Corolla Cross")
   if (i.b_modelo && base) {
-    const marca = i.b_marca || marcaAuto;
-    const ok = !!modeloAuto && mismoModelo(separarModelo(marca, i.b_modelo), separarModelo(marca, modeloAuto), modeloAuto);
+    const marca = i.b_marca || marcaAuto || marcaPorModelo(i.b_modelo);
+    const ok = !!modeloAuto && mismoModelo(marca, separarModelo(marca, i.b_modelo), separarModelo(marca, modeloAuto), modeloAuto);
     nota('Modelo', ok ? 'si' : 'no');
     if (!ok) base = false;
   }
@@ -136,7 +143,6 @@ export function evaluar(i, v) {
     if (!tieneDato) nota(criterio, 'sin dato');
     else nota(criterio, ok ? 'si' : 'no', ok ? '' : texto);
   };
-  if (i.b_tipo) comparar('Tipo', true, !!v.tipo, v.tipo === i.b_tipo || (i.b_tipo === 'camioneta' && v.tipo === 'utilitario'), TIPOS[v.tipo] || '');
   if (i.b_anio_desde || i.b_anio_hasta) {
     comparar('Año', true, !!v.anio, (!i.b_anio_desde || v.anio >= i.b_anio_desde) && (!i.b_anio_hasta || v.anio <= i.b_anio_hasta), `es ${v.anio}`);
   }
@@ -152,25 +158,35 @@ export function evaluar(i, v) {
 
   const si = detalles.filter(d => d.estado === 'si').length;
   const no = detalles.filter(d => d.estado === 'no').length;
-  // Sin marca ni modelo: los demas datos tienen que coincidir (salvo el tipo auto/camioneta, que se carga mal seguido)
-  if (!porMarcaModelo && detalles.some(d => d.estado === 'no' && d.criterio !== 'Tipo')) return { base: false, detalles, puntaje: 0 };
+  // Sin marca ni modelo: los demas datos tienen que coincidir
+  if (!porMarcaModelo && detalles.some(d => d.estado === 'no')) return { base: false, detalles, puntaje: 0 };
   // Puntaje: cada coincidencia suma, cada "no" resta, los datos faltantes suman poquito
   const puntaje = si * 10 - no * 6 + detalles.filter(d => d.estado === 'sin dato').length * 2;
   return { base: true, detalles, puntaje, si, no, total: detalles.length };
 }
 const coincideDatos = (i, v) => evaluar(i, v).base;
 
+// Tipo real del vehiculo: el cargado, salvo que diga "Auto" y el modelo indique otra cosa
+export function tipoDeVehiculo(v, marca = v.marca, modelo = v.modelo) {
+  const cargado = v.tipo || 'auto';
+  if (cargado !== 'auto') return cargado;
+  return tipoPorModelo(marca, separarModelo(marca, modelo).modelo) || 'auto';
+}
+
 // Variantes que son OTRO vehiculo aunque compartan el nombre (ej. Corolla Cross no es un Corolla)
 const OTRO_VEHICULO = /(^|\s)(cross|aircross|cactus|picasso|grand picasso|crossback|allroad|oroch|mach-e)(\s|$)/i;
 // Palabras de un modelo sin mayusculas ni acentos; el "+" cuenta como palabra ("Ka+" -> ka +)
 const palabras = s => String(s || '').replace(/\+/g, ' + ').split(/[\s/-]+/).map(clave).filter(Boolean);
-function mismoModelo(buscado, delAuto, textoAuto) {
+function mismoModelo(marca, buscado, delAuto, textoAuto) {
   const kb = clave(buscado.modelo);
   const ka = clave(delAuto.modelo);
   if (kb === ka) return true;
-  // Variante de la misma familia, comparando PALABRAS enteras (nunca letras sueltas):
-  // "Gol" <-> "Gol Trend", "Onix" <-> "Onix Plus", "Ka" <-> "Ka+", "Siena" <-> "Grand Siena".
-  // Asi "Gol" no es "Golf" y "208" no es "2008".
+  // Los dos estan en la base de modelos: si son nombres distintos, son vehiculos distintos
+  // (Gol no es Gol Trend, Onix no es Onix Plus, Siena no es Grand Siena). Solo los nombres
+  // de familia genericos abarcan a los demas ("Tiggo" sin numero = cualquier Tiggo).
+  if (buscado.conocido && delAuto.conocido) return esFamilia(marca, buscado.modelo, delAuto.modelo);
+  // Alguno no esta en la base: se compara por PALABRAS enteras (nunca letras sueltas),
+  // asi "Gol" no es "Golf" y "208" no es "2008".
   const pb = palabras(buscado.modelo);
   const pa = palabras(delAuto.modelo);
   const [corto, largo] = pb.length <= pa.length ? [pb, pa] : [pa, pb];
