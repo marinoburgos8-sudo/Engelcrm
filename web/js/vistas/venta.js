@@ -1,7 +1,7 @@
 import { filas, porId, guardar, borrar } from '../datos.js';
 import { icono } from '../iconos.js';
 import { esc, hoy, normDominio, uuid, fmtPlata, aviso, confirmar, dialogo, linkWhatsApp, $$, debounce } from '../util.js';
-import { VENTA_ESTADOS, TIPOS, COMBUSTIBLES, TRANSMISIONES } from '../constantes.js';
+import { VENTA_ESTADOS, opcionesTipo, COMBUSTIBLES, TRANSMISIONES } from '../constantes.js';
 import { etiquetaHTML, etiquetaVehiculo, vehiculoPorDominio, ventaActivaDe, estadoVehiculo, resumenDocs, interesadoActivo, textoBusqueda, esComprador } from '../negocio.js';
 import {
   camposHTML, enlazar, refrescarCampos, documentacionHTML, enlazarDocumentacion, buscadorDominio, redibujarSiLibre, insignia, autocompletarMarcaModelo, ordenarMarcaModelo,
@@ -319,7 +319,7 @@ function detalle(cont, id) {
         alAbrir: f => autocompletarMarcaModelo(f, { marca: '[name=marca]', modelo: '[name=modelo]', version: '[name=version]', tipo: '[name=tipo]' }),
         campos: [
           { nombre: 'dominio', etiqueta: 'Dominio', valor: d },
-          { nombre: 'tipo', etiqueta: 'Tipo', tipo: 'select', opciones: TIPOS, valor: 'auto' },
+          { nombre: 'tipo', etiqueta: 'Tipo', tipo: 'select', opciones: opcionesTipo(), valor: 'auto' },
           { nombre: 'marca', etiqueta: 'Marca', valor: '', placeholder: 'Ej: Toyota', autocomplete: 'off' },
           { nombre: 'modelo', etiqueta: 'Modelo', valor: '', placeholder: 'Ej: Corolla', autocomplete: 'off' },
           { nombre: 'version', etiqueta: 'Versión (opcional)', valor: '', placeholder: 'Ej: XEI 2.0 CVT', ayuda: 'Si escribís todo junto en Modelo, se separa solo.' },

@@ -112,9 +112,10 @@ create table if not exists public.vehiculos (
   creado_por  uuid default auth.uid()
 );
 
-do $$ begin
-  alter table public.vehiculos add constraint vehiculos_tipo_ck check (tipo in ('auto','camioneta','utilitario','moto'));
-exception when duplicate_object then null; end $$;
+-- Tipos: generales (auto, camioneta) y su detalle (hatchback, sedan, ... / suv, pickup)
+alter table public.vehiculos drop constraint if exists vehiculos_tipo_ck;
+alter table public.vehiculos add constraint vehiculos_tipo_ck check (tipo in
+  ('auto','hatchback','sedan','rural','monovolumen','coupe','camioneta','suv','pickup','utilitario','moto'));
 do $$ begin
   alter table public.vehiculos add constraint vehiculos_tenencia_ck check (tenencia in ('propio','consigna'));
 exception when duplicate_object then null; end $$;

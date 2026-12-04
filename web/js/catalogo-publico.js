@@ -3,7 +3,7 @@
 import { obtenerMotor } from './db.js';
 import { icono } from './iconos.js';
 import { esc, fmtKm, fmtPlata, linkWhatsApp, normTexto, copiar } from './util.js';
-import { TIPOS } from './constantes.js';
+import { TIPOS, FAMILIA_TIPO, familiaTipo } from './constantes.js';
 
 const $ = s => document.querySelector(s);
 let motor;
@@ -64,7 +64,9 @@ function ir(url) {
 // ------------------------------- Lista -------------------------------
 function lista() {
   const marcas = [...new Set(autos.map(a => a.marca).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
-  const tipos = [...new Set(autos.map(a => a.tipo))];
+  // Tipos presentes y su grupo ("Auto" incluye hatchback, sedan...), en el orden de la lista
+  const presentes = new Set(autos.flatMap(a => [a.tipo, familiaTipo(a.tipo)]).filter(Boolean));
+  const tipos = Object.keys(TIPOS).filter(t => presentes.has(t));
   const anios = [...new Set(autos.map(a => a.anio).filter(Boolean))].sort((a, b) => a - b);
   const opcion = (v, t) => `<option value="${esc(v)}">${esc(t)}</option>`;
   $('#contenido').innerHTML = `
@@ -72,7 +74,7 @@ function lista() {
     <div class="filtros">
       <input type="search" id="q" placeholder="Buscar marca, modelo o versión" value="${esc(filtro.texto)}" aria-label="Buscar">
       <div class="filtros-grilla">
-        ${tipos.length > 1 ? `<label class="filtro"><span>Tipo</span><select id="tipo">${opcion('', 'Todos')}${tipos.map(t => opcion(t, TIPOS[t] || t)).join('')}</select></label>` : ''}
+        ${tipos.length > 1 ? `<label class="filtro"><span>Tipo</span><select id="tipo">${opcion('', 'Todos')}${tipos.map(t => opcion(t, FAMILIA_TIPO[t] ? `${TIPOS[FAMILIA_TIPO[t]]} · ${TIPOS[t]}` : t === 'auto' ? 'Autos (todos)' : t === 'camioneta' ? 'Camionetas (todas)' : TIPOS[t] || t)).join('')}</select></label>` : ''}
         <label class="filtro"><span>Marca</span><select id="marca">${opcion('', 'Todas')}${marcas.map(m => opcion(m, m)).join('')}</select></label>
         <label class="filtro"><span>Modelo</span><select id="modelo"></select></label>
         <label class="filtro"><span>Año desde</span><select id="desde">${opcion('', 'Cualquiera')}${anios.map(a => opcion(a, a)).join('')}</select></label>
@@ -122,7 +124,7 @@ function dibujarGrilla() {
     km: (a, b) => (a.km ?? Infinity) - (b.km ?? Infinity),
   }[filtro.orden];
   const vs = autos
-    .filter(a => !filtro.tipo || a.tipo === filtro.tipo)
+    .filter(a => !filtro.tipo || a.tipo === filtro.tipo || familiaTipo(a.tipo) === filtro.tipo)
     .filter(a => !filtro.marca || a.marca === filtro.marca)
     .filter(a => !filtro.modelo || a.modelo === filtro.modelo)
     .filter(a => !filtro.desde || (a.anio && a.anio >= Number(filtro.desde)))

@@ -1,7 +1,7 @@
 import { porId, filas, borrar } from '../datos.js';
 import { icono } from '../iconos.js';
 import { esc, fmtFecha, copiar, aviso, confirmar, linkWhatsApp, dominioValido, urlSegura } from '../util.js';
-import { TIPOS, COMBUSTIBLES, TRANSMISIONES, MONEDAS, PUBLI_ESTADOS, INFRACCION_ESTADOS } from '../constantes.js';
+import { opcionesTipo, COMBUSTIBLES, TRANSMISIONES, MONEDAS, PUBLI_ESTADOS, INFRACCION_ESTADOS } from '../constantes.js';
 import {
   nombreVehiculo, estadoVehiculo, ventaActivaDe, permutaDe, interesadosPara, linkCatalogo, textoMercadoLibre,
   textoMarketplace, tituloPublicacion, etiquetaVehiculo, armarOportunidad,
@@ -16,7 +16,7 @@ const PESTANAS = { datos: 'Datos', papeles: 'Papeles', publicar: 'Catálogo y pu
 
 export const camposVehiculo = v => [
   { c: 'dominio', e: 'Dominio (patente)', ayuda: v.dominio && !dominioValido(v.dominio) ? 'No parece una patente argentina' : '' },
-  { c: 'tipo', e: 'Tipo', tipo: 'select', opciones: TIPOS },
+  { c: 'tipo', e: 'Tipo', tipo: 'select', opciones: opcionesTipo() },
   { c: 'marca', e: 'Marca', placeholder: 'Ej: Toyota' },
   { c: 'modelo', e: 'Modelo', placeholder: 'Ej: Corolla' },
   { c: 'version', e: 'Versión (opcional)', placeholder: 'Ej: XEI 2.0 CVT' },

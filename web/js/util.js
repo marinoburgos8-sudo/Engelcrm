@@ -60,6 +60,36 @@ export function fmtFecha(iso) {
   const [a, m, d] = String(iso).slice(0, 10).split('-');
   return `${d}/${m}/${a}`;
 }
+export const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+export const DIAS_SEMANA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+// "sábado 3 de enero de 2027 · en 30 días"
+export function fechaLarga(iso, conDistancia = true) {
+  if (!iso) return '';
+  const [a, m, d] = String(iso).slice(0, 10).split('-').map(Number);
+  const f = new Date(a, m - 1, d);
+  let t = `${DIAS_SEMANA[f.getDay()]} ${d} de ${MESES[m - 1]} de ${a}`;
+  if (conDistancia) {
+    const n = diasHasta(iso);
+    t += ' · ' + (n === 0 ? 'hoy' : n === 1 ? 'mañana' : n === -1 ? 'ayer' : n > 0 ? `en ${n} días` : `hace ${-n} días`);
+  }
+  return t;
+}
+// Lee lo que escribe la persona: 3/1/2027, 03-01-27, 3.1, 03012027. Devuelve 'aaaa-mm-dd', null (vacio) o undefined (no se entiende)
+export function leerFecha(texto) {
+  const s = String(texto || '').trim();
+  if (!s) return null;
+  let d, m, a;
+  const p = s.match(/^(\d{1,2})\s*[/.\-\s]\s*(\d{1,2})(?:\s*[/.\-\s]\s*(\d{2}|\d{4}))?$/);
+  if (p) [, d, m, a] = p;
+  else if (/^\d{8}$/.test(s)) [d, m, a] = [s.slice(0, 2), s.slice(2, 4), s.slice(4)];
+  else if (/^\d{4}-\d{2}-\d{2}$/.test(s)) [a, m, d] = s.split('-');
+  else return undefined;
+  d = Number(d); m = Number(m);
+  a = a === undefined ? new Date().getFullYear() : Number(a) < 100 ? 2000 + Number(a) : Number(a);
+  const f = new Date(a, m - 1, d);
+  if (f.getFullYear() !== a || f.getMonth() !== m - 1 || f.getDate() !== d || a < 1950 || a > 2100) return undefined;
+  return `${a}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
 export function fmtFechaHora(ts) {
   if (!ts) return '';
   return new Date(ts).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
