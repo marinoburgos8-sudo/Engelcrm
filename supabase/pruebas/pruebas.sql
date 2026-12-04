@@ -39,10 +39,10 @@ do $$ begin
 end $$;
 
 -- El admin le pone una contraseña nueva al vendedor
-select admin_cambiar_clave('00000000-0000-0000-0000-00000000000b', 'nueva123');
+select admin_cambiar_clave('00000000-0000-0000-0000-00000000000b', 'nueva12345');
 reset role;
 do $$ begin
-  assert (select encrypted_password = extensions.crypt('nueva123', encrypted_password) from auth.users
+  assert (select encrypted_password = extensions.crypt('nueva12345', encrypted_password) from auth.users
           where id = '00000000-0000-0000-0000-00000000000b'), 'la contraseña nueva funciona';
 end $$;
 set local role authenticated;
@@ -50,7 +50,7 @@ do $$ begin
   begin
     perform admin_cambiar_clave('00000000-0000-0000-0000-00000000000b', '123');
     raise exception 'debio fallar';
-  exception when others then assert sqlerrm like '%al menos 6%', sqlerrm; end;
+  exception when others then assert sqlerrm like '%al menos 10%', sqlerrm; end;
 end $$;
 
 -- El vendedor carga autos, papeles, interesados y una venta
@@ -179,7 +179,7 @@ do $$ begin
   end;
   assert jsonb_array_length(catalogo_publico()) = 2, 'anon ve el catalogo';
   assert catalogo_config()->>'nombre' is not null, 'anon ve el nombre de la concesionaria';
-  assert version_esquema() = 5;
+  assert version_esquema() = 6;
 end $$;
 
 -- Tarea diaria (salud.yml, conexion directa como dueño de la base): fecha de entrega pasada -> entregado; la de hoy sigue igual
@@ -194,6 +194,114 @@ update ventas set estado = 'lista', fecha_entrega = (now() at time zone 'America
 with c as (update public.ventas set estado = 'entregado' where estado in ('en_proceso', 'lista') and fecha_entrega < (now() at time zone 'America/Argentina/Buenos_Aires')::date returning 1) select count(*) from c;
 do $$ begin
   assert (select estado from ventas where id = '20000000-0000-0000-0000-000000000009') = 'lista', 'la entrega de hoy no se toca';
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Seguridad de acceso
+-- ---------------------------------------------------------------------
+reset role;
+set local request.jwt.claim.sub = '';
+insert into auth.sessions (id, user_id, ip, user_agent) values
+  ('30000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000a', '200.1.1.1', 'Chrome admin'),
+  ('30000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-00000000000b', '200.2.2.2', 'Celular vendedor'),
+  ('30000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-00000000000b', '200.2.2.3', 'Compu vendedor');
+set local role authenticated;
+
+-- Sesion valida y sin verificacion en dos pasos activada: entra
+set local request.jwt.claim.sub = '';
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","session_id":"30000000-0000-0000-0000-00000000000b","aal":"aal1"}';
+do $$ begin assert (select count(*) from vehiculos) > 0, 'sesion valida ve los datos'; end $$;
+
+-- Una sesion cerrada (o inventada) ya no sirve, aunque el token siga "vigente"
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","session_id":"39999999-0000-0000-0000-000000000000","aal":"aal1"}';
+do $$ begin assert (select count(*) from vehiculos) = 0, 'sesion inexistente no ve nada'; end $$;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","session_id":"no-es-un-id","aal":"aal1"}';
+do $$ begin assert (select count(*) from vehiculos) = 0, 'session_id basura no ve nada'; end $$;
+
+-- Con la verificacion en dos pasos activada, la contraseña sola (aal1) no alcanza
+reset role;
+insert into auth.mfa_factors (user_id, status) values ('00000000-0000-0000-0000-00000000000b', 'verified');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","session_id":"30000000-0000-0000-0000-00000000000b","aal":"aal1"}';
+do $$ begin
+  assert (select count(*) from vehiculos) = 0, 'con 2FA activada, sin el codigo no ve nada';
+  assert (select count(*) from interesados) = 0, 'ni interesados';
+  assert (select count(*) from miembros) = 1, 'solo ve su propio usuario (para saber que le falta el codigo)';
+  begin
+    insert into vehiculos (id, marca) values ('10000000-0000-0000-0000-0000000000ff', 'Hack');
+    raise exception 'debio fallar';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","session_id":"30000000-0000-0000-0000-00000000000b","aal":"aal2"}';
+do $$ begin assert (select count(*) from vehiculos) > 0, 'con el codigo (aal2) ve los datos'; end $$;
+
+-- Registro de ingresos: se anota y no se puede tocar a mano
+select registrar_ingreso();
+select registrar_ingreso();
+do $$ begin
+  assert (select count(*) from ingresos) = 1, 'un ingreso anotado (sin repetir por recargar)';
+  assert (select con_2fa from ingresos limit 1), 'queda anotado que entro con el codigo';
+  begin
+    insert into ingresos (user_id) values ('00000000-0000-0000-0000-00000000000b');
+    raise exception 'debio fallar';
+  exception when insufficient_privilege then null;
+  end;
+  delete from auditoria;  -- no da error, pero no borra nada (no hay regla que lo permita)
+  update auditoria set accion = 'trucho';
+  assert not exists (select 1 from auditoria where accion = 'trucho'), 'el historial no se puede cambiar';
+  assert (select count(*) from auditoria) > 0, 'el historial no se puede borrar';
+  assert jsonb_array_length(seguridad()->'usuarios') = 1, 'el vendedor solo ve su propia seguridad';
+  begin
+    perform cerrar_sesiones('00000000-0000-0000-0000-00000000000a');
+    raise exception 'debio fallar';
+  exception when others then assert sqlerrm like 'Solo un administrador%', sqlerrm; end;
+  begin
+    perform admin_quitar_2fa('00000000-0000-0000-0000-00000000000b');
+    raise exception 'debio fallar';
+  exception when others then assert sqlerrm like 'Solo un administrador%', sqlerrm; end;
+end $$;
+
+-- El administrador ve todo y puede cerrar sesiones a distancia
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000a","session_id":"30000000-0000-0000-0000-00000000000a","aal":"aal1"}';
+do $$ declare r jsonb := seguridad(); begin
+  assert jsonb_array_length(r->'usuarios') = 3, 'el admin ve a todos';
+  assert (select bool_or((u->>'tiene_2fa')::boolean) from jsonb_array_elements(r->'usuarios') u), 've quien tiene 2FA';
+  assert jsonb_array_length(r->'ingresos') = 1, 'el admin ve los ingresos';
+  assert cerrar_sesiones('00000000-0000-0000-0000-00000000000b') = 2, 'cierra las dos sesiones del vendedor';
+end $$;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","session_id":"30000000-0000-0000-0000-00000000000b","aal":"aal2"}';
+do $$ begin assert (select count(*) from vehiculos) = 0, 'con la sesion cerrada por el admin ya no ve nada'; end $$;
+
+-- Exigir 2FA a todos: quien no la activo no ve nada
+reset role;
+insert into auth.sessions (id, user_id) values ('30000000-0000-0000-0000-0000000000b3', '00000000-0000-0000-0000-00000000000b');
+delete from auth.mfa_factors;
+update config set valor = 'si' where clave = 'exigir_2fa';
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","session_id":"30000000-0000-0000-0000-0000000000b3","aal":"aal1"}';
+do $$ begin assert (select count(*) from vehiculos) = 0, 'exigida y sin 2FA: no ve nada'; end $$;
+reset role;
+update config set valor = 'no' where clave = 'exigir_2fa';
+
+-- Al desactivar a alguien se le cierran las sesiones
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000a","session_id":"30000000-0000-0000-0000-00000000000a","aal":"aal1"}';
+update miembros set activo = false where user_id = '00000000-0000-0000-0000-00000000000b';
+reset role;
+do $$ begin
+  assert not exists (select 1 from auth.sessions where user_id = '00000000-0000-0000-0000-00000000000b'), 'desactivado: sesiones cerradas';
+end $$;
+set local role anon;
+set local request.jwt.claims = '{}';
+do $$ begin
+  begin perform seguridad(); raise exception 'debio fallar'; exception when insufficient_privilege then null; end;
+  begin perform es_miembro(); raise exception 'debio fallar'; exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+do $$ begin
+  assert (select allowed_mime_types from storage.buckets where id = 'fotos') = array['image/jpeg', 'image/png', 'image/webp'], 'fotos: solo imagenes';
+  assert (select file_size_limit from storage.buckets where id = 'documentos') = 31457280, 'documentos: limite de tamaño';
 end $$;
 
 rollback;

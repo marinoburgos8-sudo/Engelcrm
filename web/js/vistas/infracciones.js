@@ -1,6 +1,6 @@
 import { filas, guardar, borrar, porId } from '../datos.js';
 import { icono } from '../iconos.js';
-import { esc, normDominio, uuid, copiar, aviso, confirmar, $$ } from '../util.js';
+import { esc, normDominio, uuid, copiar, aviso, confirmar, $$, urlSegura } from '../util.js';
 import { INFRACCION_ESTADOS } from '../constantes.js';
 import { dominioHTML, vehiculoPorDominio, nombreVehiculo } from '../negocio.js';
 import { camposHTML, enlazar, buscadorDominio, redibujarSiLibre, insignia } from '../componentes.js';
@@ -49,7 +49,8 @@ export default function infracciones(cont, [dominioIni = '']) {
     const b = e.target.closest('[data-url]');
     if (!b) return;
     const d = normDominio(cont.querySelector('#dom-consulta').value);
-    window.open(b.dataset.url, '_blank', 'noopener');
+    const url = urlSegura(b.dataset.url);
+    if (url) window.open(url, '_blank', 'noopener');
     if (d && (await copiar(d))) aviso(`Dominio ${d} copiado: pegalo en la página`);
   });
 

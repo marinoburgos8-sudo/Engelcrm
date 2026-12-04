@@ -69,7 +69,7 @@ export default function interesados(cont, [estado] = []) {
       lista.innerHTML = `<p class="vacio">${filas('interesados').length ? 'No hay interesados con ese filtro.' : 'Todavía no hay interesados. Tocá "+ Nuevo interesado".'}</p>`;
       return;
     }
-    lista.innerHTML = `<div class="tarjeta" style="padding-top:6px;padding-bottom:6px"><ul class="lista-filas">${is.map(i => {
+    lista.innerHTML = `<div class="tarjeta tarjeta-compacta"><ul class="lista-filas">${is.map(i => {
       const n = cantidadCoincidencias(i);
       const vende = esOferente(i);
       const dias = diasHasta(i.proximo_contacto);

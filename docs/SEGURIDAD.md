@@ -1,0 +1,44 @@
+# Seguridad del CRM
+
+## Qué protege a cada parte
+
+**Datos (Supabase)**
+- Solo los usuarios **activos** ven o cambian datos (reglas RLS en la base, no en la página).
+- **Verificación en dos pasos** (contraseña + código de Google Authenticator). Quien la activó no entra solo con la
+  contraseña. Con *Exigirla a todos* (Usuarios), nadie entra sin ella.
+- Cada pedido a la base comprueba que la **sesión siga abierta**: si un administrador cierra las sesiones de alguien,
+  o lo desactiva, o le cambia la contraseña, deja de ver datos en el acto.
+- **Registro de ingresos** (tabla `ingresos` + historial de Supabase): quién entró, cuándo, IP y dispositivo.
+  No se puede borrar ni cambiar desde la web. Igual que el **historial de cambios** (`auditoria`).
+- Archivos: las fotos solo pueden ser JPG/PNG/WebP (máx. 15 MB); los papeles, PDF o imágenes (máx. 30 MB).
+  No se puede subir un programa ni una página web.
+- El catálogo público solo ve marca, modelo, precio, fotos y descripción (`catalogo_publico()`), nunca titulares,
+  papeles, clientes ni multas.
+
+**Página (Cloudflare Pages, `web/_headers`)**
+- *Content-Security-Policy*: la página solo ejecuta código del propio sitio y solo se conecta con Supabase.
+  Aunque alguien escribiera código en un nombre o una descripción, el navegador no lo ejecuta.
+- Todo el código está en el repositorio (`web/vendor`, `web/fonts`): no se baja nada de otros sitios
+  (CDN, Google Fonts). `tests/seguridad.mjs` controla las huellas de esas bibliotecas.
+- No se puede meter el CRM dentro de otra página (clickjacking), se fuerza HTTPS (HSTS) y se bloquean cámara,
+  micrófono, ubicación, etc.
+- Los links cargados a mano (aviso de MercadoLibre, municipios) solo aceptan `http`/`https`.
+
+**Controles automáticos** (GitHub Actions → *Pruebas*): `tests/seguridad.mjs` falla si alguien agrega código
+de otro sitio, código dentro del HTML, debilita la política de seguridad o pone una clave secreta en `config.js`.
+`supabase/pruebas/pruebas.sql` prueba las reglas de acceso (sin código no se ve nada, sesión cerrada no sirve, etc.).
+
+## Si se sospecha de un acceso indebido
+1. CRM → **Usuarios** → *Ingresos recientes*: mirar fechas, dispositivos e IP (las marcadas **IP nueva**).
+2. Si algo no se reconoce: en la fila de esa persona, **Cerrar sesiones** y **Nueva contraseña**.
+3. Si perdió el celular: **Reiniciar código**.
+4. **Historial** del CRM: ver qué se cambió o borró y quién.
+5. Cambiar las contraseñas de las cuentas externas (mail, GitHub, Supabase, Cloudflare) y activar en todas la
+   verificación en dos pasos.
+
+## Lo que se configura fuera del código (lo hace el dueño)
+- **Verificación en dos pasos** en GitHub, Supabase, Cloudflare y el mail de cada administrador.
+- Repositorio **privado** (GitHub → Settings → General → Danger Zone → Change visibility).
+- Supabase → Authentication → *Sign In / Providers* → Email: contraseña mínima 10 caracteres.
+- Si un administrador pierde el celular y no hay otro administrador: Supabase → Authentication → Users → el usuario
+  → borrar su factor MFA (o SQL: `delete from auth.mfa_factors where user_id = '...'`).

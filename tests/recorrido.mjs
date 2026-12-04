@@ -10,7 +10,10 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const RAIZ = new URL('../web/', import.meta.url).pathname;
-const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg' };
+// Las mismas reglas de seguridad (CSP) que pone Cloudflare: si algo de la app las rompe, la prueba falla
+const CSP = (await readFile(new URL('../web/_headers', import.meta.url), 'utf8'))
+  .match(/^\s+Content-Security-Policy: (.*)$/m)[1].replace(/;\s*upgrade-insecure-requests/, '');
+const TIPOS = { '.woff2': 'font/woff2', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg' };
 // "CRM viejo" de mentira, estilo Gala: lista con links, ficha con etiquetas en
 // mayusculas (como la captura del usuario) y pestaña Documentacion con un PDF.
 const GALA = {
@@ -48,7 +51,7 @@ const servidor = createServer(async (req, res) => {
   if (viejo(req, res, ruta)) return;
   try {
     const datos = await readFile(join(RAIZ, ruta));
-    res.writeHead(200, { 'content-type': TIPOS[extname(ruta)] || 'application/octet-stream' });
+    res.writeHead(200, { 'content-type': TIPOS[extname(ruta)] || 'application/octet-stream', 'content-security-policy': CSP });
     res.end(datos);
   } catch {
     res.writeHead(404);
@@ -67,7 +70,7 @@ const errores = [];
 let paso = '';
 const cuidar = p => {
   p.on('pageerror', e => errores.push(`[${paso}] ${e.message}`));
-  p.on('console', m => { if (m.type() === 'error' && !/favicon|jszip|cdnjs/i.test(m.text())) errores.push(`[${paso}] consola: ${m.text()}`); });
+  p.on('console', m => { if (m.type() === 'error' && !/favicon/i.test(m.text())) errores.push(`[${paso}] consola: ${m.text()}`); });
 };
 
 async function correr(viewport) {
@@ -483,9 +486,20 @@ async function correr(viewport) {
   paso = 'admin cambia contraseña';
   await page.goto(`${BASE}/index.html?demo#/usuarios`);
   await page.click('[data-clave]');
-  await page.fill('dialog input[name=clave]', 'nueva123');
+  assert.ok((await page.inputValue('dialog input[name=clave]')).length >= 14, 'propone una contraseña larga al azar');
+  await page.fill('dialog input[name=clave]', 'corta123');
+  await page.click('dialog button[value=ok]');
+  await page.waitForSelector('.aviso:has-text("al menos 10 caracteres")');
+  await page.click('[data-clave]');
+  await page.fill('dialog input[name=clave]', 'nueva-12345');
   await page.click('dialog button[value=ok]');
   await page.waitForSelector('.aviso:has-text("Contraseña cambiada")');
+  await page.waitForSelector('#exigir');
+  assert.ok(await page.locator('.tabla-ingresos td:has-text("127.0.0.1")').count() >= 1, 'muestra los ingresos con IP');
+
+  paso = 'mi cuenta: seguridad';
+  await page.goto(`${BASE}/index.html?demo#/cuenta`);
+  await page.waitForSelector('.lista-sesiones li:has-text("Este dispositivo")');
 
   for (const r of ['catalogo', 'ajustes', 'usuarios', 'cuenta', 'interesados']) {
     paso = `pantalla ${r}`;
@@ -497,7 +511,43 @@ async function correr(viewport) {
   await ctx.close();
 }
 
+// Verificacion en dos pasos (simulada en modo prueba con ?demo&mfa; el codigo valido es 123456)
+async function dosPasos() {
+  const ctx = await navegador.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  cuidar(page);
+  paso = '2FA: alta obligatoria';
+  await page.goto(`${BASE}/index.html?demo&mfa`);
+  await page.fill('#email', 'a@b.com');
+  await page.fill('#clave', 'x');
+  await page.click('#form-login button');
+  await page.waitForSelector('#form-2fa-alta:not([hidden]) #qr-2fa[src^="data:image/svg"]');
+  assert.ok(await page.isHidden('#app'), 'sin el codigo no se ve el CRM');
+  assert.match(await page.textContent('#secreto-2fa'), /JBSW Y3DP/, 'muestra la clave para cargar a mano');
+  await page.screenshot({ path: 'tests/captura-2fa.png' });
+  await page.fill('#codigo-alta', '111111');
+  await page.waitForSelector('#alta-error:not([hidden])');
+  assert.ok(await page.isHidden('#app'), 'un codigo equivocado no entra');
+  await page.fill('#codigo-alta', '123 456');
+  await page.waitForSelector('#app:not([hidden])');
+
+  paso = '2FA: pide el codigo al volver a entrar';
+  await page.goto(`${BASE}/index.html?demo&mfa#/cuenta`);
+  await page.waitForSelector('.estado-2fa.ok');
+  await page.click('#salir');
+  await page.waitForSelector('#form-login:not([hidden])');
+  await page.fill('#email', 'a@b.com');
+  await page.fill('#clave', 'x');
+  await page.click('#form-login button');
+  await page.waitForSelector('#form-2fa-codigo:not([hidden])');
+  assert.ok(await page.isHidden('#app'));
+  await page.fill('#codigo-2fa', '123456');
+  await page.waitForSelector('#app:not([hidden])');
+  await ctx.close();
+}
+
 try {
+  await dosPasos();
   await correr({ width: 1280, height: 860 });
   await correr({ width: 375, height: 740 });
   assert.deepEqual(errores, [], `Errores en la página:\n${errores.join('\n')}`);

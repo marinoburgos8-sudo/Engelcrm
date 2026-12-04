@@ -378,7 +378,7 @@ export default function importar(cont) {
       <div class="acciones">
         <label class="btn">${icono('subir')} Elegir archivo<input type="file" id="archivo" accept=".csv,.tsv,.txt,.json,text/csv,application/json" hidden></label>
       </div>
-      <div class="campo" style="margin-top:.8rem"><label for="pegar">…o pegá acá</label>
+      <div class="campo separado"><label for="pegar">…o pegá acá</label>
         <textarea id="pegar" rows="5" placeholder="dominio;marca;modelo;anio&#10;AB123CD;Toyota;Corolla;2019"></textarea></div>
       <p id="leido" class="chico"></p>
       <div class="campo" id="elegir-lista" hidden><label for="lista">¿Qué datos importar?</label><select id="lista"></select>
@@ -393,7 +393,7 @@ export default function importar(cont) {
       <h2>3. Vista previa</h2>
       <div id="resumen"></div>
       <div class="tabla-cont"><table class="tabla" id="previa"></table></div>
-      <div class="pila" style="margin-top:.8rem">
+      <div class="pila separado">
         <div class="campo"><label for="existentes">Si el vehículo ya está cargado</label>
           <select id="existentes">
             <option value="completar">Completar solo los datos que le faltan</option>

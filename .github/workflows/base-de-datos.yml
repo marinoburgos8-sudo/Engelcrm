@@ -10,6 +10,10 @@ on:
 
 concurrency: base-de-datos
 
+# Lo minimo: solo leer el codigo
+permissions:
+  contents: read
+
 jobs:
   probar:
     runs-on: ubuntu-latest

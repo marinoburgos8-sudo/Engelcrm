@@ -284,7 +284,7 @@ export function fotosHTML(vehiculoId) {
 }
 
 const avanceFotos = sub => `<span class="girando"></span><b>Subiendo ${sub.hechas} de ${sub.total}</b>
-  <span class="barra-avance"><span style="width:${Math.round(100 * sub.hechas / sub.total)}%"></span></span>`;
+  <progress class="barra-avance" max="${sub.total}" value="${sub.hechas}"></progress>`;
 
 export function enlazarFotos(cont, vehiculoId) {
   cont.addEventListener('change', async e => {
@@ -306,6 +306,8 @@ export function enlazarFotos(cont, vehiculoId) {
     await enParalelo(files, 3, async (f, k) => {
       try {
         const img = await achicarImagen(f, 1600, 0.82);
+        // Solo fotos comunes (la base tambien lo controla): un archivo que no es foto no se sube
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(img.type)) throw new Error('no es una foto JPG o PNG (si es HEIC del iPhone, mandala por WhatsApp o guardala como JPG)');
         const path = `${vehiculoId}/${uuid()}.jpg`;
         for (let intento = 1; ; intento++) {
           try { await app.motor.subir('fotos', path, img); break; } catch (err) {
