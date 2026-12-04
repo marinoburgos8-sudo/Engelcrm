@@ -268,6 +268,8 @@ do $$ declare r jsonb := seguridad(); begin
   assert jsonb_array_length(r->'usuarios') = 3, 'el admin ve a todos';
   assert (select bool_or((u->>'tiene_2fa')::boolean) from jsonb_array_elements(r->'usuarios') u), 've quien tiene 2FA';
   assert jsonb_array_length(r->'ingresos') = 1, 'el admin ve los ingresos';
+  assert not (r::text like '%hmac%' or r::text like '%refresh_token%'), 'no salen claves internas de las sesiones';
+  assert (select bool_or(s->>'ip' = '200.2.2.2') from jsonb_array_elements(r->'usuarios') u, jsonb_array_elements(u->'sesiones') s), 'muestra la IP de cada sesion';
   assert cerrar_sesiones('00000000-0000-0000-0000-00000000000b') = 2, 'cierra las dos sesiones del vendedor';
 end $$;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","session_id":"30000000-0000-0000-0000-00000000000b","aal":"aal2"}';

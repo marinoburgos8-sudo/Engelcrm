@@ -594,8 +594,12 @@ begin
     'usuarios', coalesce((select jsonb_agg(jsonb_build_object(
         'user_id', u.id, 'email', u.email, 'ultimo_ingreso', u.last_sign_in_at,
         'tiene_2fa', exists (select 1 from auth.mfa_factors f where f.user_id = u.id and f.status = 'verified'),
-        'sesiones', coalesce((select jsonb_agg(to_jsonb(se) - 'tag' - 'factor_id' order by se.created_at desc)
-                              from auth.sessions se where se.user_id = u.id), '[]'::jsonb)))
+        -- Solo datos para mostrar (la tabla tiene claves internas de los tokens que no salen de la base)
+        'sesiones', coalesce((select jsonb_agg(jsonb_build_object(
+                                'id', j->'id', 'created_at', j->'created_at', 'updated_at', j->'updated_at',
+                                'refreshed_at', j->'refreshed_at', 'ip', j->'ip', 'user_agent', j->'user_agent', 'aal', j->'aal')
+                              order by j->>'created_at' desc)
+                              from (select to_jsonb(se) j from auth.sessions se where se.user_id = u.id) x), '[]'::jsonb)))
       from auth.users u where todos or u.id = auth.uid()), '[]'::jsonb),
     'ingresos', coalesce((select jsonb_agg(to_jsonb(i) order by i.fecha desc) from (
         select * from ingresos where todos or user_id = auth.uid() order by fecha desc limit 500) i), '[]'::jsonb),
