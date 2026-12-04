@@ -41,6 +41,7 @@ begin
   execute 'set local role authenticated';
   r := public.seguridad();
   execute 'reset role';
+  assert r::text not like '%hmac%' and r::text not like '%refresh_token%', 'seguridad() no puede mostrar claves internas de las sesiones';
   raise notice 'seguridad(): % usuarios, % ingresos, % registros de Supabase', jsonb_array_length(r->'usuarios'), jsonb_array_length(r->'ingresos'), jsonb_array_length(r->'logins');
 end $$;
 rollback;

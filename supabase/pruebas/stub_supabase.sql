@@ -24,7 +24,8 @@ create table if not exists auth.sessions (
   ip inet,
   user_agent text,
   tag text,
-  factor_id uuid
+  factor_id uuid,
+  refresh_token_hmac_key text default 'secreto'
 );
 create table if not exists auth.refresh_tokens (
   id bigserial primary key, user_id varchar(255), session_id uuid references auth.sessions (id) on delete cascade, revoked boolean
