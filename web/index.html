@@ -44,34 +44,6 @@
       <button class="btn btn-primario btn-ancho" type="submit">Guardar y entrar</button>
     </form>
 
-    <form id="form-2fa-alta" class="tarjeta login" hidden>
-      <h1>Activá la verificación en dos pasos</h1>
-      <p class="chico">Para proteger los datos de la concesionaria, además de la contraseña vas a usar un código de tu celular que cambia cada 30 segundos.
-        Si alguien consigue tu contraseña, sin tu celular no puede entrar. Se hace una sola vez.</p>
-      <ol class="pasos-2fa">
-        <li>Instalá en tu celular la app gratis <b>Google Authenticator</b> (Play Store o App Store).</li>
-        <li>Abrila, tocá <b>+</b> y después <b>Escanear un código QR</b>. Apuntá a este código:
-          <div class="qr-2fa"><img id="qr-2fa" alt="Código QR para la app de verificación" width="180" height="180"></div>
-          <details class="chico"><summary>¿Estás usando el CRM en el mismo celular y no podés escanear?</summary>
-            En la app tocá <b>+</b> → <b>Ingresar clave de configuración</b>. Nombre: <b>Engel CRM</b>. Clave:
-            <code id="secreto-2fa" class="secreto-2fa"></code> <button type="button" class="btn btn-chico" id="copiar-secreto">Copiar clave</button></details></li>
-        <li>Escribí el código de 6 números que aparece en la app:</li>
-      </ol>
-      <div class="campo"><label for="codigo-alta">Código</label><input id="codigo-alta" class="codigo-2fa" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required></div>
-      <p id="alta-error" class="error" role="alert" hidden></p>
-      <button class="btn btn-primario btn-ancho" type="submit">Activar y entrar</button>
-      <a href="#" class="link-chico" data-salir-login>Salir</a>
-    </form>
-
-    <form id="form-2fa-codigo" class="tarjeta login" hidden>
-      <h1>Código de verificación</h1>
-      <p class="chico">Abrí <b>Google Authenticator</b> en tu celular y escribí el código de 6 números de <b>Engel CRM</b>.</p>
-      <div class="campo"><label for="codigo-2fa">Código</label><input id="codigo-2fa" class="codigo-2fa" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required></div>
-      <p id="codigo-error" class="error" role="alert" hidden></p>
-      <button class="btn btn-primario btn-ancho" type="submit">Entrar</button>
-      <p class="chico">¿Cambiaste o perdiste el celular? Pedile a un administrador que te reinicie la verificación desde <b>Usuarios</b>.</p>
-      <a href="#" class="link-chico" data-salir-login>Salir</a>
-    </form>
   </section>
 
   <div id="app" hidden>

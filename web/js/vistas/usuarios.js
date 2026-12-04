@@ -1,4 +1,4 @@
-import { filas, guardar, recargar, config } from '../datos.js';
+import { filas, guardar, recargar } from '../datos.js';
 import { icono } from '../iconos.js';
 import { esc, dialogo, aviso, confirmar, fmtFechaHora, dispositivo } from '../util.js';
 import { app } from '../estado-app.js';
@@ -24,13 +24,13 @@ export default function usuarios(cont) {
     const ms = [...filas('miembros')].sort((a, b) => Number(b.activo) - Number(a.activo) || a.nombre.localeCompare(b.nombre));
     const datos = id => seg?.usuarios.find(u => u.user_id === id);
     const nombreDe = id => { const m = ms.find(x => x.user_id === id); return m?.nombre || m?.email || datos(id)?.email || 'Usuario borrado'; };
-    const sin2fa = ms.filter(m => m.activo && seg && !datos(m.user_id)?.tiene_2fa);
-    const exigir = config('exigir_2fa') === 'si';
+    const sesiones = (seg?.usuarios || []).flatMap(u => (u.sesiones || []).map(x => ({ ...x, user_id: u.user_id })))
+      .sort((a, b) => ((a.refreshed_at || a.updated_at || a.created_at) < (b.refreshed_at || b.updated_at || b.created_at) ? 1 : -1));
     // Ingresos: los que anota el CRM (con dispositivo) y los que guarda Supabase (incluye los anteriores)
     const vistos = new Set();
     const ingresos = [
-      ...(seg?.ingresos || []).map(i => ({ user_id: i.user_id, fecha: i.fecha, ip: i.ip, disp: dispositivo(i.agente), con_2fa: i.con_2fa })),
-      ...(seg?.logins || []).filter(l => l.accion === 'login').map(l => ({ user_id: l.user_id, fecha: l.fecha, ip: l.ip, disp: '', con_2fa: null })),
+      ...(seg?.ingresos || []).map(i => ({ user_id: i.user_id, fecha: i.fecha, ip: i.ip, disp: dispositivo(i.agente) })),
+      ...(seg?.logins || []).filter(l => l.accion === 'login').map(l => ({ user_id: l.user_id, fecha: l.fecha, ip: l.ip, disp: '' })),
     ].sort((a, b) => (a.fecha < b.fecha ? 1 : -1))
       .filter(i => { const k = `${i.user_id}|${i.ip}|${String(i.fecha).slice(0, 15)}`; if (vistos.has(k)) return false; vistos.add(k); return true; });
     // IP que esa persona nunca habia usado antes (para mirar con atencion)
@@ -59,27 +59,29 @@ export default function usuarios(cont) {
               <option value="admin" ${m.rol === 'admin' ? 'selected' : ''}>Administrador</option></select></td>
             <td data-e="Activo"><label class="check"><input type="checkbox" data-campo="activo" ${m.activo ? 'checked' : ''} ${yo ? 'disabled' : ''}> Activo</label></td>
             <td data-e="Seguridad">${!seg ? '<small>…</small>' : `
-              <span class="etiqueta ${d?.tiene_2fa ? 'etiqueta-verde' : 'etiqueta-naranja'}">${d?.tiene_2fa ? 'Con código' : 'Sin código'}</span>
-              <small class="linea-abajo">${ses} sesión${ses === 1 ? '' : 'es'} abierta${ses === 1 ? '' : 's'}${d?.ultimo_ingreso ? ` · entró ${esc(fmtFechaHora(d.ultimo_ingreso))}` : ''}</small>`}</td>
+              <small>${ses} sesión${ses === 1 ? '' : 'es'} abierta${ses === 1 ? '' : 's'}${d?.ultimo_ingreso ? ` · entró ${esc(fmtFechaHora(d.ultimo_ingreso))}` : ''}</small>`}</td>
             <td><div class="acciones-fila">
               <button class="btn btn-chico" data-clave="${m.user_id}">${icono('clave')} Nueva contraseña</button>
               ${!yo && ses ? `<button class="btn btn-chico" data-cerrar="${m.user_id}">${icono('cerrar')} Cerrar sesiones</button>` : ''}
-              ${!yo && d?.tiene_2fa ? `<button class="btn btn-chico" data-reiniciar="${m.user_id}">Reiniciar código</button>` : ''}
             </div></td>
           </tr>`;
         }).join('')}</tbody></table></div>
-      <p class="chico">¿Alguien se olvidó la contraseña? Tocá <b>Nueva contraseña</b> en su fila y pasásela. ¿Cambió o perdió el celular? Tocá <b>Reiniciar código</b>: la próxima vez que entre lo vuelve a activar.</p>
+      <p class="chico">¿Alguien se olvidó la contraseña? Tocá <b>Nueva contraseña</b> en su fila y pasásela.</p>
 
       <section class="tarjeta">
-        <h2>Verificación en dos pasos</h2>
+        <h2>Sesiones abiertas ahora</h2>
         ${errorSeg ? `<p class="error">${esc(errorSeg)}</p>` : ''}
-        <p class="chico">Además de la contraseña, cada persona entra con un código de su celular (app Google Authenticator).
-          Quien ya la activó no puede entrar solo con la contraseña. Cada uno la activa la primera vez que entra.</p>
-        ${seg ? (sin2fa.length
-          ? `<p class="nota">Todavía no la activaron: <b>${sin2fa.map(m => esc(m.nombre || m.email)).join(', ')}</b>. La activan la próxima vez que entren.</p>`
-          : '<p class="nota bueno">Todos los usuarios activos ya la tienen activada.</p>') : ''}
-        <label class="check"><input type="checkbox" id="exigir" ${exigir ? 'checked' : ''}>
-          <span><b>Exigirla a todos</b>: quien no la activó no ve ningún dato, ni siquiera con la contraseña correcta. Recomendado.</span></label>
+        <p class="chico">Cada dispositivo donde alguien tiene el CRM abierto (o quedó conectado). Si hay uno que esa persona no reconoce,
+          tocá <b>Cerrar sesiones</b> en su fila de arriba y cambiale la contraseña.</p>
+        ${!seg ? '<p class="chico">Cargando…</p>' : sesiones.length ? `<div class="tabla-cont"><table class="tabla tabla-sesiones">
+          <thead><tr><th>Usuario</th><th>Dispositivo</th><th>IP</th><th>Abierta desde</th><th>Última actividad</th></tr></thead>
+          <tbody>${sesiones.map(x => `<tr>
+            <td data-e="Usuario">${esc(nombreDe(x.user_id))}${x.id === seg.sesion_actual ? ' <span class="pastilla">Vos, acá</span>' : ''}</td>
+            <td data-e="Dispositivo">${esc(dispositivo(x.user_agent))}</td>
+            <td data-e="IP">${esc(x.ip || '?')}</td>
+            <td data-e="Abierta desde">${esc(fmtFechaHora(x.created_at))}</td>
+            <td data-e="Última actividad">${esc(fmtFechaHora(x.refreshed_at || x.updated_at || x.created_at))}</td>
+          </tr>`).join('')}</tbody></table></div>` : '<p class="chico">No hay sesiones abiertas.</p>'}
       </section>
 
       <section class="tarjeta">
@@ -91,38 +93,20 @@ export default function usuarios(cont) {
           <tbody>${ingresos.slice(0, 150).map(i => `<tr>
             <td data-e="Fecha">${esc(fmtFechaHora(i.fecha))}</td>
             <td data-e="Usuario">${esc(nombreDe(i.user_id))}</td>
-            <td data-e="Dispositivo">${esc(i.disp || '—')}${i.con_2fa ? ' <small>· con código</small>' : ''}</td>
+            <td data-e="Dispositivo">${esc(i.disp || '—')}</td>
             <td data-e="IP">${esc(i.ip || '?')}${i.nueva ? ' <span class="etiqueta etiqueta-rojo">IP nueva</span>' : ''}</td>
           </tr>`).join('')}</tbody></table></div>` : '<p class="chico">Todavía no hay ingresos registrados.</p>'}
       </section>`;
 
     cont.querySelector('#nuevo').onclick = nuevo;
     cont.querySelector('#refrescar').onclick = cargarSeguridad;
-    cont.querySelector('#exigir').onchange = async e => {
-      if (e.target.checked && sin2fa.length && !(await confirmar(`${sin2fa.map(m => m.nombre || m.email).join(', ')} todavía no la activ${sin2fa.length === 1 ? 'ó' : 'aron'}: hasta que entren y la activen no van a ver datos. ¿Exigirla igual?`, 'Exigir'))) {
-        e.target.checked = false;
-        return;
-      }
-      guardar('config', { clave: 'exigir_2fa', valor: e.target.checked ? 'si' : 'no' });
-      aviso(e.target.checked ? 'Listo: la verificación en dos pasos es obligatoria para todos' : 'La verificación ya no es obligatoria para quien no la activó');
-    };
     for (const b of cont.querySelectorAll('[data-clave]')) b.onclick = () => nuevaClave(b.dataset.clave);
     for (const b of cont.querySelectorAll('[data-cerrar]')) {
       b.onclick = async () => {
-        if (!(await confirmar(`¿Cerrar todas las sesiones de ${nombreDe(b.dataset.cerrar)}? Va a tener que volver a entrar con contraseña y código.`, 'Cerrar sesiones'))) return;
+        if (!(await confirmar(`¿Cerrar todas las sesiones de ${nombreDe(b.dataset.cerrar)}? Va a tener que volver a entrar con su contraseña.`, 'Cerrar sesiones'))) return;
         try {
           const n = await app.motor.cerrarSesiones(b.dataset.cerrar);
           aviso(`Listo: se cerraron ${n} sesión${n === 1 ? '' : 'es'}`);
-          cargarSeguridad();
-        } catch (e) { aviso(explicarError(e), 'error', 8000); }
-      };
-    }
-    for (const b of cont.querySelectorAll('[data-reiniciar]')) {
-      b.onclick = async () => {
-        if (!(await confirmar(`¿Reiniciar el código de ${nombreDe(b.dataset.reiniciar)}? Se le cierran las sesiones y la próxima vez que entre escanea un código QR nuevo con su celular.`, 'Reiniciar'))) return;
-        try {
-          await app.motor.quitarMFA(b.dataset.reiniciar);
-          aviso('Listo: va a activar el código de nuevo al entrar');
           cargarSeguridad();
         } catch (e) { aviso(explicarError(e), 'error', 8000); }
       };
@@ -168,7 +152,7 @@ export default function usuarios(cont) {
     const r = await dialogo({
       titulo: 'Nuevo usuario',
       aceptar: 'Crear usuario',
-      html: '<p class="chico">Usá su email real: así puede recuperar la contraseña por mail si se la olvida. Pasale el email y la contraseña a la persona. La primera vez que entre va a activar el código de su celular.</p>',
+      html: '<p class="chico">Usá su email real: así puede recuperar la contraseña por mail si se la olvida. Pasale el email y la contraseña a la persona.</p>',
       campos: [
         { nombre: 'nombre', etiqueta: 'Nombre', requerido: true },
         { nombre: 'email', etiqueta: 'Email (para entrar)', tipo: 'email', requerido: true },

@@ -65,30 +65,9 @@ export function crearMotor({ url, anonKey }) {
     // Cierra la sesion en TODOS los otros dispositivos (esta sigue abierta)
     async salirDeLosDemas() { await q(sb.auth.signOut({ scope: 'others' })); },
 
-    // ---- Verificacion en dos pasos (codigo de una app del celular) ----
-    // listo: ya puede ver datos; falta: 'codigo' (tiene que poner el codigo) o 'alta' (todavia no la activo)
-    async estadoMFA() {
-      const nivel = await q(sb.auth.mfa.getAuthenticatorAssuranceLevel());
-      const f = await q(sb.auth.mfa.listFactors());
-      const activos = (f.totp || []).filter(x => x.status === 'verified');
-      if (nivel.currentLevel === 'aal2') return { listo: true, activa: true, factorId: activos[0]?.id };
-      if (activos.length) return { listo: false, falta: 'codigo', factorId: activos[0].id };
-      return { listo: false, falta: 'alta' };
-    },
-    async altaMFA() {
-      // Si quedo un alta a medias (se cerro la pantalla sin poner el codigo), se borra y se empieza de nuevo
-      const f = await q(sb.auth.mfa.listFactors());
-      for (const x of (f.all || []).filter(x => x.status !== 'verified')) await q(sb.auth.mfa.unenroll({ factorId: x.id }));
-      const d = await q(sb.auth.mfa.enroll({ factorType: 'totp', issuer: 'Engel CRM', friendlyName: `Celular ${new Date().toISOString().slice(0, 16)}` }));
-      return { factorId: d.id, qr: d.totp.qr_code, secreto: d.totp.secret };
-    },
-    async verificarMFA(factorId, codigo) {
-      await q(sb.auth.mfa.challengeAndVerify({ factorId, code: String(codigo).replace(/\D/g, '') }));
-    },
     async registrarIngreso() { await q(sb.rpc('registrar_ingreso')); },
     async seguridad() { return q(sb.rpc('seguridad')); },
     async cerrarSesiones(userId) { return q(sb.rpc('cerrar_sesiones', { p_usuario: userId })); },
-    async quitarMFA(userId) { await q(sb.rpc('admin_quitar_2fa', { p_usuario: userId })); },
     async cambiarClave(clave) { await q(sb.auth.updateUser({ password: clave })); },
     // Crea un usuario sin cerrar la sesion del administrador
     async crearUsuario(email, clave) {

@@ -494,7 +494,7 @@ async function correr(viewport) {
   await page.fill('dialog input[name=clave]', 'nueva-12345');
   await page.click('dialog button[value=ok]');
   await page.waitForSelector('.aviso:has-text("Contraseña cambiada")');
-  await page.waitForSelector('#exigir');
+  await page.waitForSelector('.tabla-sesiones');
   assert.ok(await page.locator('.tabla-ingresos td:has-text("127.0.0.1")').count() >= 1, 'muestra los ingresos con IP');
 
   paso = 'mi cuenta: seguridad';
@@ -511,43 +511,7 @@ async function correr(viewport) {
   await ctx.close();
 }
 
-// Verificacion en dos pasos (simulada en modo prueba con ?demo&mfa; el codigo valido es 123456)
-async function dosPasos() {
-  const ctx = await navegador.newContext({ viewport: { width: 390, height: 844 } });
-  const page = await ctx.newPage();
-  cuidar(page);
-  paso = '2FA: alta obligatoria';
-  await page.goto(`${BASE}/index.html?demo&mfa`);
-  await page.fill('#email', 'a@b.com');
-  await page.fill('#clave', 'x');
-  await page.click('#form-login button');
-  await page.waitForSelector('#form-2fa-alta:not([hidden]) #qr-2fa[src^="data:image/svg"]');
-  assert.ok(await page.isHidden('#app'), 'sin el codigo no se ve el CRM');
-  assert.match(await page.textContent('#secreto-2fa'), /JBSW Y3DP/, 'muestra la clave para cargar a mano');
-  await page.screenshot({ path: 'tests/captura-2fa.png' });
-  await page.fill('#codigo-alta', '111111');
-  await page.waitForSelector('#alta-error:not([hidden])');
-  assert.ok(await page.isHidden('#app'), 'un codigo equivocado no entra');
-  await page.fill('#codigo-alta', '123 456');
-  await page.waitForSelector('#app:not([hidden])');
-
-  paso = '2FA: pide el codigo al volver a entrar';
-  await page.goto(`${BASE}/index.html?demo&mfa#/cuenta`);
-  await page.waitForSelector('.estado-2fa.ok');
-  await page.click('#salir');
-  await page.waitForSelector('#form-login:not([hidden])');
-  await page.fill('#email', 'a@b.com');
-  await page.fill('#clave', 'x');
-  await page.click('#form-login button');
-  await page.waitForSelector('#form-2fa-codigo:not([hidden])');
-  assert.ok(await page.isHidden('#app'));
-  await page.fill('#codigo-2fa', '123456');
-  await page.waitForSelector('#app:not([hidden])');
-  await ctx.close();
-}
-
 try {
-  await dosPasos();
   await correr({ width: 1280, height: 860 });
   await correr({ width: 375, height: 740 });
   assert.deepEqual(errores, [], `Errores en la página:\n${errores.join('\n')}`);

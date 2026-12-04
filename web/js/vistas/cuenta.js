@@ -38,9 +38,6 @@ export default function cuenta(cont) {
     const ingresos = d.ingresos.filter(i => i.user_id === app.usuario.userId).slice(0, 10);
     seg.innerHTML = `
       <h2>Seguridad</h2>
-      <p class="estado-2fa ${yo.tiene_2fa ? 'ok' : 'falta'}">${icono(yo.tiene_2fa ? 'ok' : 'alerta')}
-        <span>${yo.tiene_2fa ? '<b>Verificación en dos pasos activada.</b> Para entrar hace falta tu contraseña y el código de tu celular.'
-          : '<b>Verificación en dos pasos sin activar.</b> Se activa la próxima vez que entres.'}</span></p>
       <h3>Dónde está abierta tu sesión</h3>
       <ul class="lista-sesiones">${yo.sesiones.map(x => `<li>
           <span><b>${esc(dispositivo(x.user_agent))}</b>${x.id === d.sesion_actual ? ' <span class="pastilla">Este dispositivo</span>' : ''}</span>
@@ -50,7 +47,7 @@ export default function cuenta(cont) {
         <p class="chico">Si ves un dispositivo que no reconocés, cerrá las sesiones, cambiá la contraseña y avisale a un administrador.</p>` : ''}
       ${ingresos.length ? `<h3>Tus últimos ingresos</h3>
         <ul class="lista-sesiones">${ingresos.map(i => `<li><b>${esc(fmtFechaHora(i.fecha))}</b>
-          <small>${esc(dispositivo(i.agente))} · IP ${esc(i.ip || '?')}${i.con_2fa ? ' · con código' : ''}</small></li>`).join('')}</ul>` : ''}`;
+          <small>${esc(dispositivo(i.agente))} · IP ${esc(i.ip || '?')}</small></li>`).join('')}</ul>` : ''}`;
     seg.querySelector('#cerrar-otras')?.addEventListener('click', async () => {
       if (!(await confirmar(`¿Cerrar tu sesión en los otros ${otras.length} dispositivo${otras.length === 1 ? '' : 's'}? Vas a seguir conectado en este.`, 'Cerrar sesiones'))) return;
       try {

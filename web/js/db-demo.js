@@ -6,7 +6,6 @@ import { uuid } from './util.js';
 const CLAVE_DB = 'engel-demo-db';
 const CLAVE_ARCH = 'engel-demo-archivos';
 const USUARIO = { userId: '00000000-0000-4000-8000-000000000001', email: 'demo@engel.local' };
-const PROBAR_MFA = new URLSearchParams(location.search).has('mfa');
 
 function inicial() {
   return {
@@ -118,39 +117,22 @@ export function crearMotor() {
     usuarioDemo: USUARIO,
 
     async sesion() { return sesionGuardada() ? USUARIO : null; },
-    async entrar() { localStorage.setItem('engel-demo-sesion', '1'); sessionStorage.removeItem('engel-demo-aal2'); return USUARIO; },
-    async salir() { localStorage.removeItem('engel-demo-sesion'); sessionStorage.removeItem('engel-demo-aal2'); },
+    async entrar() { localStorage.setItem('engel-demo-sesion', '1'); return USUARIO; },
+    async salir() { localStorage.removeItem('engel-demo-sesion'); },
     async salirDeLosDemas() { /* en prueba hay un solo dispositivo */ },
-    // Verificacion en dos pasos: en prueba solo se simula con ?demo&mfa (codigo 123456)
-    async estadoMFA() {
-      if (!PROBAR_MFA) return { listo: true, activa: false };
-      if (sessionStorage.getItem('engel-demo-aal2')) return { listo: true, activa: true, factorId: 'demo' };
-      return localStorage.getItem('engel-demo-mfa') ? { listo: false, falta: 'codigo', factorId: 'demo' } : { listo: false, falta: 'alta' };
-    },
-    async altaMFA() {
-      const qr = `data:image/svg+xml;utf-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21"><rect width="21" height="21" fill="#fff"/><path d="M1 1h7v7H1zM13 1h7v7h-7zM1 13h7v7H1zM10 10h2v2h-2zM14 14h3v3h-3z"/></svg>')}`;
-      return { factorId: 'demo', qr, secreto: 'JBSWY3DPEHPK3PXP' };
-    },
-    async verificarMFA(factorId, codigo) {
-      if (String(codigo).replace(/\D/g, '') !== '123456') throw new Error('Invalid TOTP code entered');
-      localStorage.setItem('engel-demo-mfa', '1');
-      sessionStorage.setItem('engel-demo-aal2', '1');
-    },
     async registrarIngreso() {
       db.ingresos ||= [];
-      db.ingresos.unshift({ id: db.ingresos.length + 1, user_id: USUARIO.userId, fecha: new Date().toISOString(), ip: '127.0.0.1', agente: navigator.userAgent, con_2fa: !!sessionStorage.getItem('engel-demo-aal2') });
+      db.ingresos.unshift({ id: db.ingresos.length + 1, user_id: USUARIO.userId, fecha: new Date().toISOString(), ip: '127.0.0.1', agente: navigator.userAgent });
       grabar();
     },
     async seguridad() {
       return {
         usuarios: db.miembros.map(m => ({ user_id: m.user_id, email: m.email, ultimo_ingreso: m.user_id === USUARIO.userId ? new Date().toISOString() : null,
-          tiene_2fa: m.user_id === USUARIO.userId && !!localStorage.getItem('engel-demo-mfa'),
-          sesiones: m.user_id === USUARIO.userId ? [{ id: 'demo-sesion', created_at: new Date().toISOString(), refreshed_at: new Date().toISOString(), ip: '127.0.0.1', user_agent: navigator.userAgent, aal: 'aal2' }] : [] })),
+          sesiones: m.user_id === USUARIO.userId ? [{ id: 'demo-sesion', created_at: new Date().toISOString(), refreshed_at: new Date().toISOString(), ip: '127.0.0.1', user_agent: navigator.userAgent }] : [] })),
         ingresos: db.ingresos || [], logins: [], sesion_actual: 'demo-sesion',
       };
     },
     async cerrarSesiones() { return 0; },
-    async quitarMFA() { localStorage.removeItem('engel-demo-mfa'); },
     async cambiarClave() { /* en prueba no hay contraseñas */ },
     recuperando: false,
     async pedirRecuperacion() { /* en prueba no se mandan mails */ },
