@@ -5,6 +5,7 @@ import { DOC_ITEMS, DOC_ESTADOS } from './constantes.js';
 import {
   esc, debounce, fmtNum, leerNum, normDominio, fmtDominio, aviso, uuid, achicarImagen,
   nombreArchivoSeguro, cargarJSZip, descargarBlob, confirmar, $$, enParalelo,
+  fmtFecha, fechaLarga, leerFecha, hoy, MESES,
 } from './util.js';
 import { etiquetaHTML } from './negocio.js';
 import { explicarError } from './db.js';
@@ -43,7 +44,16 @@ function campoHTML(fila, f) {
       input = `<input ${comun} inputmode="numeric" maxlength="4" value="${esc(v ?? '')}">`;
       break;
     case 'date':
-      input = `<input ${comun} type="date" value="${esc(v ?? '')}">`;
+      // Fecha siempre en español (dd/mm/aaaa), sin depender del idioma del navegador.
+      // El valor real (aaaa-mm-dd) va en un campo oculto con data-c.
+      input = `<div class="fecha-campo">
+        <input type="hidden" data-c="${f.c}" data-t="date" value="${esc(v ?? '')}">
+        <div class="fecha-fila">
+          <input id="${id}" class="fecha-texto" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="dd/mm/aaaa" value="${esc(fmtFecha(v))}">
+          <button type="button" class="btn btn-icono fecha-btn" aria-label="Elegir en el calendario" title="Elegir en el calendario">${icono('calendario')}</button>
+        </div>
+        <small class="fecha-larga">${esc(fechaLarga(v))}</small>
+      </div>`;
       break;
     default: {
       const lista = f.lista ? `list="${id}-l"` : '';
@@ -98,8 +108,122 @@ export function refrescarCampos(cont, fila) {
     const t = el.dataset.t;
     if (t === 'checkbox') el.checked = !!v;
     else if (t === 'num' || t === 'plata') el.value = fmtNum(v);
+    else if (t === 'date') mostrarFecha(el.closest('.fecha-campo'), v ?? '', false);
     else el.value = v ?? '';
   }
+}
+
+// ---------------------------------------------------------------------
+// Campo de fecha en español con calendario propio
+// ---------------------------------------------------------------------
+function mostrarFecha(campo, iso, avisar) {
+  if (!campo) return;
+  const oculto = campo.querySelector('[data-c]');
+  const texto = campo.querySelector('.fecha-texto');
+  const cambio = oculto.value !== iso;
+  oculto.value = iso;
+  if (texto !== document.activeElement || avisar) texto.value = fmtFecha(iso);
+  campo.querySelector('.fecha-larga').textContent = fechaLarga(iso);
+  if (avisar && cambio) {
+    oculto.dispatchEvent(new Event('input', { bubbles: true }));
+    oculto.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+}
+
+function cerrarCalendarios() {
+  for (const c of $$('.fecha-calendario')) c.remove();
+}
+
+function dibujarCalendario(cal, campo) {
+  const elegida = campo.querySelector('[data-c]').value;
+  const [a, m] = cal.dataset.mes.split('-').map(Number);
+  const vacios = (new Date(a, m - 1, 1).getDay() + 6) % 7; // la semana empieza el lunes
+  const diasMes = new Date(a, m, 0).getDate();
+  const hoyIso = hoy();
+  const celdas = [];
+  for (let i = 0; i < vacios; i++) celdas.push('<span></span>');
+  for (let d = 1; d <= diasMes; d++) {
+    const iso = `${a}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    celdas.push(`<button type="button" data-dia="${iso}" class="${iso === elegida ? 'elegido' : ''} ${iso === hoyIso ? 'es-hoy' : ''}"
+      aria-label="${esc(fechaLarga(iso, false))}">${d}</button>`);
+  }
+  cal.innerHTML = `
+    <div class="cal-cabecera">
+      <button type="button" class="btn btn-icono" data-mover="-1" aria-label="Mes anterior">${icono('izquierda')}</button>
+      <b>${MESES[m - 1]} ${a}</b>
+      <button type="button" class="btn btn-icono" data-mover="1" aria-label="Mes siguiente">${icono('derecha')}</button>
+    </div>
+    <div class="cal-dias">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => `<span>${x}</span>`).join('')}${celdas.join('')}</div>
+    <div class="cal-pie">
+      <button type="button" class="btn btn-chico" data-dia="${hoyIso}">Hoy</button>
+      <button type="button" class="btn btn-chico" data-dia="">Borrar</button>
+    </div>`;
+}
+
+function abrirCalendario(campo) {
+  const yaAbierto = campo.querySelector('.fecha-calendario');
+  cerrarCalendarios();
+  if (yaAbierto) return;
+  const cal = document.createElement('div');
+  cal.className = 'fecha-calendario';
+  cal.setAttribute('role', 'dialog');
+  cal.setAttribute('aria-label', 'Calendario');
+  cal.dataset.mes = (campo.querySelector('[data-c]').value || hoy()).slice(0, 7);
+  campo.appendChild(cal);
+  dibujarCalendario(cal, campo);
+  (cal.querySelector('.elegido') || cal.querySelector('.es-hoy') || cal.querySelector('[data-dia]'))?.focus();
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', e => {
+    const campo = e.target.closest('.fecha-campo');
+    if (!campo) { cerrarCalendarios(); return; }
+    if (e.target.closest('.fecha-btn')) { abrirCalendario(campo); return; }
+    const cal = e.target.closest('.fecha-calendario');
+    if (!cal) return;
+    const mover = e.target.closest('[data-mover]');
+    if (mover) {
+      const [a, m] = cal.dataset.mes.split('-').map(Number);
+      const f = new Date(a, m - 1 + Number(mover.dataset.mover), 1);
+      cal.dataset.mes = `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}`;
+      dibujarCalendario(cal, campo);
+      return;
+    }
+    const dia = e.target.closest('[data-dia]');
+    if (dia) {
+      mostrarFecha(campo, dia.dataset.dia, true);
+      cerrarCalendarios();
+      campo.querySelector('.fecha-btn').focus();
+    }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && e.target.closest?.('.fecha-calendario')) {
+      e.preventDefault(); e.stopPropagation();
+      const campo = e.target.closest('.fecha-campo');
+      cerrarCalendarios();
+      campo.querySelector('.fecha-btn').focus();
+    }
+    // Enter en el texto de la fecha: la confirma (sin mandar el formulario)
+    if (e.key === 'Enter' && e.target.classList?.contains('fecha-texto')) {
+      e.preventDefault();
+      e.target.blur();
+    }
+  }, true);
+  document.addEventListener('change', e => {
+    if (!e.target.classList?.contains('fecha-texto')) return;
+    e.stopPropagation(); // el texto visible no se guarda: se guarda el campo oculto
+    const campo = e.target.closest('.fecha-campo');
+    const iso = leerFecha(e.target.value);
+    if (iso === undefined) {
+      aviso('No entendí la fecha. Escribila como día/mes/año, por ejemplo 3/1/2027, o elegila en el calendario.', 'error', 7000);
+      mostrarFecha(campo, campo.querySelector('[data-c]').value, true);
+      return;
+    }
+    mostrarFecha(campo, iso ?? '', true);
+  }, true);
+  document.addEventListener('input', e => {
+    if (e.target.classList?.contains('fecha-texto')) e.stopPropagation();
+  }, true);
 }
 
 // Vuelve a dibujar una seccion solo si el usuario no esta escribiendo en ella

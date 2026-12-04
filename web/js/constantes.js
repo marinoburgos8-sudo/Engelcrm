@@ -1,4 +1,31 @@
-export const TIPOS = { auto: 'Auto', camioneta: 'Camioneta / SUV', utilitario: 'Utilitario', moto: 'Moto' };
+// Tipos de vehiculo. "Auto" y "Camioneta" son generales (carroceria sin especificar);
+// los demas son su detalle: quien busca "Auto" acepta un hatchback o un sedan, pero
+// quien busca "Sedán" no acepta un hatchback.
+export const TIPOS = {
+  auto: 'Auto', hatchback: 'Hatchback', sedan: 'Sedán', rural: 'Rural / Station wagon', monovolumen: 'Monovolumen', coupe: 'Coupé / Convertible',
+  camioneta: 'Camioneta', suv: 'SUV', pickup: 'Pick-up',
+  utilitario: 'Utilitario', moto: 'Moto',
+};
+export const FAMILIA_TIPO = { hatchback: 'auto', sedan: 'auto', rural: 'auto', monovolumen: 'auto', coupe: 'auto', suv: 'camioneta', pickup: 'camioneta' };
+export const familiaTipo = t => FAMILIA_TIPO[t] || t;
+// Opciones para elegir el tipo: "para buscar" (interesado que compra) o de un vehiculo concreto
+export function opcionesTipo(paraBuscar = false) {
+  const o = paraBuscar ? { '': 'Cualquiera' } : {};
+  for (const [k, t] of Object.entries(TIPOS)) {
+    if (k === 'auto') o[k] = paraBuscar ? 'Auto (cualquiera)' : 'Auto (sin especificar)';
+    else if (k === 'camioneta') o[k] = paraBuscar ? 'Camioneta (pick-up o SUV)' : 'Camioneta (sin especificar)';
+    else o[k] = FAMILIA_TIPO[k] ? `${TIPOS[FAMILIA_TIPO[k]]} · ${t}` : t;
+  }
+  return o;
+}
+// Compara el tipo buscado con el del vehiculo: 'si', 'no' o 'sin dato'
+// ('sin dato' = el vehiculo esta cargado como "Auto" a secas y se busca un sedan, por ejemplo)
+export function compararTipo(buscado, real) {
+  if (!buscado || buscado === real) return 'si';
+  if (familiaTipo(real) === buscado) return 'si';
+  if (familiaTipo(buscado) === real) return 'sin dato';
+  return 'no';
+}
 export const COMBUSTIBLES = ['Nafta', 'Diésel', 'GNC', 'Nafta/GNC', 'Híbrido', 'Eléctrico'];
 export const TRANSMISIONES = ['Manual', 'Automática'];
 export const MONEDAS = { ARS: '$', USD: 'US$' };

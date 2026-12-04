@@ -74,7 +74,7 @@ const cuidar = p => {
 };
 
 async function correr(viewport) {
-  const ctx = await navegador.newContext({ viewport, deviceScaleFactor: 1 });
+  const ctx = await navegador.newContext({ viewport, deviceScaleFactor: 1, locale: 'en-US' }); // navegador en ingles: las fechas igual en español
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
   await ctx.route(/wa\.me/, r => r.fulfill({ body: 'whatsapp' }));
   const page = await ctx.newPage();
@@ -174,6 +174,39 @@ async function correr(viewport) {
   await page.click('main h1');
   await guardado();
 
+  paso = 'volver a contactar';
+  const proximo = () => page.evaluate(() => JSON.parse(localStorage.getItem('engel-demo-db')).interesados.find(i => i.nombre === 'Carlos Pérez').proximo_contacto);
+  const enDias = n => { const d = new Date(); d.setDate(d.getDate() + n); return d; };
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const ddmm = d => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+  for (const [boton, n] of [['En 1 semana', 7], ['En 1 mes', 30], ['Contactar en 2 días', 2]]) {
+    await page.click(`button[data-dias]:has-text("${boton}")`);
+    await page.waitForFunction(v => document.querySelector('#f-contacto .fecha-texto').value === v, ddmm(enDias(n)));
+    await guardado();
+    assert.equal(await proximo(), iso(enDias(n)), `${boton} guarda la fecha`);
+    assert.match(await page.textContent('#f-contacto .fecha-larga'), new RegExp(`en ${n} días`));
+  }
+  assert.match(await page.textContent('#avisos .aviso:has-text("Volver a contactar") >> nth=-1'), /Volver a contactar: (lunes|martes|miércoles|jueves|viernes|sábado|domingo) \d+ de \p{L}+ de \d{4}/u);
+  // Escribir la fecha a mano (dd/mm/aaaa) y elegirla en el calendario en español
+  await page.fill('#f-contacto .fecha-texto', '3/1/2027');
+  await page.keyboard.press('Tab');
+  await guardado();
+  assert.equal(await proximo(), '2027-01-03');
+  assert.match(await page.textContent('#f-contacto .fecha-larga'), /^domingo 3 de enero de 2027/);
+  await page.click('#f-contacto .fecha-btn');
+  await page.waitForSelector('.fecha-calendario b:has-text("enero 2027")');
+  await page.click('.fecha-calendario [data-mover="1"]');
+  await page.waitForSelector('.fecha-calendario b:has-text("febrero 2027")');
+  await page.click('.fecha-calendario [data-dia="2027-02-15"]');
+  await guardado();
+  assert.equal(await proximo(), '2027-02-15');
+  assert.equal(await page.inputValue('#f-contacto .fecha-texto'), '15/02/2027');
+  await page.fill('#f-contacto .fecha-texto', '45/13/2027');
+  await page.keyboard.press('Tab');
+  await page.waitForSelector('.aviso:has-text("No entendí la fecha")');
+  assert.equal(await proximo(), '2027-02-15', 'una fecha mal escrita no se guarda');
+  assert.equal(await page.inputValue('#f-contacto .fecha-texto'), '15/02/2027');
+
   paso = 'alguien quiere vender';
   await enMenu('Interesados');
   await page.click('#nuevo');
@@ -255,7 +288,9 @@ async function correr(viewport) {
   await page.waitForSelector('.auto-elegido:has-text("Toyota Corolla")');
   assert.equal(await page.locator('#buscar-auto').count(), 0, 'desde la ficha no se vuelve a elegir el auto');
   await page.fill('[data-c=cliente_nombre]', 'Laura Gómez');
-  await page.fill('[data-c=fecha_entrega]', '2020-01-01');
+  await page.fill('.fecha-campo:has([data-c=fecha_entrega]) .fecha-texto', '01/01/2020');
+  await page.keyboard.press('Tab');
+  assert.equal(await page.inputValue('[data-c=fecha_entrega]'), '2020-01-01');
   await page.click('#mas-perm');
   await page.fill('.permuta-nueva [data-c=dominio]', 'abc123');
   await page.fill('.permuta-nueva [data-c=marca]', 'ford');
@@ -408,7 +443,7 @@ async function correr(viewport) {
   assert.equal(await page.inputValue('[data-c=modelo]'), 'Mamut Box Refrigerado');
   assert.equal(await page.inputValue('[data-c=anio]'), '2023');
   assert.equal(await page.inputValue('[data-c=km]'), '82.000');
-  assert.equal(await page.inputValue('[data-c=tipo]'), 'camioneta');
+  assert.equal(await page.inputValue('[data-c=tipo]'), 'pickup', 'PICK UP del archivo queda como Pick-up');
   assert.equal(await page.inputValue('[data-c=combustible]'), 'Nafta');
   assert.equal(await page.inputValue('[data-c=transmision]'), 'Manual');
   assert.equal(await page.inputValue('[data-c=color]'), 'Blanco');

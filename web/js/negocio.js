@@ -1,6 +1,6 @@
 // Reglas del negocio que usan varias pantallas.
 import { filas, porId, config } from './datos.js';
-import { DOC_ITEMS, INTERESADO_ACTIVOS, TIPOS } from './constantes.js';
+import { DOC_ITEMS, INTERESADO_ACTIVOS, TIPOS, compararTipo, familiaTipo } from './constantes.js';
 import { fmtDominio, fmtKm, fmtPlata, normTexto, normDominio, esc, hoy } from './util.js';
 import { clave, marcaCanonica, marcaEnTexto, separarModelo, esFamilia, marcaPorModelo, tipoPorModelo } from './marcas.js';
 
@@ -118,13 +118,15 @@ export function evaluar(i, v) {
   const enTexto = !v.marca ? marcaEnTexto(textoAuto) : null;
   const marcaAuto = v.marca ? marcaCanonica(v.marca) : enTexto?.marca || marcaPorModelo(textoAuto);
   const modeloAuto = enTexto ? enTexto.resto : textoAuto;
-  // Tipo: si el interesado eligio uno, el vehiculo TIENE que ser de ese tipo.
+  // Tipo: si el interesado eligio uno, el vehiculo TIENE que ser de ese tipo
+  // ("Auto" acepta hatchback, sedan, etc.; "Sedán" no acepta un hatchback).
   // Si el auto quedo como "Auto" (el valor por defecto) pero el modelo es una moto,
-  // un utilitario o una camioneta conocida, manda el modelo.
+  // un utilitario, una camioneta o una carroceria conocida, manda el modelo.
   if (i.b_tipo) {
     const tipoAuto = tipoDeVehiculo(v, marcaAuto, modeloAuto);
-    if (tipoAuto !== i.b_tipo) return { base: false, detalles: [{ criterio: 'Tipo', estado: 'no', texto: TIPOS[tipoAuto] || '' }], puntaje: 0 };
-    nota('Tipo', 'si');
+    const r = compararTipo(i.b_tipo, tipoAuto);
+    if (r === 'no') return { base: false, detalles: [{ criterio: 'Tipo', estado: 'no', texto: TIPOS[tipoAuto] || '' }], puntaje: 0 };
+    nota('Tipo', r);
   }
   let base = true;
   if (i.b_marca) {
@@ -174,8 +176,12 @@ const coincideDatos = (i, v) => evaluar(i, v).base;
 // Tipo real del vehiculo: el cargado, salvo que diga "Auto" y el modelo indique otra cosa
 export function tipoDeVehiculo(v, marca = v.marca, modelo = v.modelo) {
   const cargado = v.tipo || 'auto';
-  if (cargado !== 'auto') return cargado;
-  return tipoPorModelo(marca, separarModelo(marca, modelo).modelo) || 'auto';
+  if (cargado !== 'auto' && cargado !== 'camioneta') return cargado;
+  const segunModelo = tipoPorModelo(marca, separarModelo(marca, modelo).modelo);
+  if (!segunModelo) return cargado;
+  // "Camioneta" sin especificar solo se precisa como pick-up o SUV
+  if (cargado === 'camioneta') return familiaTipo(segunModelo) === 'camioneta' ? segunModelo : cargado;
+  return segunModelo;
 }
 
 // Variantes que son OTRO vehiculo aunque compartan el nombre (ej. Corolla Cross no es un Corolla)

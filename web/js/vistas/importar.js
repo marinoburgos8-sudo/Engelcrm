@@ -168,7 +168,14 @@ function fecha(v) {
 const tipo = v => {
   const n = norm(v);
   if (/\bmoto(cicleta)?s?\b|cuatriciclo/.test(n)) return 'moto';
-  if (/camioneta|suv|pick/.test(n)) return 'camioneta';
+  if (/pick ?up|\bpick\b/.test(n)) return 'pickup';
+  if (/\bsuv\b|todo ?terreno|crossover/.test(n)) return 'suv';
+  if (/camioneta|4x4/.test(n)) return 'camioneta';
+  if (/hatch|\b[35] ?p(uertas|tas)?\b/.test(n)) return 'hatchback';
+  if (/sedan|\b4 ?p(uertas|tas)?\b/.test(n)) return 'sedan';
+  if (/rural|station|familiar|wagon/.test(n)) return 'rural';
+  if (/monovolumen|minivan/.test(n)) return 'monovolumen';
+  if (/coupe|cabrio|convertible|descapotable/.test(n)) return 'coupe';
   if (/utilitario|furgon/.test(n)) return 'utilitario';
   return 'auto';
 };
@@ -310,7 +317,7 @@ function convertir(dato, mapa) {
   // Tipo: mira todas las columnas "tipo..." (ej. Gala tiene "AUTOMOVIL" y "PICK UP")
   const tipos = Object.entries(dato).filter(([k]) => /^tipo/.test(norm(k)) && !/ingreso|traccion/.test(norm(k))).map(([, x]) => x).join(' ');
   const tipoTxt = norm(`${val('tipo')} ${tipos}`);
-  const tipoFinal = /pick ?up|suv|camioneta|4x4/.test(tipoTxt) ? 'camioneta' : tipo(tipoTxt || fila);
+  const tipoFinal = tipo(tipoTxt || fila);
   const extra = [val('vin') && `VIN: ${val('vin')}`, val('codigo') && `Código de stock: ${val('codigo')}`].filter(Boolean);
   const v = {
     dominio,

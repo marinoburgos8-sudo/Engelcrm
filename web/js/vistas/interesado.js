@@ -1,8 +1,8 @@
 import { porId, borrar, guardar, config, filas } from '../datos.js';
 import { icono } from '../iconos.js';
-import { esc, linkWhatsApp, confirmar, sumarDias, hoy, copiar, aviso, uuid, dialogo } from '../util.js';
+import { esc, linkWhatsApp, confirmar, sumarDias, hoy, copiar, aviso, uuid, dialogo, fechaLarga } from '../util.js';
 import {
-  INTERESADO_ESTADOS, INTERESADO_TIPOS, ORIGENES, TIPOS, COMBUSTIBLES, TRANSMISIONES, estadoInteresado,
+  INTERESADO_ESTADOS, INTERESADO_TIPOS, ORIGENES, opcionesTipo, COMBUSTIBLES, TRANSMISIONES, estadoInteresado,
 } from '../constantes.js';
 import { etiquetaHTML,
   autosPara, oferentesPara, compradoresPara, tieneBusqueda, linkCatalogo, interesadoActivo, esOferente,
@@ -38,7 +38,7 @@ export default function interesado(cont, [id]) {
       <section class="tarjeta"><h2>Auto que ofrece</h2>
         <p class="chico">Cargá lo que sepas: con marca y modelo ya se puede cruzar con los compradores.</p>
         <div id="f-auto">${camposHTML(i0, [
-          { c: 'v_tipo', e: 'Tipo', tipo: 'select', opciones: TIPOS },
+          { c: 'v_tipo', e: 'Tipo', tipo: 'select', opciones: opcionesTipo() },
           { c: 'v_marca', e: 'Marca', placeholder: 'Ej: Toyota' },
           { c: 'v_modelo', e: 'Modelo', placeholder: 'Ej: Corolla' },
           { c: 'v_version', e: 'Versión (opcional)', placeholder: 'Ej: XEI 2.0' },
@@ -56,7 +56,7 @@ export default function interesado(cont, [id]) {
       <section class="tarjeta"><h2>¿Qué busca?</h2>
         <p class="chico">Todo es opcional: completá solo lo que le importa. Se cruza solo con el stock y con la gente que quiere vender.</p>
         <div id="f-busca">${camposHTML(i0, [
-          { c: 'b_tipo', e: 'Tipo', tipo: 'select', opciones: { '': 'Cualquiera', ...TIPOS } },
+          { c: 'b_tipo', e: 'Tipo', tipo: 'select', opciones: opcionesTipo(true) },
           { c: 'b_marca', e: 'Marca', placeholder: 'Ej: Toyota' },
           { c: 'b_modelo', e: 'Modelo', placeholder: 'Ej: Hilux (la versión no hace falta)' },
           { c: 'b_anio_desde', e: 'Año desde', tipo: 'anio' },
@@ -156,8 +156,10 @@ export default function interesado(cont, [id]) {
   fContacto.parentElement.addEventListener('click', e => {
     const b = e.target.closest('[data-dias]');
     if (!b) return;
-    guardar('interesados', { id, proximo_contacto: sumarDias(hoy(), Number(b.dataset.dias)) });
+    const fecha = sumarDias(hoy(), Number(b.dataset.dias));
+    guardar('interesados', { id, proximo_contacto: fecha });
     refrescarCampos(fContacto, porId('interesados', id));
+    aviso(`Volver a contactar: ${fechaLarga(fecha)}`, 'ok', 5000);
   });
   cont.querySelector('#borrar').onclick = async () => {
     const i = porId('interesados', id);

@@ -614,3 +614,30 @@ main > h1 + p.chico, .cabecera + p.chico { margin-top: -8px; margin-bottom: 20px
 .lista-sesiones li { display: grid; gap: .15rem; padding: .6rem .8rem; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie-2); }
 .lista-sesiones small { color: var(--texto-3); }
 .pastilla { font-size: .72rem; font-weight: 600; color: var(--verde); background: var(--verde-fondo); border: 1px solid var(--verde-borde); padding: .05rem .5rem; border-radius: 99px; margin-left: .3rem; }
+
+/* ---------------------------------------------------------------------
+   Campo de fecha en español con calendario
+   --------------------------------------------------------------------- */
+.fecha-campo { position: relative; display: flex; flex-direction: column; gap: .3rem; }
+.fecha-fila { display: flex; gap: .4rem; }
+.fecha-fila .fecha-texto { flex: 1; min-width: 0; }
+.btn-icono { padding: .45rem .6rem; }
+.fecha-larga { font-size: .8rem; color: var(--texto-2); min-height: 1em; }
+.fecha-larga:empty { display: none; }
+.fecha-calendario {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 60; width: 18.5rem; max-width: calc(100vw - 32px);
+  padding: .6rem; background: var(--superficie); border: 1px solid var(--borde-fuerte); border-radius: var(--radio);
+  box-shadow: var(--sombra-md);
+}
+.cal-cabecera { display: flex; align-items: center; justify-content: space-between; gap: .4rem; margin-bottom: .4rem; }
+.cal-cabecera b { text-transform: capitalize; }
+.cal-dias { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.cal-dias > span { font-size: .75rem; color: var(--texto-3); padding: .2rem 0; }
+.cal-dias button {
+  min-height: 34px; border: 1px solid transparent; border-radius: var(--radio-sm); background: none; color: var(--texto);
+  font: inherit; font-size: .9rem; cursor: pointer;
+}
+.cal-dias button:hover { background: var(--superficie-2); }
+.cal-dias button.es-hoy { border-color: var(--borde-fuerte); font-weight: 600; }
+.cal-dias button.elegido { background: var(--primario); color: var(--primario-texto); }
+.cal-pie { display: flex; justify-content: space-between; margin-top: .5rem; }
