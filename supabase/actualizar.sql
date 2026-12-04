@@ -24,24 +24,16 @@ create table if not exists public.miembros (
   creado  timestamptz not null default now()
 );
 
--- ¿La sesion que hace el pedido es valida?
---  1) Tiene que seguir existiendo: si un administrador la cerro (o se cambio la
---     contraseña), deja de servir en el acto, aunque alguien se haya copiado el token.
---  2) Verificacion en dos pasos: quien la activo SOLO entra con el codigo del celular
---     (con la contraseña sola no ve nada). Si "exigir_2fa" esta en 'si', nadie
---     entra sin ella.
+-- ¿La sesion que hace el pedido sigue abierta? Si un administrador la cerro
+-- (o desactivo a la persona, o le cambio la contraseña), deja de servir en el
+-- acto, aunque alguien se haya copiado el token de acceso.
 create or replace function public.sesion_valida() returns boolean
 language plpgsql stable security definer set search_path = public, auth as $$
-declare
-  c jsonb := coalesce(auth.jwt(), '{}'::jsonb);
-  sid uuid;
+declare sid uuid;
 begin
   if auth.uid() is null then return false; end if;
-  begin sid := nullif(c->>'session_id', '')::uuid; exception when others then return false; end;
-  if sid is not null and not exists (select 1 from auth.sessions s where s.id = sid) then return false; end if;
-  if coalesce(c->>'aal', 'aal1') = 'aal2' then return true; end if;
-  if exists (select 1 from auth.mfa_factors f where f.user_id = auth.uid() and f.status = 'verified') then return false; end if;
-  return coalesce((select valor from public.config where clave = 'exigir_2fa'), '') <> 'si';
+  begin sid := nullif(auth.jwt()->>'session_id', '')::uuid; exception when others then return false; end;
+  return sid is null or exists (select 1 from auth.sessions s where s.id = sid);
 end $$;
 
 create or replace function public.es_miembro() returns boolean
@@ -500,10 +492,13 @@ revoke all on function public.admin_cambiar_clave(uuid, text) from public, anon;
 grant execute on function public.admin_cambiar_clave(uuid, text) to authenticated;
 
 -- ---------------------------------------------------------------------
--- Seguridad de acceso: registro de ingresos, sesiones abiertas y
--- verificacion en dos pasos.
+-- Seguridad de acceso: registro de ingresos y sesiones abiertas.
+-- (El ingreso es solo con contraseña: sin codigos ni apps en el celular.)
 -- ---------------------------------------------------------------------
-insert into public.config (clave, valor) values ('exigir_2fa', 'no') on conflict (clave) do nothing;
+delete from public.config where clave = 'exigir_2fa';
+-- Si alguien llego a activar un codigo de celular, se borra: el ingreso es solo con contraseña
+delete from auth.mfa_factors;
+drop function if exists public.admin_quitar_2fa(uuid);
 
 -- Cada ingreso al CRM: quien, cuando, desde que IP y con que dispositivo.
 -- Nadie lo puede borrar ni cambiar desde la web (solo se agrega).
@@ -512,9 +507,9 @@ create table if not exists public.ingresos (
   user_id  uuid not null,
   fecha    timestamptz not null default now(),
   ip       text not null default '',
-  agente   text not null default '',
-  con_2fa  boolean not null default false
+  agente   text not null default ''
 );
+alter table public.ingresos drop column if exists con_2fa;
 create index if not exists ingresos_fecha on public.ingresos (fecha desc);
 alter table public.ingresos enable row level security;
 revoke all on public.ingresos from anon, authenticated;
@@ -543,8 +538,8 @@ begin
   -- El mismo ingreso no se anota dos veces seguidas (recargas de la pagina)
   if exists (select 1 from ingresos where user_id = auth.uid() and ip = d->>'ip' and agente = d->>'agente'
              and fecha > now() - interval '30 minutes') then return; end if;
-  insert into ingresos (user_id, ip, agente, con_2fa)
-  values (auth.uid(), coalesce(d->>'ip', ''), coalesce(d->>'agente', ''), coalesce(auth.jwt()->>'aal', '') = 'aal2');
+  insert into ingresos (user_id, ip, agente)
+  values (auth.uid(), coalesce(d->>'ip', ''), coalesce(d->>'agente', ''));
 end $$;
 
 -- Cierra todas las sesiones de una persona (en todos sus dispositivos)
@@ -568,19 +563,7 @@ begin
   return public.borrar_sesiones(p_usuario);
 end $$;
 
--- Para cuando alguien pierde o cambia el celular: se le borra la verificacion
--- en dos pasos y la vuelve a activar al entrar.
-create or replace function public.admin_quitar_2fa(p_usuario uuid) returns void
-language plpgsql security definer set search_path = public, auth as $$
-begin
-  if not public.es_admin() then
-    raise exception 'Solo un administrador puede hacer esto';
-  end if;
-  delete from auth.mfa_factors where user_id = p_usuario;
-  perform public.borrar_sesiones(p_usuario);
-end $$;
-
--- Panorama de seguridad: verificacion en dos pasos, sesiones abiertas e
+-- Panorama de seguridad: sesiones abiertas e
 -- ingresos. El administrador ve a todos; cada uno, solo lo suyo.
 create or replace function public.seguridad() returns jsonb
 language plpgsql stable security definer set search_path = public, auth as $$
@@ -593,11 +576,10 @@ begin
   select jsonb_build_object(
     'usuarios', coalesce((select jsonb_agg(jsonb_build_object(
         'user_id', u.id, 'email', u.email, 'ultimo_ingreso', u.last_sign_in_at,
-        'tiene_2fa', exists (select 1 from auth.mfa_factors f where f.user_id = u.id and f.status = 'verified'),
         -- Solo datos para mostrar (la tabla tiene claves internas de los tokens que no salen de la base)
         'sesiones', coalesce((select jsonb_agg(jsonb_build_object(
                                 'id', j->'id', 'created_at', j->'created_at', 'updated_at', j->'updated_at',
-                                'refreshed_at', j->'refreshed_at', 'ip', j->'ip', 'user_agent', j->'user_agent', 'aal', j->'aal')
+                                'refreshed_at', j->'refreshed_at', 'ip', j->'ip', 'user_agent', j->'user_agent')
                               order by j->>'created_at' desc)
                               from (select to_jsonb(se) j from auth.sessions se where se.user_id = u.id) x), '[]'::jsonb)))
       from auth.users u where todos or u.id = auth.uid()), '[]'::jsonb),
@@ -612,7 +594,7 @@ begin
                     'ip', ip_address, 'accion', payload->>'action') order by created_at desc), '[]'::jsonb)
                   from (select * from auth.audit_log_entries
                         where created_at > now() - interval '120 days'
-                          and payload->>'action' in ('login', 'user_signedup', 'user_recovery_requested', 'user_updated_password', 'factor_in_progress', 'verification_attempted')
+                          and payload->>'action' in ('login', 'user_signedup', 'user_recovery_requested', 'user_updated_password')
                           and ($1 or payload->>'actor_id' = auth.uid()::text)
                         order by created_at desc limit 1000) a $q$
         into logins using todos;
@@ -637,12 +619,10 @@ create trigger cerrar_si_cambia_acceso after update of activo, rol on public.mie
 
 revoke all on function public.registrar_ingreso() from public, anon;
 revoke all on function public.cerrar_sesiones(uuid) from public, anon;
-revoke all on function public.admin_quitar_2fa(uuid) from public, anon;
 revoke all on function public.seguridad() from public, anon;
 revoke all on function public.datos_pedido() from public, anon, authenticated;
 grant execute on function public.registrar_ingreso() to authenticated;
 grant execute on function public.cerrar_sesiones(uuid) to authenticated;
-grant execute on function public.admin_quitar_2fa(uuid) to authenticated;
 grant execute on function public.seguridad() to authenticated;
 
 -- Funciones internas: nadie las llama desde afuera

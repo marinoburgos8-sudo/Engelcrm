@@ -218,30 +218,13 @@ do $$ begin assert (select count(*) from vehiculos) = 0, 'sesion inexistente no 
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","session_id":"no-es-un-id","aal":"aal1"}';
 do $$ begin assert (select count(*) from vehiculos) = 0, 'session_id basura no ve nada'; end $$;
 
--- Con la verificacion en dos pasos activada, la contraseña sola (aal1) no alcanza
-reset role;
-insert into auth.mfa_factors (user_id, status) values ('00000000-0000-0000-0000-00000000000b', 'verified');
-set local role authenticated;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","session_id":"30000000-0000-0000-0000-00000000000b","aal":"aal1"}';
-do $$ begin
-  assert (select count(*) from vehiculos) = 0, 'con 2FA activada, sin el codigo no ve nada';
-  assert (select count(*) from interesados) = 0, 'ni interesados';
-  assert (select count(*) from miembros) = 1, 'solo ve su propio usuario (para saber que le falta el codigo)';
-  begin
-    insert into vehiculos (id, marca) values ('10000000-0000-0000-0000-0000000000ff', 'Hack');
-    raise exception 'debio fallar';
-  exception when insufficient_privilege then null;
-  end;
-end $$;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","session_id":"30000000-0000-0000-0000-00000000000b","aal":"aal2"}';
-do $$ begin assert (select count(*) from vehiculos) > 0, 'con el codigo (aal2) ve los datos'; end $$;
-
 -- Registro de ingresos: se anota y no se puede tocar a mano
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","session_id":"30000000-0000-0000-0000-00000000000b","aal":"aal1"}';
 select registrar_ingreso();
 select registrar_ingreso();
 do $$ begin
   assert (select count(*) from ingresos) = 1, 'un ingreso anotado (sin repetir por recargar)';
-  assert (select con_2fa from ingresos limit 1), 'queda anotado que entro con el codigo';
+  assert (select count(*) from vehiculos) > 0, 'con la sesion abierta ve los datos (solo contraseña, sin codigo)';
   begin
     insert into ingresos (user_id) values ('00000000-0000-0000-0000-00000000000b');
     raise exception 'debio fallar';
@@ -256,35 +239,22 @@ do $$ begin
     perform cerrar_sesiones('00000000-0000-0000-0000-00000000000a');
     raise exception 'debio fallar';
   exception when others then assert sqlerrm like 'Solo un administrador%', sqlerrm; end;
-  begin
-    perform admin_quitar_2fa('00000000-0000-0000-0000-00000000000b');
-    raise exception 'debio fallar';
-  exception when others then assert sqlerrm like 'Solo un administrador%', sqlerrm; end;
 end $$;
 
 -- El administrador ve todo y puede cerrar sesiones a distancia
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000a","session_id":"30000000-0000-0000-0000-00000000000a","aal":"aal1"}';
 do $$ declare r jsonb := seguridad(); begin
   assert jsonb_array_length(r->'usuarios') = 3, 'el admin ve a todos';
-  assert (select bool_or((u->>'tiene_2fa')::boolean) from jsonb_array_elements(r->'usuarios') u), 've quien tiene 2FA';
   assert jsonb_array_length(r->'ingresos') = 1, 'el admin ve los ingresos';
   assert not (r::text like '%hmac%' or r::text like '%refresh_token%'), 'no salen claves internas de las sesiones';
   assert (select bool_or(s->>'ip' = '200.2.2.2') from jsonb_array_elements(r->'usuarios') u, jsonb_array_elements(u->'sesiones') s), 'muestra la IP de cada sesion';
   assert cerrar_sesiones('00000000-0000-0000-0000-00000000000b') = 2, 'cierra las dos sesiones del vendedor';
 end $$;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","session_id":"30000000-0000-0000-0000-00000000000b","aal":"aal2"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","session_id":"30000000-0000-0000-0000-00000000000b","aal":"aal1"}';
 do $$ begin assert (select count(*) from vehiculos) = 0, 'con la sesion cerrada por el admin ya no ve nada'; end $$;
 
--- Exigir 2FA a todos: quien no la activo no ve nada
 reset role;
 insert into auth.sessions (id, user_id) values ('30000000-0000-0000-0000-0000000000b3', '00000000-0000-0000-0000-00000000000b');
-delete from auth.mfa_factors;
-update config set valor = 'si' where clave = 'exigir_2fa';
-set local role authenticated;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","session_id":"30000000-0000-0000-0000-0000000000b3","aal":"aal1"}';
-do $$ begin assert (select count(*) from vehiculos) = 0, 'exigida y sin 2FA: no ve nada'; end $$;
-reset role;
-update config set valor = 'no' where clave = 'exigir_2fa';
 
 -- Al desactivar a alguien se le cierran las sesiones
 set local role authenticated;
