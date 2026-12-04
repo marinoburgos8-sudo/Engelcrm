@@ -5,7 +5,7 @@
 begin;
 select 'sesiones abiertas: ' || count(*) from auth.sessions;
 select 'usuarios con verificacion en dos pasos: ' || count(distinct user_id) from auth.mfa_factors where status = 'verified';
-select 'columnas de sesiones: ' || string_agg(k, ', ' order by k) from (select jsonb_object_keys(to_jsonb(s)) k from auth.sessions s limit 1) x;
+select 'columnas de sesiones: ' || coalesce(string_agg(k, ', ' order by k), '(ninguna sesion)') from jsonb_object_keys(coalesce((select to_jsonb(s) from auth.sessions s limit 1), '{}'::jsonb)) k;
 set local role authenticated;
 -- Alguien que no existe: no ve nada, y las funciones no fallan
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000ff","aal":"aal1"}';
