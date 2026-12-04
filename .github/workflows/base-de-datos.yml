@@ -46,3 +46,4 @@ jobs:
           fi
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -1 -f supabase/actualizar.sql
           echo "Version de la base: $(psql "$SUPABASE_DB_URL" -tAc 'select public.version_esquema()')"
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/controles/seguridad.sql
