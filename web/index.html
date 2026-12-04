@@ -8,9 +8,7 @@
   <title>Engel CRM</title>
   <link rel="icon" href="img/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="preload" href="fonts/inter-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/estilos.css">
 </head>
 <body>
@@ -40,10 +38,39 @@
 
     <form id="form-nueva-clave" class="tarjeta login" hidden>
       <h1>Elegí tu contraseña nueva</h1>
-      <div class="campo"><label for="nueva1">Contraseña nueva (mínimo 6 caracteres)</label><input id="nueva1" type="password" autocomplete="new-password" minlength="6" required></div>
-      <div class="campo"><label for="nueva2">Repetila</label><input id="nueva2" type="password" autocomplete="new-password" minlength="6" required></div>
+      <div class="campo"><label for="nueva1">Contraseña nueva (mínimo 10 caracteres)</label><input id="nueva1" type="password" autocomplete="new-password" minlength="10" required></div>
+      <div class="campo"><label for="nueva2">Repetila</label><input id="nueva2" type="password" autocomplete="new-password" minlength="10" required></div>
       <p id="nueva-error" class="error" role="alert" hidden></p>
       <button class="btn btn-primario btn-ancho" type="submit">Guardar y entrar</button>
+    </form>
+
+    <form id="form-2fa-alta" class="tarjeta login" hidden>
+      <h1>Activá la verificación en dos pasos</h1>
+      <p class="chico">Para proteger los datos de la concesionaria, además de la contraseña vas a usar un código de tu celular que cambia cada 30 segundos.
+        Si alguien consigue tu contraseña, sin tu celular no puede entrar. Se hace una sola vez.</p>
+      <ol class="pasos-2fa">
+        <li>Instalá en tu celular la app gratis <b>Google Authenticator</b> (Play Store o App Store).</li>
+        <li>Abrila, tocá <b>+</b> y después <b>Escanear un código QR</b>. Apuntá a este código:
+          <div class="qr-2fa"><img id="qr-2fa" alt="Código QR para la app de verificación" width="180" height="180"></div>
+          <details class="chico"><summary>¿Estás usando el CRM en el mismo celular y no podés escanear?</summary>
+            En la app tocá <b>+</b> → <b>Ingresar clave de configuración</b>. Nombre: <b>Engel CRM</b>. Clave:
+            <code id="secreto-2fa" class="secreto-2fa"></code> <button type="button" class="btn btn-chico" id="copiar-secreto">Copiar clave</button></details></li>
+        <li>Escribí el código de 6 números que aparece en la app:</li>
+      </ol>
+      <div class="campo"><label for="codigo-alta">Código</label><input id="codigo-alta" class="codigo-2fa" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required></div>
+      <p id="alta-error" class="error" role="alert" hidden></p>
+      <button class="btn btn-primario btn-ancho" type="submit">Activar y entrar</button>
+      <a href="#" class="link-chico" data-salir-login>Salir</a>
+    </form>
+
+    <form id="form-2fa-codigo" class="tarjeta login" hidden>
+      <h1>Código de verificación</h1>
+      <p class="chico">Abrí <b>Google Authenticator</b> en tu celular y escribí el código de 6 números de <b>Engel CRM</b>.</p>
+      <div class="campo"><label for="codigo-2fa">Código</label><input id="codigo-2fa" class="codigo-2fa" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required></div>
+      <p id="codigo-error" class="error" role="alert" hidden></p>
+      <button class="btn btn-primario btn-ancho" type="submit">Entrar</button>
+      <p class="chico">¿Cambiaste o perdiste el celular? Pedile a un administrador que te reinicie la verificación desde <b>Usuarios</b>.</p>
+      <a href="#" class="link-chico" data-salir-login>Salir</a>
     </form>
   </section>
 

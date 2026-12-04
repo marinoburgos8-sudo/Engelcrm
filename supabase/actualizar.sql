@@ -24,14 +24,34 @@ create table if not exists public.miembros (
   creado  timestamptz not null default now()
 );
 
+-- ¿La sesion que hace el pedido es valida?
+--  1) Tiene que seguir existiendo: si un administrador la cerro (o se cambio la
+--     contraseña), deja de servir en el acto, aunque alguien se haya copiado el token.
+--  2) Verificacion en dos pasos: quien la activo SOLO entra con el codigo del celular
+--     (con la contraseña sola no ve nada). Si "exigir_2fa" esta en 'si', nadie
+--     entra sin ella.
+create or replace function public.sesion_valida() returns boolean
+language plpgsql stable security definer set search_path = public, auth as $$
+declare
+  c jsonb := coalesce(auth.jwt(), '{}'::jsonb);
+  sid uuid;
+begin
+  if auth.uid() is null then return false; end if;
+  begin sid := nullif(c->>'session_id', '')::uuid; exception when others then return false; end;
+  if sid is not null and not exists (select 1 from auth.sessions s where s.id = sid) then return false; end if;
+  if coalesce(c->>'aal', 'aal1') = 'aal2' then return true; end if;
+  if exists (select 1 from auth.mfa_factors f where f.user_id = auth.uid() and f.status = 'verified') then return false; end if;
+  return coalesce((select valor from public.config where clave = 'exigir_2fa'), '') <> 'si';
+end $$;
+
 create or replace function public.es_miembro() returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.miembros where user_id = auth.uid() and activo);
+  select exists (select 1 from public.miembros where user_id = auth.uid() and activo) and public.sesion_valida();
 $$;
 
 create or replace function public.es_admin() returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.miembros where user_id = auth.uid() and activo and rol = 'admin');
+  select exists (select 1 from public.miembros where user_id = auth.uid() and activo and rol = 'admin') and public.sesion_valida();
 $$;
 
 -- Cada usuario nuevo de Auth queda como miembro. El PRIMERO es administrador
@@ -404,26 +424,26 @@ begin
   end loop;
   foreach t in array array['vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','oportunidades'] loop
     execute format('drop policy if exists equipo on public.%I', t);
-    execute format('create policy equipo on public.%I for all to authenticated using (public.es_miembro()) with check (public.es_miembro())', t);
+    execute format('create policy equipo on public.%I for all to authenticated using ((select public.es_miembro())) with check ((select public.es_miembro()))', t);
   end loop;
 end $$;
 grant usage on all sequences in schema public to authenticated;
 
 drop policy if exists ver on public.miembros;
 create policy ver on public.miembros for select to authenticated
-  using (public.es_miembro() or user_id = auth.uid());
+  using ((select public.es_miembro()) or user_id = auth.uid());
 drop policy if exists admin on public.miembros;
 create policy admin on public.miembros for all to authenticated
-  using (public.es_admin()) with check (public.es_admin());
+  using ((select public.es_admin())) with check ((select public.es_admin()));
 
 drop policy if exists ver on public.config;
-create policy ver on public.config for select to authenticated using (public.es_miembro());
+create policy ver on public.config for select to authenticated using ((select public.es_miembro()));
 drop policy if exists admin on public.config;
 create policy admin on public.config for all to authenticated
-  using (public.es_admin()) with check (public.es_admin());
+  using ((select public.es_admin())) with check ((select public.es_admin()));
 
 drop policy if exists ver on public.auditoria;
-create policy ver on public.auditoria for select to authenticated using (public.es_miembro());
+create policy ver on public.auditoria for select to authenticated using ((select public.es_miembro()));
 
 -- Un usuario ACTIVO queda confirmado en Supabase Auth, aunque este prendido
 -- "Confirm email" (asi el administrador no depende de mails de confirmacion).
@@ -464,8 +484,8 @@ begin
   if not public.es_admin() then
     raise exception 'Solo un administrador puede cambiar contraseñas';
   end if;
-  if length(coalesce(p_clave, '')) < 6 then
-    raise exception 'La contraseña tiene que tener al menos 6 caracteres';
+  if length(coalesce(p_clave, '')) < 10 then
+    raise exception 'La contraseña tiene que tener al menos 10 caracteres';
   end if;
   update auth.users set encrypted_password = crypt(p_clave, gen_salt('bf')), updated_at = now(),
          email_confirmed_at = coalesce(email_confirmed_at, now())
@@ -473,9 +493,159 @@ begin
   if not found then
     raise exception 'Usuario no encontrado';
   end if;
+  -- Con la contraseña nueva, las sesiones abiertas de esa persona se cierran
+  if p_usuario <> auth.uid() then perform public.borrar_sesiones(p_usuario); end if;
 end $$;
 revoke all on function public.admin_cambiar_clave(uuid, text) from public, anon;
 grant execute on function public.admin_cambiar_clave(uuid, text) to authenticated;
+
+-- ---------------------------------------------------------------------
+-- Seguridad de acceso: registro de ingresos, sesiones abiertas y
+-- verificacion en dos pasos.
+-- ---------------------------------------------------------------------
+insert into public.config (clave, valor) values ('exigir_2fa', 'no') on conflict (clave) do nothing;
+
+-- Cada ingreso al CRM: quien, cuando, desde que IP y con que dispositivo.
+-- Nadie lo puede borrar ni cambiar desde la web (solo se agrega).
+create table if not exists public.ingresos (
+  id       bigint generated always as identity primary key,
+  user_id  uuid not null,
+  fecha    timestamptz not null default now(),
+  ip       text not null default '',
+  agente   text not null default '',
+  con_2fa  boolean not null default false
+);
+create index if not exists ingresos_fecha on public.ingresos (fecha desc);
+alter table public.ingresos enable row level security;
+revoke all on public.ingresos from anon, authenticated;
+grant select on public.ingresos to authenticated;
+drop policy if exists ver on public.ingresos;
+create policy ver on public.ingresos for select to authenticated
+  using ((select public.es_admin()) or (user_id = auth.uid() and (select public.es_miembro())));
+
+-- IP y navegador del pedido (los pone Supabase; cf-connecting-ip no lo puede inventar el navegador)
+create or replace function public.datos_pedido() returns jsonb
+language plpgsql stable set search_path = public as $$
+declare h jsonb;
+begin
+  begin h := nullif(current_setting('request.headers', true), '')::jsonb; exception when others then h := null; end;
+  h := coalesce(h, '{}'::jsonb);
+  return jsonb_build_object(
+    'ip', coalesce(nullif(h->>'cf-connecting-ip', ''), nullif(h->>'x-real-ip', ''), split_part(coalesce(h->>'x-forwarded-for', ''), ',', 1)),
+    'agente', left(coalesce(h->>'user-agent', ''), 300));
+end $$;
+
+create or replace function public.registrar_ingreso() returns void
+language plpgsql security definer set search_path = public as $$
+declare d jsonb := public.datos_pedido();
+begin
+  if not public.es_miembro() then return; end if;
+  -- El mismo ingreso no se anota dos veces seguidas (recargas de la pagina)
+  if exists (select 1 from ingresos where user_id = auth.uid() and ip = d->>'ip' and agente = d->>'agente'
+             and fecha > now() - interval '30 minutes') then return; end if;
+  insert into ingresos (user_id, ip, agente, con_2fa)
+  values (auth.uid(), coalesce(d->>'ip', ''), coalesce(d->>'agente', ''), coalesce(auth.jwt()->>'aal', '') = 'aal2');
+end $$;
+
+-- Cierra todas las sesiones de una persona (en todos sus dispositivos)
+create or replace function public.borrar_sesiones(p_usuario uuid) returns int
+language plpgsql security definer set search_path = public, auth as $$
+declare n int := 0;
+begin
+  delete from auth.sessions where user_id = p_usuario;
+  get diagnostics n = row_count;
+  begin delete from auth.refresh_tokens where user_id = p_usuario::text; exception when others then null; end;
+  return n;
+end $$;
+revoke all on function public.borrar_sesiones(uuid) from public, anon, authenticated;
+
+create or replace function public.cerrar_sesiones(p_usuario uuid) returns int
+language plpgsql security definer set search_path = public as $$
+begin
+  if p_usuario is distinct from auth.uid() and not public.es_admin() then
+    raise exception 'Solo un administrador puede cerrar las sesiones de otra persona';
+  end if;
+  return public.borrar_sesiones(p_usuario);
+end $$;
+
+-- Para cuando alguien pierde o cambia el celular: se le borra la verificacion
+-- en dos pasos y la vuelve a activar al entrar.
+create or replace function public.admin_quitar_2fa(p_usuario uuid) returns void
+language plpgsql security definer set search_path = public, auth as $$
+begin
+  if not public.es_admin() then
+    raise exception 'Solo un administrador puede hacer esto';
+  end if;
+  delete from auth.mfa_factors where user_id = p_usuario;
+  perform public.borrar_sesiones(p_usuario);
+end $$;
+
+-- Panorama de seguridad: verificacion en dos pasos, sesiones abiertas e
+-- ingresos. El administrador ve a todos; cada uno, solo lo suyo.
+create or replace function public.seguridad() returns jsonb
+language plpgsql stable security definer set search_path = public, auth as $$
+declare
+  todos boolean := public.es_admin();
+  res jsonb;
+  logins jsonb := '[]'::jsonb;
+begin
+  if not public.es_miembro() then raise exception 'Sin permiso'; end if;
+  select jsonb_build_object(
+    'usuarios', coalesce((select jsonb_agg(jsonb_build_object(
+        'user_id', u.id, 'email', u.email, 'ultimo_ingreso', u.last_sign_in_at,
+        'tiene_2fa', exists (select 1 from auth.mfa_factors f where f.user_id = u.id and f.status = 'verified'),
+        'sesiones', coalesce((select jsonb_agg(to_jsonb(se) - 'tag' - 'factor_id' order by se.created_at desc)
+                              from auth.sessions se where se.user_id = u.id), '[]'::jsonb)))
+      from auth.users u where todos or u.id = auth.uid()), '[]'::jsonb),
+    'ingresos', coalesce((select jsonb_agg(to_jsonb(i) order by i.fecha desc) from (
+        select * from ingresos where todos or user_id = auth.uid() order by fecha desc limit 500) i), '[]'::jsonb),
+    'sesion_actual', auth.jwt()->>'session_id')
+  into res;
+  -- Historial de ingresos que guarda Supabase (incluye los de antes de este registro)
+  if to_regclass('auth.audit_log_entries') is not null then
+    begin
+      execute $q$ select coalesce(jsonb_agg(jsonb_build_object('user_id', payload->>'actor_id', 'fecha', created_at,
+                    'ip', ip_address, 'accion', payload->>'action') order by created_at desc), '[]'::jsonb)
+                  from (select * from auth.audit_log_entries
+                        where created_at > now() - interval '120 days'
+                          and payload->>'action' in ('login', 'user_signedup', 'user_recovery_requested', 'user_updated_password', 'factor_in_progress', 'verification_attempted')
+                          and ($1 or payload->>'actor_id' = auth.uid()::text)
+                        order by created_at desc limit 1000) a $q$
+        into logins using todos;
+    exception when others then logins := '[]'::jsonb;
+    end;
+  end if;
+  return res || jsonb_build_object('logins', logins);
+end $$;
+
+-- Al desactivar a alguien (o sacarle el rol de administrador) se le cierran las sesiones
+create or replace function public.cerrar_si_cambia_acceso() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if (old.activo and not new.activo) or (old.rol = 'admin' and new.rol <> 'admin') then
+    perform public.borrar_sesiones(new.user_id);
+  end if;
+  return new;
+end $$;
+drop trigger if exists cerrar_si_cambia_acceso on public.miembros;
+create trigger cerrar_si_cambia_acceso after update of activo, rol on public.miembros
+  for each row execute function public.cerrar_si_cambia_acceso();
+
+revoke all on function public.registrar_ingreso() from public, anon;
+revoke all on function public.cerrar_sesiones(uuid) from public, anon;
+revoke all on function public.admin_quitar_2fa(uuid) from public, anon;
+revoke all on function public.seguridad() from public, anon;
+revoke all on function public.datos_pedido() from public, anon, authenticated;
+grant execute on function public.registrar_ingreso() to authenticated;
+grant execute on function public.cerrar_sesiones(uuid) to authenticated;
+grant execute on function public.admin_quitar_2fa(uuid) to authenticated;
+grant execute on function public.seguridad() to authenticated;
+
+-- Funciones internas: nadie las llama desde afuera
+revoke all on function public.sesion_valida() from public, anon;
+grant execute on function public.sesion_valida() to authenticated;
+revoke all on function public.es_miembro() from public, anon;
+revoke all on function public.es_admin() from public, anon;
 
 -- ---------------------------------------------------------------------
 -- Archivos (Storage): "documentos" privado, "fotos" publico (catalogo)
@@ -484,16 +654,22 @@ insert into storage.buckets (id, name, public) values ('documentos', 'documentos
   on conflict (id) do nothing;
 insert into storage.buckets (id, name, public) values ('fotos', 'fotos', true)
   on conflict (id) do update set public = true;
+update storage.buckets set file_size_limit = 15728640,
+  allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp']
+  where id = 'fotos';
+update storage.buckets set file_size_limit = 31457280,
+  allowed_mime_types = array['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'image/gif']
+  where id = 'documentos';
 
 drop policy if exists engel_documentos on storage.objects;
 create policy engel_documentos on storage.objects for all to authenticated
-  using (bucket_id = 'documentos' and public.es_miembro())
-  with check (bucket_id = 'documentos' and public.es_miembro());
+  using (bucket_id = 'documentos' and (select public.es_miembro()))
+  with check (bucket_id = 'documentos' and (select public.es_miembro()));
 
 drop policy if exists engel_fotos on storage.objects;
 create policy engel_fotos on storage.objects for all to authenticated
-  using (bucket_id = 'fotos' and public.es_miembro())
-  with check (bucket_id = 'fotos' and public.es_miembro());
+  using (bucket_id = 'fotos' and (select public.es_miembro()))
+  with check (bucket_id = 'fotos' and (select public.es_miembro()));
 
 -- ---------------------------------------------------------------------
 -- Catalogo publico: lo UNICO que puede leer alguien sin usuario.
@@ -527,7 +703,7 @@ $$;
 -- Version del esquema (la web avisa si la base quedo atras)
 -- ---------------------------------------------------------------------
 create or replace function public.version_esquema() returns int
-language sql immutable as $$ select 5 $$;
+language sql immutable as $$ select 6 $$;
 
 revoke all on function public.catalogo_publico() from public;
 revoke all on function public.catalogo_config() from public;

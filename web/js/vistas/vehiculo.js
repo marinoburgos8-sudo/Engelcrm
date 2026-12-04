@@ -1,6 +1,6 @@
 import { porId, filas, borrar } from '../datos.js';
 import { icono } from '../iconos.js';
-import { esc, fmtFecha, copiar, aviso, confirmar, linkWhatsApp, dominioValido } from '../util.js';
+import { esc, fmtFecha, copiar, aviso, confirmar, linkWhatsApp, dominioValido, urlSegura } from '../util.js';
 import { TIPOS, COMBUSTIBLES, TRANSMISIONES, MONEDAS, PUBLI_ESTADOS, INFRACCION_ESTADOS } from '../constantes.js';
 import {
   nombreVehiculo, estadoVehiculo, ventaActivaDe, permutaDe, interesadosPara, linkCatalogo, textoMercadoLibre,
@@ -227,7 +227,7 @@ function publicar(cuerpo, id) {
       if (await copiar(linkCatalogo(id))) aviso('Link copiado');
     });
     for (const k of ['ml', 'mp']) {
-      const link = x[`${k}_link`];
+      const link = urlSegura(x[`${k}_link`]);
       cuerpo.querySelector(`#${k}-ver`).innerHTML = link ? `<a class="btn" href="${esc(link)}" target="_blank" rel="noopener">Ver aviso</a>` : '';
     }
   };

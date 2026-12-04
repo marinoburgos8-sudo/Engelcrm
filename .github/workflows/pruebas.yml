@@ -4,6 +4,10 @@ on:
   push:
   pull_request:
 
+# Lo minimo: solo leer el codigo
+permissions:
+  contents: read
+
 jobs:
   web:
     runs-on: ubuntu-latest
@@ -15,5 +19,6 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
       - run: npx --yes eslint@10.1.0 web
+      - run: node tests/seguridad.mjs
       - run: node tests/coincidencias.mjs
       - run: node tests/recorrido.mjs

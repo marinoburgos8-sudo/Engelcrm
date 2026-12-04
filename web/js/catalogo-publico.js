@@ -42,7 +42,7 @@ async function iniciar() {
     <strong>${esc(cfg.nombre || '')}</strong>
     ${cfg.direccion ? `<div>${icono('ubicacion')} ${esc(cfg.direccion)}</div>` : ''}
     ${cfg.whatsapp ? `<div>${icono('telefono')} <a href="${esc(linkWhatsApp(cfg.whatsapp))}" target="_blank" rel="noopener">${esc(cfg.whatsapp)}</a></div>` : ''}
-    ${cfg.instagram ? `<div>${icono('instagram')} <a href="https://instagram.com/${esc(cfg.instagram.replace(/^@/, ''))}" target="_blank" rel="noopener">${esc(cfg.instagram)}</a></div>` : ''}
+    ${cfg.instagram ? `<div>${icono('instagram')} <a href="https://instagram.com/${encodeURIComponent(cfg.instagram.trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/\/.*$/, ''))}" target="_blank" rel="noopener">${esc(cfg.instagram)}</a></div>` : ''}
   </div>`;
   $('#inicio').href = `?${extra().replace(/&$/, '')}`;
   window.addEventListener('popstate', mostrar);

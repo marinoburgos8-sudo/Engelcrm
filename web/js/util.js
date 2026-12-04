@@ -7,6 +7,25 @@ export function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+// Solo deja pasar direcciones web normales (http/https). Un link "javascript:..."
+// cargado a proposito podria ejecutar codigo al tocarlo: se descarta.
+export function urlSegura(u) {
+  try {
+    const url = new URL(String(u || '').trim());
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : '';
+  } catch { return ''; }
+}
+
+// "Chrome en Windows", "Safari en iPhone"... a partir del navegador que se registro
+export function dispositivo(ua = '') {
+  if (!ua) return 'Dispositivo desconocido';
+  const so = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? (/Mobile/.test(ua) ? 'celular Android' : 'tablet Android')
+    : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /CrOS/.test(ua) ? 'Chromebook' : /Linux/.test(ua) ? 'Linux' : '';
+  const nav = /Edg\//.test(ua) ? 'Edge' : /OPR\/|Opera/.test(ua) ? 'Opera' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Firefox\/|FxiOS/.test(ua) ? 'Firefox'
+    : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : /node|curl|python|Go-http|okhttp|axios|Postman/i.test(ua) ? 'un programa (no un navegador)' : 'Navegador';
+  return so ? `${nav} en ${so}` : nav;
+}
+
 export function uuid() {
   if (crypto.randomUUID) return crypto.randomUUID();
   return '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c =>
@@ -238,7 +257,7 @@ export function cargarJSZip() {
   if (window.JSZip) return Promise.resolve(window.JSZip);
   zipProm ??= new Promise((ok, mal) => {
     const s = document.createElement('script');
-    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+    s.src = 'vendor/jszip-3.10.1.min.js';
     s.onload = () => ok(window.JSZip);
     s.onerror = () => { zipProm = null; mal(new Error('No se pudo cargar el compresor ZIP')); };
     document.head.appendChild(s);

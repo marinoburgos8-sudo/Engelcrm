@@ -4,7 +4,7 @@ import { icono, ponerIconos } from './iconos.js';
 import { iniciarDatos, cargarTodo, alCambiar, alEstado, cambioRemoto, filas, hayPendientes, procesar, guardar } from './datos.js';
 import { app } from './estado-app.js';
 import { ESQUEMA_REQUERIDO } from './config.js';
-import { $, $$, esc } from './util.js';
+import { $, $$, esc, copiar, aviso } from './util.js';
 import { interesadoActivo, ventasParaEntregar } from './negocio.js';
 import { hoy } from './util.js';
 import { crearAvisador } from './avisos-oportunidades.js';
@@ -48,6 +48,9 @@ function avisoFijo(id, html, tipo = 'alerta') {
   el.innerHTML = html;
 }
 
+// Botones "Reintentar" / "Actualizar ahora" (sin codigo dentro del HTML: lo prohibe la politica de seguridad)
+document.addEventListener('click', e => { if (e.target.closest('[data-recargar]')) location.reload(); });
+
 async function arrancar() {
   try {
     app.motor = await obtenerMotor();
@@ -63,16 +66,16 @@ async function arrancar() {
     sesion = await app.motor.sesion();
   } catch (e) {
     $('#cargando').innerHTML = `<div class="tarjeta"><p class="error">${esc(explicarError(e))}</p>
-      <button class="btn" onclick="location.reload()">Reintentar</button></div>`;
+      <button class="btn" data-recargar>Reintentar</button></div>`;
     return;
   }
   if (sesion && app.motor.recuperando) mostrarNuevaClave(sesion);
-  else if (sesion) await entrarConSesion(sesion);
+  else if (sesion) await pasoVerificacion(sesion);
   else mostrarLogin();
 }
 
 function verFormulario(id) {
-  for (const f of ['form-login', 'form-olvide', 'form-nueva-clave']) $(`#${f}`).hidden = f !== id;
+  for (const f of ['form-login', 'form-olvide', 'form-nueva-clave', 'form-2fa-alta', 'form-2fa-codigo']) $(`#${f}`).hidden = f !== id;
 }
 
 // Llego desde el link del mail: elige la contraseña nueva y entra
@@ -93,7 +96,7 @@ function mostrarNuevaClave(sesion) {
     try {
       await app.motor.cambiarClave($('#nueva1').value);
       verFormulario('form-login');
-      await entrarConSesion(sesion);
+      await pasoVerificacion(sesion);
     } catch (ex) {
       err.textContent = explicarError(ex);
       err.hidden = false;
@@ -139,7 +142,8 @@ function mostrarLogin() {
     btn.disabled = true;
     try {
       const s = await app.motor.entrar($('#email').value.trim(), $('#clave').value);
-      await entrarConSesion(s);
+      $('#clave').value = '';
+      await pasoVerificacion(s);
     } catch (ex) {
       err.textContent = explicarError(ex);
       err.hidden = false;
@@ -150,6 +154,67 @@ function mostrarLogin() {
   $('#email').focus();
 }
 
+// Verificacion en dos pasos: despues de la contraseña, el codigo del celular.
+// Si la persona todavia no la activo, la tiene que activar (una sola vez).
+async function pasoVerificacion(s) {
+  let estado;
+  try {
+    estado = await app.motor.estadoMFA();
+  } catch (e) {
+    mostrar('login');
+    verFormulario('form-login');
+    $('#login-error').textContent = explicarError(e);
+    $('#login-error').hidden = false;
+    return;
+  }
+  if (estado.listo) { await entrarConSesion(s); return; }
+  mostrar('login');
+  for (const a of document.querySelectorAll('[data-salir-login]')) {
+    a.onclick = async e => { e.preventDefault(); await app.motor.salir(); location.reload(); };
+  }
+  const limpiar = v => v.replace(/\D/g, '');
+  const enviar = (form, input, error, factorId) => {
+    const btn = form.querySelector('button[type=submit]');
+    form.onsubmit = async e => {
+      e.preventDefault();
+      error.hidden = true;
+      btn.disabled = true;
+      try {
+        await app.motor.verificarMFA(factorId, limpiar(input.value));
+        input.value = '';
+        await entrarConSesion(s);
+      } catch (ex) {
+        error.textContent = /invalid|code|TOTP|expired/i.test(ex.message)
+          ? 'El código no es correcto o ya venció. Fijate que la hora del celular esté bien y probá con el código que aparece ahora.'
+          : explicarError(ex);
+        error.hidden = false;
+        input.select();
+      } finally {
+        btn.disabled = false;
+      }
+    };
+    // Al completar los 6 numeros entra solo
+    input.oninput = () => { if (limpiar(input.value).length === 6 && !btn.disabled) form.requestSubmit(); };
+    input.focus();
+  };
+  if (estado.falta === 'codigo') {
+    verFormulario('form-2fa-codigo');
+    enviar($('#form-2fa-codigo'), $('#codigo-2fa'), $('#codigo-error'), estado.factorId);
+    return;
+  }
+  verFormulario('form-2fa-alta');
+  try {
+    const alta = await app.motor.altaMFA();
+    $('#qr-2fa').src = alta.qr;
+    $('#secreto-2fa').textContent = alta.secreto.replace(/(.{4})/g, '$1 ').trim();
+    $('#copiar-secreto').onclick = async () => { if (await copiar(alta.secreto)) aviso('Clave copiada'); };
+    enviar($('#form-2fa-alta'), $('#codigo-alta'), $('#alta-error'), alta.factorId);
+  } catch (e) {
+    $('#alta-error').textContent = `No se pudo preparar la verificación: ${explicarError(e)}`;
+    $('#alta-error').hidden = false;
+  }
+}
+
 async function entrarConSesion(s) {
   app.usuario = s;
   mostrar('cargando');
@@ -157,7 +222,7 @@ async function entrarConSesion(s) {
     await cargarTodo();
   } catch (e) {
     $('#cargando').innerHTML = `<div class="tarjeta"><p class="error">${esc(explicarError(e))}</p>
-      <button class="btn" onclick="location.reload()">Reintentar</button>
+      <button class="btn" data-recargar>Reintentar</button>
       <button class="btn" id="salir-err">Salir</button></div>`;
     $('#salir-err').onclick = async () => { await app.motor.salir(); location.reload(); };
     return;
@@ -172,6 +237,7 @@ async function entrarConSesion(s) {
     return;
   }
   document.body.classList.toggle('es-admin', app.esAdmin);
+  app.motor.registrarIngreso?.().catch(() => {});
   mostrar('app');
   if (app.motor.modo === 'demo') {
     $('#modo-prueba').hidden = false;
@@ -316,7 +382,7 @@ function vigilarVersion() {
         const activo = document.activeElement;
         const escribiendo = activo && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activo.tagName);
         if (!hayPendientes() && !escribiendo && !document.querySelector('dialog[open]')) location.reload();
-        else avisoFijo('banda-version', 'Hay una versión nueva del sistema. <button class="btn btn-chico" onclick="location.reload()">Actualizar ahora</button>', 'info');
+        else avisoFijo('banda-version', 'Hay una versión nueva del sistema. <button class="btn btn-chico" data-recargar>Actualizar ahora</button>', 'info');
       }
     } catch { /* sin internet: se vuelve a mirar despues */ }
   };

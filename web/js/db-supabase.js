@@ -1,5 +1,8 @@
-// Motor de datos real: Supabase. Version de la biblioteca FIJA (nunca "@2").
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/+esm';
+// Motor de datos real: Supabase. La biblioteca esta COPIADA en el sitio (web/vendor):
+// no se baja codigo de otros servidores, asi nadie de afuera puede cambiarla.
+import { createClient } from '../vendor/supabase-2.58.0.js';
+
+const TIPO_POR_EXTENSION = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif', gif: 'image/gif' };
 
 function errorDe(error, status) {
   const msg = error?.message || String(error || 'Error');
@@ -59,6 +62,33 @@ export function crearMotor({ url, anonKey }) {
       await q(sb.rpc('admin_cambiar_clave', { p_usuario: userId, p_clave: clave }));
     },
     async salir() { await sb.auth.signOut({ scope: 'local' }).catch(() => {}); },
+    // Cierra la sesion en TODOS los otros dispositivos (esta sigue abierta)
+    async salirDeLosDemas() { await q(sb.auth.signOut({ scope: 'others' })); },
+
+    // ---- Verificacion en dos pasos (codigo de una app del celular) ----
+    // listo: ya puede ver datos; falta: 'codigo' (tiene que poner el codigo) o 'alta' (todavia no la activo)
+    async estadoMFA() {
+      const nivel = await q(sb.auth.mfa.getAuthenticatorAssuranceLevel());
+      const f = await q(sb.auth.mfa.listFactors());
+      const activos = (f.totp || []).filter(x => x.status === 'verified');
+      if (nivel.currentLevel === 'aal2') return { listo: true, activa: true, factorId: activos[0]?.id };
+      if (activos.length) return { listo: false, falta: 'codigo', factorId: activos[0].id };
+      return { listo: false, falta: 'alta' };
+    },
+    async altaMFA() {
+      // Si quedo un alta a medias (se cerro la pantalla sin poner el codigo), se borra y se empieza de nuevo
+      const f = await q(sb.auth.mfa.listFactors());
+      for (const x of (f.all || []).filter(x => x.status !== 'verified')) await q(sb.auth.mfa.unenroll({ factorId: x.id }));
+      const d = await q(sb.auth.mfa.enroll({ factorType: 'totp', issuer: 'Engel CRM', friendlyName: `Celular ${new Date().toISOString().slice(0, 16)}` }));
+      return { factorId: d.id, qr: d.totp.qr_code, secreto: d.totp.secret };
+    },
+    async verificarMFA(factorId, codigo) {
+      await q(sb.auth.mfa.challengeAndVerify({ factorId, code: String(codigo).replace(/\D/g, '') }));
+    },
+    async registrarIngreso() { await q(sb.rpc('registrar_ingreso')); },
+    async seguridad() { return q(sb.rpc('seguridad')); },
+    async cerrarSesiones(userId) { return q(sb.rpc('cerrar_sesiones', { p_usuario: userId })); },
+    async quitarMFA(userId) { await q(sb.rpc('admin_quitar_2fa', { p_usuario: userId })); },
     async cambiarClave(clave) { await q(sb.auth.updateUser({ password: clave })); },
     // Crea un usuario sin cerrar la sesion del administrador
     async crearUsuario(email, clave) {
@@ -97,7 +127,8 @@ export function crearMotor({ url, anonKey }) {
     async rpc(nombre, args = {}) { return q(sb.rpc(nombre, args)); },
 
     async subir(bucket, path, file) {
-      await q(sb.storage.from(bucket).upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false }));
+      const tipo = file.type || TIPO_POR_EXTENSION[(String(file.name || path).match(/\.(\w+)$/) || [])[1]?.toLowerCase()] || 'application/octet-stream';
+      await q(sb.storage.from(bucket).upload(path, file, { contentType: tipo, upsert: false }));
     },
     async urlArchivo(bucket, path, descarga) {
       const d = await q(sb.storage.from(bucket).createSignedUrl(path, 600, descarga ? { download: descarga } : undefined));
