@@ -3,9 +3,10 @@
 // que tienen con los interesados cargados en el CRM.
 import { filas, guardar, porId, borrar } from '../datos.js';
 import { icono } from '../iconos.js';
-import { esc, fmtKm, fmtPlata, leerNum, normTexto, normDominio, dialogo, uuid, aviso, confirmar, linkWhatsApp } from '../util.js';
+import { esc, fmtKm, fmtPlata, leerNum, normTexto, normDominio, dialogo, uuid, aviso, confirmar, linkWhatsApp, copiar } from '../util.js';
+import { leerListaML, PEDIDO_CLAUDE } from '../aviso-ml.js';
 import { MONEDAS, OPORTUNIDAD_ESTADOS, OPORTUNIDAD_PENDIENTES } from '../constantes.js';
-import { estadoVehiculo, nombreVehiculo, interesadosPara, dominioHTML, esDeProveedor, gananciaDe, proveedorDe, oportunidades, vehiculoPorDominio } from '../negocio.js';
+import { estadoVehiculo, nombreVehiculo, interesadosPara, dominioHTML, esDeProveedor, gananciaDe, proveedorDe, oportunidades } from '../negocio.js';
 import { camposHTML, enlazar, refrescarCampos, redibujarSiLibre, insignia, fotosDe, ordenarMarcaModelo, autocompletarMarcaModelo } from '../componentes.js';
 import { tarjetaOportunidad, enlazarOportunidades } from '../oportunidad-ui.js';
 import { tipoPorModelo } from '../marcas.js';
@@ -196,14 +197,30 @@ export function proveedor(cont, [id] = []) {
     <a class="volver" href="#/proveedores">${icono('atras')} Proveedores</a>
     <div class="cabecera"><div><h1 id="titulo"></h1><div class="subtitulo" id="sub"></div></div><div class="acciones" id="acc"></div></div>
     <section class="tarjeta">
-      <h2>Cargar un auto de este proveedor</h2>
+      <h2>Cargar sus autos desde MercadoLibre</h2>
+      <ol class="pasos-ml">
+        <li>Tocá <b>Copiar pedido para Claude</b> y pegalo en la conversación de Claude que saca los datos de MercadoLibre, con los links de los avisos del proveedor.</li>
+        <li>Copiá la tabla que te devuelve y pegala acá abajo. También sirve el texto de un aviso copiado de la página.</li>
+        <li>Revisá la lista y tocá <b>Cargar</b>. El dominio queda vacío (no lo sabemos).</li>
+      </ol>
+      <div class="acciones"><button type="button" class="btn" id="copiar-pedido">${icono('adjunto')} Copiar pedido para Claude</button></div>
+      <div class="campo"><label for="pegar-ml">Tabla de autos</label>
+        <textarea id="pegar-ml" rows="5" placeholder="Marca | Modelo | Versión | Año | Km | Precio | Moneda | …"></textarea></div>
+      <div class="fila-ml">
+        <div class="campo"><label for="margen-ml">Nuestro precio: lo que pide + (%)</label>
+          <input id="margen-ml" inputmode="decimal" placeholder="Ej: 8 (vacío = lo cargás después)"></div>
+        <button type="button" class="btn btn-primario" id="ver-ml">Ver autos</button>
+      </div>
+      <div id="vista-ml"></div>
+    </section>
+    <section class="tarjeta">
+      <h2>Cargar un auto a mano</h2>
       <p class="chico">Completá y tocá <b>Agregar</b>: el formulario queda listo para el siguiente. Fotos, papeles y más datos se cargan después tocando el auto.</p>
       <form id="rapido" class="prov-rapido">
         <div class="campo"><label for="r-marca">Marca</label><input id="r-marca" name="marca" autocomplete="off" placeholder="Ej: Toyota"></div>
         <div class="campo"><label for="r-modelo">Modelo y versión</label><input id="r-modelo" name="modelo" autocomplete="off" placeholder="Ej: Corolla XEI 2.0" required></div>
         <div class="campo"><label for="r-anio">Año</label><input id="r-anio" name="anio" inputmode="numeric" maxlength="4"></div>
         <div class="campo"><label for="r-km">Km</label><input id="r-km" name="km" inputmode="numeric"></div>
-        <div class="campo"><label for="r-dominio">Dominio (opcional)</label><input id="r-dominio" name="dominio" autocapitalize="characters"></div>
         <div class="campo"><label for="r-moneda">Moneda</label><select id="r-moneda" name="moneda">
           <option value="USD">Dólares (${MONEDAS.USD})</option><option value="ARS">Pesos (${MONEDAS.ARS})</option></select></div>
         <div class="campo"><label for="r-pide">Lo que pide</label><input id="r-pide" name="precio_proveedor" inputmode="numeric"></div>
@@ -252,15 +269,10 @@ export function proveedor(cont, [id] = []) {
   form.addEventListener('submit', e => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(form));
-    const dominio = normDominio(f.dominio);
-    if (dominio && vehiculoPorDominio(dominio)) {
-      aviso('Ya hay un vehículo cargado con ese dominio.', 'error', 6000);
-      return;
-    }
     const mm = ordenarMarcaModelo(f);
     const anio = leerNum(f.anio);
     guardar('vehiculos', {
-      id: uuid(), dominio, tipo: tipoPorModelo(mm.marca, mm.modelo) || 'auto', ...mm,
+      id: uuid(), dominio: '', tipo: tipoPorModelo(mm.marca, mm.modelo) || 'auto', ...mm,
       anio: anio && anio > 1950 && anio < 2100 ? anio : null, km: leerNum(f.km),
       tenencia: 'proveedor', proveedor_id: id, moneda: f.moneda, precio_proveedor: leerNum(f.precio_proveedor), precio: leerNum(f.precio),
       creado: new Date().toISOString(), publicado: false, archivado: false, ml_estado: 'no', mp_estado: 'no', precio_consultar: false,
@@ -271,6 +283,60 @@ export function proveedor(cont, [id] = []) {
     form.elements.moneda.value = moneda;
     form.elements.marca.focus();
   });
+
+  // ---- Carga desde MercadoLibre (tabla que arma Claude) ----
+  let leidos = [];
+  const vistaMl = cont.querySelector('#vista-ml');
+  const claveAuto = a => normTexto(`${a.marca} ${a.modelo} ${a.anio || ''} ${a.km ?? ''}`);
+  const yaCargado = a => suyos().some(v => (a.link && (v.notas || '').includes(a.link)) || claveAuto({ ...v, modelo: `${v.modelo} ${v.version}`.trim() }) === claveAuto(a));
+  const precioNuestro = pide => {
+    const m = Number(String(cont.querySelector('#margen-ml').value).replace(',', '.'));
+    return pide && m > 0 ? Math.round(pide * (1 + m / 100) / 100) * 100 : null;
+  };
+  const verMl = () => {
+    leidos = leerListaML(cont.querySelector('#pegar-ml').value);
+    if (!leidos.length) {
+      vistaMl.innerHTML = '<p class="error">No encontré autos en lo que pegaste. Tiene que ser una tabla con al menos las columnas Marca y Modelo (usá "Copiar pedido para Claude").</p>';
+      return;
+    }
+    const nuevos = leidos.filter(a => !yaCargado(a));
+    vistaMl.innerHTML = `<div class="tabla-cont"><table class="tabla tabla-ml">
+        <thead><tr><th>Vehículo</th><th>Año</th><th>Km</th><th>Pide</th><th>Nuestro precio</th><th></th></tr></thead>
+        <tbody>${leidos.map(a => `<tr>
+          <td data-e="Vehículo"><b>${esc([a.marca, a.modelo].filter(Boolean).join(' ') || 'Sin datos')}</b>
+            <small class="chico">${esc([a.combustible, a.transmision, a.color].filter(Boolean).join(' · '))}</small></td>
+          <td data-e="Año">${esc(a.anio || '—')}</td>
+          <td data-e="Km">${esc(a.km != null ? fmtKm(a.km) : '—')}</td>
+          <td data-e="Pide">${a.precio ? esc(fmtPlata(a.precio, a.moneda || 'USD')) : '<span class="naranja">Sin precio</span>'}</td>
+          <td data-e="Nuestro precio">${esc(fmtPlata(precioNuestro(a.precio), a.moneda || 'USD') || '—')}</td>
+          <td>${yaCargado(a) ? insignia('Ya cargado', 'gris') : insignia('Nuevo', 'bueno')}</td>
+        </tr>`).join('')}</tbody></table></div>
+      <div class="acciones">${nuevos.length ? `<button type="button" class="btn btn-primario" id="cargar-ml">Cargar ${nuevos.length} auto${nuevos.length > 1 ? 's' : ''}</button>`
+        : '<p class="chico">Todos estos autos ya estaban cargados.</p>'}</div>`;
+    vistaMl.querySelector('#cargar-ml')?.addEventListener('click', () => {
+      let n = 0;
+      for (const a of leidos.filter(x => !yaCargado(x))) {
+        const mm = ordenarMarcaModelo(a);
+        guardar('vehiculos', {
+          id: uuid(), dominio: '', tipo: a.tipo || tipoPorModelo(mm.marca, mm.modelo) || 'auto', ...mm,
+          anio: a.anio || null, km: a.km ?? null, color: a.color || '', combustible: a.combustible || '', transmision: a.transmision || '',
+          tenencia: 'proveedor', proveedor_id: id, moneda: a.moneda || 'USD', precio_proveedor: a.precio || null, precio: precioNuestro(a.precio),
+          notas: a.link ? `Aviso del proveedor: ${a.link}` : '',
+          creado: new Date().toISOString(), publicado: false, archivado: false, ml_estado: 'no', mp_estado: 'no', precio_consultar: false,
+        });
+        n++;
+      }
+      aviso(`Listo: se cargaron ${n} auto${n === 1 ? '' : 's'}`);
+      cont.querySelector('#pegar-ml').value = '';
+      vistaMl.innerHTML = '';
+      leidos = [];
+    });
+  };
+  cont.querySelector('#ver-ml').onclick = verMl;
+  cont.querySelector('#margen-ml').addEventListener('input', () => { if (leidos.length) verMl(); });
+  cont.querySelector('#copiar-pedido').onclick = async () => {
+    if (await copiar(PEDIDO_CLAUDE)) aviso('Pedido copiado: pegalo en Claude y agregá los links de los avisos');
+  };
 
   cont.querySelector('#borrar').onclick = async () => {
     const n = suyos().length;

@@ -553,6 +553,25 @@ async function correr(viewport) {
   await guardado();
   const prov208 = await page.evaluate(() => JSON.parse(localStorage.getItem('engel-demo-db')).vehiculos.find(v => v.tenencia === 'proveedor'));
   assert.deepEqual([prov208.tenencia, prov208.marca, prov208.version, prov208.precio_proveedor, prov208.tipo], ['proveedor', 'Peugeot', 'Allure 1.6', 17000, 'hatchback']);
+  // Carga desde MercadoLibre: tabla que arma Claude (sin dominio aunque traiga uno)
+  await page.click('#copiar-pedido');
+  await page.waitForSelector('.aviso:has-text("Pedido copiado")');
+  await page.fill('#pegar-ml', `| Marca | Modelo | Versión | Año | Km | Precio | Moneda | Patente | Link |
+|---|---|---|---|---|---|---|---|---|
+| Volkswagen | Polo | 1.0 MSI 110 CV | 2021 | 45000 | 19500 | USD | MSI110 | https://auto.mercadolibre.com.ar/MLA-1 |
+| Peugeot | 208 | Allure 1.6 | 2021 | 30000 | 17000 | USD | | |`);
+  await page.fill('#margen-ml', '10');
+  await page.click('#ver-ml');
+  await page.waitForSelector('.tabla-ml td:has-text("US$ 21.500")');
+  assert.equal(await page.locator('.tabla-ml .insignia:has-text("Ya cargado")').count(), 1, 'el 208 ya estaba cargado');
+  await page.click('#cargar-ml');
+  await page.waitForSelector('#autos .auto-nombre:has-text("Volkswagen Polo 1.0 MSI 110 CV 2021")');
+  await guardado();
+  const polo = await page.evaluate(() => JSON.parse(localStorage.getItem('engel-demo-db')).vehiculos.find(v => v.modelo === 'Polo' && v.tenencia === 'proveedor'));
+  assert.deepEqual([polo.dominio, polo.precio_proveedor, polo.precio, polo.notas], ['', 19500, 21500, 'Aviso del proveedor: https://auto.mercadolibre.com.ar/MLA-1'], 'sin dominio, con el aviso');
+  await page.click('#autos tr:has-text("Volkswagen Polo") [data-ya-no]');
+  await guardado();
+
   // No se mezcla con nuestro stock
   await enMenu('Vehículos');
   await page.selectOption('#estado', 'todos');

@@ -21,4 +21,5 @@ jobs:
       - run: npx --yes eslint@10.1.0 web
       - run: node tests/seguridad.mjs
       - run: node tests/coincidencias.mjs
+      - run: node tests/aviso-ml.mjs
       - run: node tests/recorrido.mjs

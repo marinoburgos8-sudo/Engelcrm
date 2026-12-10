@@ -659,3 +659,8 @@ main > h1 + p.chico, .cabecera + p.chico { margin-top: -8px; margin-bottom: 20px
   .tabla-prov th:nth-child(n), .tabla-prov td:nth-child(n) { display: table-cell; }
   .tabla-prov th.col-int, .tabla-prov td.col-int { display: none; }
 }
+.pasos-ml { margin: 0 0 .8rem; padding-left: 1.2rem; color: var(--texto-2); font-size: .92rem; }
+.pasos-ml li { margin-bottom: .3rem; }
+.fila-ml { display: flex; gap: 1rem; align-items: end; flex-wrap: wrap; margin-top: .8rem; }
+.fila-ml .campo { flex: 1 1 260px; }
+.tabla-ml td small { display: block; }
