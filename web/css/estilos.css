@@ -450,9 +450,11 @@ a .dominio { text-decoration: none; }
    --------------------------------------------------------------------- */
 .docs { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
 .doc { border: 1px solid var(--borde); border-radius: var(--radio); padding: 14px; display: flex; flex-direction: column; gap: .55rem; background: var(--superficie); position: relative; }
-.doc::before { content: ""; position: absolute; left: 14px; right: 14px; top: 0; height: 2px; border-radius: 0 0 2px 2px; background: var(--borde-fuerte); }
-.doc-listo::before, .doc-no_aplica::before { background: var(--verde); }
-.doc-en_proceso::before, .doc-pedido::before { background: var(--naranja); }
+/* Estado del papel: todo el cuadrado toma el color (verde = listo, amarillo = en proceso) */
+.doc-listo, .doc-no_aplica { border: 2px solid var(--verde); background: var(--verde-fondo); }
+.doc-en_proceso, .doc-pedido { border: 2px solid var(--naranja); background: var(--naranja-fondo); }
+.doc-listo .doc-cab strong, .doc-no_aplica .doc-cab strong { color: var(--verde); }
+.doc-en_proceso .doc-cab strong, .doc-pedido .doc-cab strong { color: var(--naranja); }
 .doc-no_aplica { opacity: .7; }
 .doc-cab { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
 .doc-cab strong { font-weight: 600; font-size: .93rem; }

@@ -613,6 +613,21 @@ async function correr(viewport) {
   await page.waitForSelector('.tabla-prov .auto-nombre:has-text("Allure 1.6")');
   await guardado();
   assert.equal(await page.locator('#provs .prov-tarjeta:has-text("0 autos disponibles")').count(), 1);
+  // Borrar un auto desde la lista, y después el proveedor con todos sus autos
+  await page.click('#provs .prov-tarjeta:has-text("Autos del Sur")');
+  await page.waitForSelector('#titulo:has-text("Autos del Sur")');
+  const nAutos = await page.locator('#autos tbody tr').count();
+  await page.click('#autos tr:has-text("Volkswagen Polo") [data-borrar]');
+  await page.click('dialog button[value=ok]');
+  await page.waitForFunction(n => document.querySelectorAll('#autos tbody tr').length === n - 1, nAutos);
+  await page.click('#borrar-menu');
+  await page.selectOption('dialog select[name=que]', 'todo');
+  await page.click('dialog button:has-text("Seguir")');
+  await page.click('dialog[open] button:has-text("Sí, borrar")');
+  await page.waitForSelector('.vacio:has-text("Todavía no hay proveedores")');
+  await guardado();
+  const quedan = await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('engel-demo-db')); return [d.proveedores.length, d.vehiculos.filter(v => v.tenencia === 'proveedor').length]; });
+  assert.deepEqual(quedan, [0, 0], 'se borró el proveedor y todos sus autos');
 
   paso = 'mi cuenta: seguridad';
   await page.goto(`${BASE}/index.html?demo#/cuenta`);

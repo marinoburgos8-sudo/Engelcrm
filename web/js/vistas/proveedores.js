@@ -11,6 +11,7 @@ import { camposHTML, enlazar, refrescarCampos, redibujarSiLibre, insignia, fotos
 import { tarjetaOportunidad, enlazarOportunidades } from '../oportunidad-ui.js';
 import { tipoPorModelo } from '../marcas.js';
 import { app } from '../estado-app.js';
+import { borrarVehiculo } from './vehiculo.js';
 
 const filtro = { texto: '', proveedor: '', estado: 'disponibles', ops: 'pendientes' };
 const ORDEN_OP = Object.fromEntries(Object.keys(OPORTUNIDAD_ESTADOS).map((k, i) => [k, i]));
@@ -50,6 +51,7 @@ function tablaAutos(vs, { conProveedor = true } = {}) {
         <td data-e="Interesados" class="col-int">${nInt ? `<a href="#/vehiculo/${v.id}/interesados">${insignia(`${nInt} interesado${nInt > 1 ? 's' : ''}`, 'bueno')}</a>` : '<span class="chico">—</span>'}</td>
         <td class="col-acc"><div class="acc-fila">
           <a class="btn-icono btn-borde" href="#/vehiculo/${v.id}" title="Editar" aria-label="Editar ${esc(nombreVehiculo(v))}">${icono('editar')}</a>
+          <button class="btn-icono btn-borde" data-borrar="${v.id}" title="Borrar" aria-label="Borrar ${esc(nombreVehiculo(v))}">${icono('basura')}</button>
           ${e.clave === 'stock' ? `<button class="btn btn-chico" data-ya-no="${v.id}" title="El proveedor ya lo vendió o no lo tiene más">Ya no está</button>`
             : e.clave === 'archivado' ? `<button class="btn btn-chico" data-volvio="${v.id}">Volvió</button>` : ''}
         </div></td>
@@ -61,6 +63,8 @@ function enlazarTabla(el) {
   el.addEventListener('click', e => {
     const ya = e.target.closest('[data-ya-no]');
     if (ya) { guardar('vehiculos', { id: ya.dataset.yaNo, archivado: true }); aviso('Listo: se sacó de los disponibles'); return; }
+    const bor = e.target.closest('[data-borrar]');
+    if (bor) { borrarVehiculo(bor.dataset.borrar); return; }
     const volvio = e.target.closest('[data-volvio]');
     if (volvio) { guardar('vehiculos', { id: volvio.dataset.volvio, archivado: false }); return; }
     const tr = e.target.closest('tr[data-href]');
@@ -231,10 +235,13 @@ export function proveedor(cont, [id] = []) {
     <section class="tarjeta"><div class="tarjeta-cabecera"><h2>Sus autos</h2><span class="chico" id="n-autos"></span></div><div id="autos"></div></section>
     <section class="tarjeta"><h2>Oportunidades con interesados</h2><div id="ops"></div></section>
     <section class="tarjeta"><h2>Datos del proveedor</h2><div id="f-datos">${camposHTML(p0, CAMPOS)}</div></section>
-    <section class="tarjeta peligro">
+    <section class="tarjeta peligro" id="peligro">
       <h2>Otras acciones</h2>
       <div id="f-arch">${camposHTML(p0, [{ c: 'archivado', e: 'Archivado (ya no trabajamos con este proveedor)', tipo: 'checkbox', ancho: 'full' }])}</div>
-      <button class="btn btn-peligro" id="borrar">Borrar proveedor</button>
+      <div class="acciones">
+        <button class="btn btn-peligro" data-borrar-prov="autos">${icono('basura')} Borrar todos sus autos</button>
+        <button class="btn btn-peligro" data-borrar-prov="todo">${icono('basura')} Borrar el proveedor y sus autos</button>
+      </div>
     </section>`;
   const fDatos = cont.querySelector('#f-datos');
   enlazar(fDatos, 'proveedores', { id }, () => cab());
@@ -249,8 +256,9 @@ export function proveedor(cont, [id] = []) {
     const p = porId('proveedores', id);
     cont.querySelector('#titulo').textContent = p.nombre || 'Proveedor sin nombre';
     cont.querySelector('#sub').textContent = [p.contacto, p.telefono, p.archivado ? 'Archivado' : ''].filter(Boolean).join(' · ');
-    cont.querySelector('#acc').innerHTML = p.telefono
-      ? `<a class="btn btn-wa" target="_blank" rel="noopener" href="${esc(linkWhatsApp(p.telefono))}">WhatsApp</a>` : '';
+    cont.querySelector('#acc').innerHTML = `${p.telefono
+      ? `<a class="btn btn-wa" target="_blank" rel="noopener" href="${esc(linkWhatsApp(p.telefono))}">WhatsApp</a>` : ''}
+      <button class="btn btn-peligro" id="borrar-menu">${icono('basura')} Borrar</button>`;
   };
   const autos = () => {
     const vs = suyos().sort((a, b) => Number(estadoVehiculo(a).clave !== 'stock') - Number(estadoVehiculo(b).clave !== 'stock') || (a.creado < b.creado ? 1 : -1));
@@ -343,17 +351,57 @@ export function proveedor(cont, [id] = []) {
     if (await copiar(PEDIDO_CLAUDE)) aviso('Pedido copiado: pegalo en Claude y agregá los links de los avisos');
   };
 
-  cont.querySelector('#borrar').onclick = async () => {
-    const n = suyos().length;
-    if (n) {
-      aviso(`No se puede borrar: tiene ${n} auto${n > 1 ? 's' : ''} cargado${n > 1 ? 's' : ''}. Si ya no trabajan juntos, marcá "Archivado".`, 'error', 8000);
+  // Borrar: solo sus autos, o el proveedor con sus autos. Los que estan en una venta o permuta quedan.
+  const borrarTodo = async (queBorrar) => {
+    const p = porId('proveedores', id);
+    const todos = suyos();
+    const enVenta = v => filas('ventas').some(x => x.vehiculo_id === v.id) || filas('permutas').some(x => x.vehiculo_id === v.id);
+    const sePueden = todos.filter(v => !enVenta(v));
+    const quedan = todos.length - sePueden.length;
+    if (queBorrar === 'autos' && !sePueden.length) {
+      aviso(todos.length ? 'Sus autos están en ventas: no se pueden borrar.' : 'Este proveedor no tiene autos cargados.', 'info', 6000);
       return;
     }
-    const p = porId('proveedores', id);
-    if (!(await confirmar(`¿Borrar el proveedor ${p.nombre || ''}?`, 'Borrar'))) return;
-    borrar('proveedores', p);
-    location.hash = '#/proveedores';
+    const nombre = p.nombre || 'este proveedor';
+    const autosTxt = `${sePueden.length} auto${sePueden.length === 1 ? '' : 's'}`;
+    const pregunta = queBorrar === 'autos'
+      ? `¿Borrar los ${autosTxt} de ${nombre}, con sus fotos y papeles? No se puede deshacer.`
+      : `¿Borrar ${nombre}${sePueden.length ? ` y sus ${autosTxt}, con fotos y papeles` : ''}? No se puede deshacer.`;
+    if (!(await confirmar(pregunta, 'Sí, borrar'))) return;
+    const docs = [];
+    const fotos = [];
+    for (const v of sePueden) {
+      docs.push(...filas('archivos').filter(a => a.vehiculo_id === v.id).map(a => a.path));
+      fotos.push(...fotosDe(v.id).map(f => f.path));
+      borrar('vehiculos', v);
+    }
+    app.motor.borrarArchivos('documentos', docs).catch(() => {});
+    app.motor.borrarArchivos('fotos', fotos).catch(() => {});
+    const avisoQuedan = quedan ? ` Quedaron ${quedan} que están en una venta.` : '';
+    if (queBorrar === 'todo') {
+      borrar('proveedores', p);
+      aviso(`Listo: se borró ${nombre}${sePueden.length ? ` y ${autosTxt}` : ''}.${avisoQuedan}`, 'ok', 6000);
+      location.hash = '#/proveedores';
+    } else {
+      aviso(`Listo: se borraron ${autosTxt}.${avisoQuedan}`, 'ok', 6000);
+    }
   };
+  // Escuchar en elementos de esta pantalla (no en "cont", que se reutiliza entre pantallas)
+  const alBorrar = async e => {
+    const b = e.target.closest('[data-borrar-prov]');
+    if (b) { borrarTodo(b.dataset.borrarProv); return; }
+    if (!e.target.closest('#borrar-menu')) return;
+    const n = suyos().length;
+    const r = await dialogo({
+      titulo: 'Borrar',
+      aceptar: 'Seguir',
+      campos: [{ nombre: 'que', etiqueta: '¿Qué querés borrar?', tipo: 'select', valor: n ? 'autos' : 'todo',
+        opciones: { ...(n ? { autos: `Solo sus autos (${n})` } : {}), todo: n ? 'El proveedor y todos sus autos' : 'El proveedor' } }],
+    });
+    if (r) borrarTodo(r.que);
+  };
+  cont.querySelector('#acc').addEventListener('click', alBorrar);
+  cont.querySelector('#peligro').addEventListener('click', alBorrar);
 
   cab(); autos(); ops();
   return {
