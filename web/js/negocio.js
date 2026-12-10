@@ -36,6 +36,20 @@ export function permutaDe(vehiculoId) {
 export function enStock(v) {
   return !v.archivado && !ventaActivaDe(v.id);
 }
+// Autos de proveedores (otras concesionarias que nos pasan sus autos para revenderlos)
+export const esDeProveedor = v => v?.tenencia === 'proveedor';
+export const proveedorDe = v => (esDeProveedor(v) && v.proveedor_id ? porId('proveedores', v.proveedor_id) : null);
+export const enStockPropio = v => enStock(v) && !esDeProveedor(v);
+// Lo que nos queda: nuestro precio menos lo que pide el proveedor (misma moneda)
+export function gananciaDe(v) {
+  if (!esDeProveedor(v) || v.precio == null || v.precio_proveedor == null || v.precio_consultar) return null;
+  return Number(v.precio) - Number(v.precio_proveedor);
+}
+export function tenenciaTexto(v) {
+  if (v.tenencia === 'consigna') return `Consigna${v.titular ? ` de ${v.titular}` : ''}`;
+  if (esDeProveedor(v)) return `De ${proveedorDe(v)?.nombre || 'proveedor'} (reventa)`;
+  return 'Propio';
+}
 export function estadoVehiculo(v) {
   if (ventaActivaDe(v.id)) return { clave: 'vendido', texto: 'Vendido' };
   if (v.archivado) return { clave: 'archivado', texto: 'Archivado' };
@@ -217,7 +231,9 @@ function mismoModelo(marca, buscado, delAuto, textoAuto) {
 export function coincide(i, v) {
   return esComprador(i) && tieneBusqueda(i) && enStock(v) && coincideDatos(i, v);
 }
-export const autosPara = i => filas('vehiculos').filter(v => coincide(i, v)).sort((a, b) => evaluar(i, b).puntaje - evaluar(i, a).puntaje);
+// Autos propios/consigna que le sirven (los de proveedores van aparte: autosDeProveedoresPara)
+export const autosPara = i => filas('vehiculos').filter(v => !esDeProveedor(v) && coincide(i, v)).sort((a, b) => evaluar(i, b).puntaje - evaluar(i, a).puntaje);
+export const autosDeProveedoresPara = i => filas('vehiculos').filter(v => esDeProveedor(v) && coincide(i, v)).sort((a, b) => evaluar(i, b).puntaje - evaluar(i, a).puntaje);
 export const interesadosPara = v => filas('interesados').filter(i => interesadoActivo(i) && coincide(i, v)).sort((a, b) => evaluar(b, v).puntaje - evaluar(a, v).puntaje);
 export const oferentesPara = i => (compradorActivo(i) ? filas('interesados').filter(o => oferenteActivo(o) && o.id !== i.id && coincideDatos(i, autoDeOferente(o)))
   .sort((a, b) => evaluar(i, autoDeOferente(b)).puntaje - evaluar(i, autoDeOferente(a)).puntaje) : []);
@@ -235,10 +251,11 @@ export function armarOportunidad(c, { vehiculo, oferente }) {
   const ev = evaluar(c, vehiculo || autoDeOferente(oferente));
   return { clave, comprador: c, vehiculo, oferente, estado: fila?.estado || 'nueva', notas: fila?.notas || '', fila, ev };
 }
-export function oportunidades() {
+// de: 'propios' (stock propio y consigna + particulares que venden), 'proveedores' (solo autos de proveedores) o 'todas'
+export function oportunidades({ de = 'propios' } = {}) {
   const lista = [];
-  const stock = filas('vehiculos').filter(enStock);
-  const oferentes = filas('interesados').filter(oferenteActivo);
+  const stock = filas('vehiculos').filter(v => enStock(v) && (de === 'todas' || (de === 'proveedores') === esDeProveedor(v)));
+  const oferentes = de === 'proveedores' ? [] : filas('interesados').filter(oferenteActivo);
   for (const c of filas('interesados').filter(compradorActivo)) {
     for (const v of stock) if (coincideDatos(c, v)) lista.push(armarOportunidad(c, { vehiculo: v }));
     for (const o of oferentes) if (o.id !== c.id && coincideDatos(c, autoDeOferente(o))) lista.push(armarOportunidad(c, { oferente: o }));
@@ -251,6 +268,10 @@ export function contraparte(op) {
   if (op.oferente) return { nombre: op.oferente.nombre || 'Quien vende', telefono: op.oferente.telefono, tipo: 'Quiere vender', id: op.oferente.id };
   const v = op.vehiculo;
   if (v.tenencia === 'consigna') return { nombre: v.titular || 'Consignante', telefono: v.consignante_contacto, tipo: 'Consignante' };
+  if (esDeProveedor(v)) {
+    const p = proveedorDe(v);
+    return { nombre: p?.nombre || 'Proveedor', telefono: p?.telefono || '', tipo: 'Proveedor', proveedorId: p?.id };
+  }
   return null;
 }
 export const autoDeOportunidad = op => op.vehiculo || autoDeOferente(op.oferente);
@@ -322,6 +343,11 @@ export function textoCompradorOferta(c, o) {
   const nombre = (c.nombre || '').split(' ')[0];
   return `Hola${nombre ? ' ' + nombre : ''}! Te escribo de ${config('nombre') || 'la concesionaria'}. ` +
     `Nos ofrecieron un ${textoOferta(o).replace(/ · pide .*/, '')} que coincide con lo que buscás. ¿Te interesa que lo veamos?`;
+}
+// Al proveedor: confirmar que el auto sigue disponible para un cliente nuestro
+export function textoParaProveedor(p, auto) {
+  return `Hola${p?.contacto ? ' ' + p.contacto.split(' ')[0] : ''}! Te escribo de ${config('nombre') || 'la concesionaria'}. ` +
+    `Tengo un cliente para el ${nombreVehiculo(auto)}${auto.dominio ? ` (${fmtDominio(auto.dominio)})` : ''}. ¿Sigue disponible? ¿Cuándo lo podemos ver?`;
 }
 // A quien vende (consignante o particular): hay un comprador para su auto
 export function textoParaQuienVende(nombreDueño, auto) {

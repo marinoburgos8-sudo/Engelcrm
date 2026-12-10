@@ -5,7 +5,7 @@ import { iniciarDatos, cargarTodo, alCambiar, alEstado, cambioRemoto, filas, hay
 import { app } from './estado-app.js';
 import { ESQUEMA_REQUERIDO } from './config.js';
 import { $, $$, esc } from './util.js';
-import { interesadoActivo, ventasParaEntregar } from './negocio.js';
+import { interesadoActivo, ventasParaEntregar, oportunidades as calcularOportunidades, esMia } from './negocio.js';
 import { hoy } from './util.js';
 import { crearAvisador } from './avisos-oportunidades.js';
 
@@ -23,9 +23,10 @@ import historial from './vistas/historial.js';
 import ajustes from './vistas/ajustes.js';
 import usuarios from './vistas/usuarios.js';
 import cuenta from './vistas/cuenta.js';
+import proveedores, { proveedor } from './vistas/proveedores.js';
 import importar from './vistas/importar.js';
 
-const RUTAS = { panel, vehiculos, vehiculo, ventas, venta, interesados, interesado, oportunidades, infracciones, catalogo, historial, ajustes, usuarios, cuenta, importar };
+const RUTAS = { panel, vehiculos, vehiculo, ventas, venta, interesados, interesado, oportunidades, infracciones, catalogo, historial, ajustes, usuarios, cuenta, importar, proveedores, proveedor };
 const SOLO_ADMIN = ['ajustes', 'usuarios', 'importar'];
 
 let vistaActual = null;
@@ -293,6 +294,8 @@ function actualizarContadores() {
   $('#cont-interesados').textContent = llamar || '';
   // Oportunidades nuevas del usuario: contador + aviso si aparece una nueva
   $('#cont-oportunidades').textContent = revisarOportunidades() || '';
+  // Autos de proveedores que le sirven a un interesado (oportunidades nuevas)
+  $('#cont-proveedores').textContent = calcularOportunidades({ de: 'proveedores' }).filter(op => op.estado === 'nueva' && esMia(op, app.usuario.userId)).length || '';
 }
 
 async function revisarEsquema() {

@@ -1,7 +1,7 @@
 import { filas, porId } from '../datos.js';
 import { esc, fmtFecha, diasHasta, hoy, copiar, aviso } from '../util.js';
 import {
-  etiquetaHTML, enStock, ventaActivaDe, resumenDocs, interesadoActivo, textoBusqueda, textoOferta, linkCatalogo,
+  etiquetaHTML, enStockPropio, ventaActivaDe, resumenDocs, interesadoActivo, textoBusqueda, textoOferta, linkCatalogo,
   esOferente, autoDeOportunidad, nombreVehiculo,
 } from '../negocio.js';
 import { oportunidadesNuevasDe } from '../avisos-oportunidades.js';
@@ -27,7 +27,7 @@ function saludo() {
 export default function panel(cont) {
   const dibujar = () => {
     const activas = filas('ventas').filter(s => s.estado === 'en_proceso' || s.estado === 'lista');
-    const stock = filas('vehiculos').filter(enStock);
+    const stock = filas('vehiculos').filter(enStockPropio);
     const publicados = stock.filter(v => v.publicado);
     const interesados = filas('interesados').filter(interesadoActivo);
     const nuevas = oportunidadesNuevasDe(app.usuario.userId);

@@ -116,9 +116,9 @@ create table if not exists public.vehiculos (
 alter table public.vehiculos drop constraint if exists vehiculos_tipo_ck;
 alter table public.vehiculos add constraint vehiculos_tipo_ck check (tipo in
   ('auto','hatchback','sedan','rural','monovolumen','coupe','camioneta','suv','pickup','utilitario','moto'));
-do $$ begin
-  alter table public.vehiculos add constraint vehiculos_tenencia_ck check (tenencia in ('propio','consigna'));
-exception when duplicate_object then null; end $$;
+-- Tenencia: propio, consigna o de un proveedor (otra concesionaria; Engel lo revende)
+alter table public.vehiculos drop constraint if exists vehiculos_tenencia_ck;
+alter table public.vehiculos add constraint vehiculos_tenencia_ck check (tenencia in ('propio','consigna','proveedor'));
 do $$ begin
   alter table public.vehiculos add constraint vehiculos_moneda_ck check (moneda in ('ARS','USD'));
 exception when duplicate_object then null; end $$;
@@ -128,6 +128,28 @@ exception when duplicate_object then null; end $$;
 do $$ begin
   alter table public.vehiculos add constraint vehiculos_mp_ck check (mp_estado in ('no','publicado','pausado','finalizado'));
 exception when duplicate_object then null; end $$;
+
+-- ---------------------------------------------------------------------
+-- Proveedores: concesionarias que nos pasan sus autos para revenderlos.
+-- Sus autos son filas de vehiculos con tenencia 'proveedor' y proveedor_id.
+-- precio_proveedor = lo que pide la concesionaria (dato interno: nunca va al catalogo).
+-- ---------------------------------------------------------------------
+create table if not exists public.proveedores (
+  id        uuid primary key default gen_random_uuid(),
+  nombre    text not null default '',
+  contacto  text not null default '',
+  telefono  text not null default '',
+  email     text not null default '',
+  direccion text not null default '',
+  notas     text not null default '',
+  archivado boolean not null default false,
+  creado      timestamptz not null default now(),
+  actualizado timestamptz not null default now(),
+  creado_por  uuid default auth.uid()
+);
+alter table public.vehiculos add column if not exists proveedor_id uuid references public.proveedores(id) on delete set null;
+alter table public.vehiculos add column if not exists precio_proveedor numeric;
+create index if not exists vehiculos_proveedor on public.vehiculos (proveedor_id) where proveedor_id is not null;
 
 create unique index if not exists vehiculos_dominio_unico
   on public.vehiculos (upper(dominio)) where dominio <> '';
@@ -394,11 +416,11 @@ begin new.actualizado := now(); return new; end $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['vehiculos','interesados','ventas','documentos','infracciones','oportunidades'] loop
+  foreach t in array array['vehiculos','interesados','ventas','documentos','infracciones','oportunidades','proveedores'] loop
     execute format('drop trigger if exists tocar on public.%I', t);
     execute format('create trigger tocar before update on public.%I for each row execute function public.tocar_actualizado()', t);
   end loop;
-  foreach t in array array['miembros','vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','config','oportunidades'] loop
+  foreach t in array array['miembros','vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','config','oportunidades','proveedores'] loop
     execute format('drop trigger if exists auditar on public.%I', t);
     execute format('create trigger auditar after insert or update or delete on public.%I for each row execute function public.auditar()', t);
   end loop;
@@ -410,12 +432,12 @@ end $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['miembros','vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','config','auditoria','oportunidades'] loop
+  foreach t in array array['miembros','vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','config','auditoria','oportunidades','proveedores'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon', t);
     execute format('grant select, insert, update, delete on public.%I to authenticated', t);
   end loop;
-  foreach t in array array['vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','oportunidades'] loop
+  foreach t in array array['vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','oportunidades','proveedores'] loop
     execute format('drop policy if exists equipo on public.%I', t);
     execute format('create policy equipo on public.%I for all to authenticated using ((select public.es_miembro())) with check ((select public.es_miembro()))', t);
   end loop;
@@ -688,7 +710,7 @@ $$;
 -- Version del esquema (la web avisa si la base quedo atras)
 -- ---------------------------------------------------------------------
 create or replace function public.version_esquema() returns int
-language sql immutable as $$ select 6 $$;
+language sql immutable as $$ select 7 $$;
 
 revoke all on function public.catalogo_publico() from public;
 revoke all on function public.catalogo_config() from public;
@@ -705,7 +727,7 @@ do $$
 declare t text;
 begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
-    foreach t in array array['miembros','vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','config','oportunidades'] loop
+    foreach t in array array['miembros','vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','config','oportunidades','proveedores'] loop
       if not exists (select 1 from pg_publication_tables
                      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
         execute format('alter publication supabase_realtime add table public.%I', t);

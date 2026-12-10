@@ -2,7 +2,7 @@ import { filas, porId, guardar, borrar } from '../datos.js';
 import { icono } from '../iconos.js';
 import { esc, hoy, normDominio, uuid, fmtPlata, aviso, confirmar, dialogo, linkWhatsApp, $$, debounce } from '../util.js';
 import { VENTA_ESTADOS, opcionesTipo, COMBUSTIBLES, TRANSMISIONES } from '../constantes.js';
-import { etiquetaHTML, etiquetaVehiculo, vehiculoPorDominio, ventaActivaDe, estadoVehiculo, resumenDocs, interesadoActivo, textoBusqueda, esComprador } from '../negocio.js';
+import { etiquetaHTML, etiquetaVehiculo, vehiculoPorDominio, ventaActivaDe, estadoVehiculo, resumenDocs, interesadoActivo, textoBusqueda, esComprador, tenenciaTexto } from '../negocio.js';
 import {
   camposHTML, enlazar, refrescarCampos, documentacionHTML, enlazarDocumentacion, buscadorDominio, redibujarSiLibre, insignia, autocompletarMarcaModelo, ordenarMarcaModelo,
 } from '../componentes.js';
@@ -107,7 +107,7 @@ function nueva(cont, vehiculoInicial) {
       const r = resumenDocs(elegido.id);
       autoVenta.innerHTML = `<div class="auto-elegido">
           <div><b>${etiquetaHTML(elegido)}</b>
-            <div class="chico">${elegido.tenencia === 'consigna' ? `Consigna${elegido.titular ? ` de ${esc(elegido.titular)}` : ''}` : 'Propio'}
+            <div class="chico">${esc(tenenciaTexto(elegido))}
               · Papeles ${r.ok}/${r.total} · ${esc(fmtPlata(elegido.precio, elegido.moneda) || 'Sin precio')}</div></div>
           ${vehiculoInicial ? '' : '<button type="button" class="btn btn-chico" id="cambiar">Cambiar</button>'}
         </div>
@@ -276,7 +276,7 @@ function detalle(cont, id) {
     const s = porId('ventas', id);
     const v = porId('vehiculos', s.vehiculo_id);
     autoCont.innerHTML = `<p><a href="#/vehiculo/${v.id}"><b>${etiquetaHTML(v)}</b></a>
-      · ${v.tenencia === 'consigna' ? `Consigna${v.titular ? ` de ${esc(v.titular)}` : ''}` : 'Propio'}
+      · ${esc(tenenciaTexto(v))}
       · <a href="#/vehiculo/${v.id}">Editar datos del auto</a></p>
       <h3>Papeles</h3><div class="docs-cont">${documentacionHTML(v.id)}</div>`;
     enlazarDocumentacion(autoCont.querySelector('.docs-cont'), v.id);

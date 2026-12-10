@@ -5,7 +5,7 @@ import {
   INTERESADO_ESTADOS, INTERESADO_TIPOS, ORIGENES, opcionesTipo, COMBUSTIBLES, TRANSMISIONES, estadoInteresado,
 } from '../constantes.js';
 import { etiquetaHTML,
-  autosPara, oferentesPara, compradoresPara, tieneBusqueda, linkCatalogo, interesadoActivo, esOferente,
+  autosPara, autosDeProveedoresPara, oferentesPara, compradoresPara, tieneBusqueda, linkCatalogo, interesadoActivo, esOferente,
   armarOportunidad, 
 } from '../negocio.js';
 import { camposHTML, enlazar, refrescarCampos, redibujarSiLibre, autocompletarMarcaModelo } from '../componentes.js';
@@ -125,6 +125,9 @@ export default function interesado(cont, [id]) {
       else if (!interesadoActivo(i)) html += '<p class="chico">Este interesado no está activo, no se buscan coincidencias.</p>';
       else if (!ops.length) html += '<p class="chico">Por ahora no hay nada que coincida, ni en stock ni de gente que quiera vender. Cuando aparezca, se le avisa al vendedor.</p>';
       else html += ops.map(op => tarjetaOportunidad(op)).join('');
+      const deProv = tieneBusqueda(i) && interesadoActivo(i) ? autosDeProveedoresPara(i).length : 0;
+      if (deProv) html += `<p class="nota">Además, ${deProv === 1 ? 'hay 1 auto' : `hay ${deProv} autos`} de proveedores que coincide${deProv === 1 ? '' : 'n'}.
+        <a href="#/proveedores/oportunidades">Ver en Proveedores</a></p>`;
       html += `<div class="acciones">
         <button class="btn" id="copiar-cat">Copiar link del catálogo</button>
         ${i.telefono ? `<a class="btn btn-wa" target="_blank" rel="noopener" href="${esc(linkWhatsApp(i.telefono,

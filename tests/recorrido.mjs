@@ -532,11 +532,70 @@ async function correr(viewport) {
   await page.waitForSelector('.tabla-sesiones');
   assert.ok(await page.locator('.tabla-ingresos td:has-text("127.0.0.1")').count() >= 1, 'muestra los ingresos con IP');
 
+  paso = 'proveedores';
+  await enMenu('Proveedores');
+  await page.waitForSelector('.vacio:has-text("Todavía no hay proveedores")');
+  await page.click('#nuevo');
+  await page.fill('dialog input[name=nombre]', 'Autos del Sur');
+  await page.fill('dialog input[name=telefono]', '11 4444 5555');
+  await page.click('dialog button[value=ok]');
+  await page.waitForSelector('#titulo:has-text("Autos del Sur")');
+  await page.fill('#r-marca', 'peugeot');
+  await page.fill('#r-modelo', '208 Allure 1.6');
+  await page.fill('#r-anio', '2021');
+  await page.fill('#r-km', '30000');
+  await page.fill('#r-pide', '17000');
+  await page.fill('#r-precio', '19500');
+  await page.click('#rapido button');
+  await page.waitForSelector('#autos .auto-nombre:has-text("Peugeot 208 Allure 1.6 2021")');
+  assert.equal(await page.textContent('#autos td[data-e=Ganancia]'), 'US$ 2.500', 'ganancia = nuestro precio - lo que pide');
+  assert.equal(await page.inputValue('#r-moneda'), 'USD', 'el formulario queda listo para el siguiente');
+  await guardado();
+  const prov208 = await page.evaluate(() => JSON.parse(localStorage.getItem('engel-demo-db')).vehiculos.find(v => v.tenencia === 'proveedor'));
+  assert.deepEqual([prov208.tenencia, prov208.marca, prov208.version, prov208.precio_proveedor, prov208.tipo], ['proveedor', 'Peugeot', 'Allure 1.6', 17000, 'hatchback']);
+  // No se mezcla con nuestro stock
+  await enMenu('Vehículos');
+  await page.selectOption('#estado', 'todos');
+  await page.waitForSelector('.tabla-autos');
+  assert.equal(await page.locator('.tabla-autos .auto-nombre:has-text("Allure 1.6")').count(), 0, 'los autos de proveedores no aparecen en Vehículos');
+  await page.selectOption('#estado', 'stock');
+  // Un interesado que busca un 208: la oportunidad aparece en Proveedores (no en Oportunidades)
+  await enMenu('Interesados');
+  await page.click('#nuevo');
+  await page.fill('dialog input[name=nombre]', 'Marta Ruiz');
+  await page.fill('dialog input[name=telefono]', '11 7777 8888');
+  await page.click('dialog button[value=ok]');
+  await page.waitForSelector('#f-busca');
+  await page.fill('#f-busca [data-c=b_marca]', 'Peugeot');
+  await page.fill('#f-busca [data-c=b_modelo]', '208');
+  await page.click('main h1');
+  await page.waitForSelector('#coinciden .nota:has-text("1 auto de proveedores")');
+  await guardado();
+  await enMenu('Oportunidades');
+  await page.waitForSelector('main h1:has-text("Oportunidades")');
+  assert.equal(await page.locator('article[data-clave]:has-text("Allure 1.6")').count(), 0, 'Oportunidades no muestra autos de proveedores');
+  await page.waitForSelector('#cont-proveedores:has-text("1")');
+  await enMenu('Proveedores');
+  await page.click('a:has-text("Oportunidades con interesados")');
+  await page.waitForSelector('#ops article:has-text("Marta Ruiz"):has-text("Allure 1.6")');
+  const waProv = await page.getAttribute('#ops a:has-text("WhatsApp al proveedor")', 'href');
+  assert.match(decodeURIComponent(waProv), /^https:\/\/wa\.me\/5491144445555\?text=.*Peugeot 208.*Sigue disponible/s);
+  await page.selectOption('#ops [data-op=estado]', 'contactado');
+  await guardado();
+  // El proveedor lo vendio: sale de los disponibles y de las oportunidades
+  await page.click('a:has-text("Autos de proveedores")');
+  await page.click('[data-ya-no]');
+  await page.waitForSelector('.vacio:has-text("No hay autos con ese filtro")');
+  await page.selectOption('#f-estado', 'no_estan');
+  await page.waitForSelector('.tabla-prov .auto-nombre:has-text("Allure 1.6")');
+  await guardado();
+  assert.equal(await page.locator('#provs .prov-tarjeta:has-text("0 autos disponibles")').count(), 1);
+
   paso = 'mi cuenta: seguridad';
   await page.goto(`${BASE}/index.html?demo#/cuenta`);
   await page.waitForSelector('.lista-sesiones li:has-text("Este dispositivo")');
 
-  for (const r of ['catalogo', 'ajustes', 'usuarios', 'cuenta', 'interesados']) {
+  for (const r of ['catalogo', 'ajustes', 'usuarios', 'cuenta', 'interesados', 'proveedores', 'proveedores/oportunidades']) {
     paso = `pantalla ${r}`;
     await page.goto(`${BASE}/index.html?demo#/${r}`);
     await page.waitForSelector('main h1');

@@ -1,10 +1,10 @@
 import { porId, filas, borrar } from '../datos.js';
 import { icono } from '../iconos.js';
-import { esc, fmtFecha, copiar, aviso, confirmar, linkWhatsApp, dominioValido, urlSegura } from '../util.js';
+import { esc, fmtFecha, fmtPlata, copiar, aviso, confirmar, linkWhatsApp, dominioValido, urlSegura } from '../util.js';
 import { opcionesTipo, COMBUSTIBLES, TRANSMISIONES, MONEDAS, PUBLI_ESTADOS, INFRACCION_ESTADOS } from '../constantes.js';
 import {
   nombreVehiculo, estadoVehiculo, ventaActivaDe, permutaDe, interesadosPara, linkCatalogo, textoMercadoLibre,
-  textoMarketplace, tituloPublicacion, etiquetaVehiculo, armarOportunidad,
+  textoMarketplace, tituloPublicacion, etiquetaVehiculo, armarOportunidad, esDeProveedor, gananciaDe, proveedorDe,
 } from '../negocio.js';
 import { tarjetaOportunidad, enlazarOportunidades } from '../oportunidad-ui.js';
 import {
@@ -40,7 +40,8 @@ export default function vehiculo(cont, [id, pestana = 'datos']) {
   if (!PESTANAS[pestana]) pestana = 'datos';
 
   cont.innerHTML = `
-    <a class="volver" href="#/vehiculos">${icono('atras')} Vehículos</a>
+    ${esDeProveedor(v0) ? `<a class="volver" href="${v0.proveedor_id ? `#/proveedor/${esc(v0.proveedor_id)}` : '#/proveedores'}">${icono('atras')} ${esc(proveedorDe(v0)?.nombre || 'Proveedores')}</a>`
+    : `<a class="volver" href="#/vehiculos">${icono('atras')} Vehículos</a>`}
     <div class="cabecera">
       <div><h1 id="titulo"></h1><div id="subtitulo" class="subtitulo"></div></div>
       <div class="acciones" id="acc-cab"></div>
@@ -97,12 +98,25 @@ function datos(cuerpo, id) {
   const tenencia = () => {
     const x = porId('vehiculos', id);
     const el = cuerpo.querySelector('#f-tenencia');
+    const provs = filas('proveedores').filter(p => !p.archivado || p.id === x.proveedor_id)
+      .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    const prov = esDeProveedor(x);
+    const gan = gananciaDe(x);
     el.innerHTML = camposHTML(x, [
-      { c: 'tenencia', e: 'Tenencia', tipo: 'select', opciones: { propio: 'Propio', consigna: 'Consigna' } },
-      { c: 'titular', e: x.tenencia === 'consigna' ? 'Consignante (opcional)' : 'Titular (opcional)' },
-      ...(x.tenencia === 'consigna' ? [{ c: 'consignante_contacto', e: 'Contacto del consignante', tipo: 'tel' }] : []),
-    ]);
-    enlazar(el, 'vehiculos', { id }, c => { if (c === 'tenencia') tenencia(); });
+      { c: 'tenencia', e: 'Tenencia', tipo: 'select', opciones: { propio: 'Propio', consigna: 'Consigna', proveedor: 'De un proveedor (reventa)' } },
+      ...(prov ? [
+        { c: 'proveedor_id', e: 'Proveedor', tipo: 'select', opciones: { '': provs.length ? 'Elegí el proveedor…' : 'No hay proveedores cargados', ...Object.fromEntries(provs.map(p => [p.id, p.nombre || 'Sin nombre'])) } },
+        { c: 'moneda', e: 'Moneda', tipo: 'select', opciones: { ARS: `Pesos (${MONEDAS.ARS})`, USD: `Dólares (${MONEDAS.USD})` } },
+        { c: 'precio_proveedor', e: 'Lo que pide el proveedor', tipo: 'plata', ayuda: 'Dato interno: no se muestra en el catálogo.' },
+        { c: 'precio', e: 'Nuestro precio de venta', tipo: 'plata' },
+      ] : [
+        { c: 'titular', e: x.tenencia === 'consigna' ? 'Consignante (opcional)' : 'Titular (opcional)' },
+        ...(x.tenencia === 'consigna' ? [{ c: 'consignante_contacto', e: 'Contacto del consignante', tipo: 'tel' }] : []),
+      ]),
+    ]) + (prov ? `<p class="chico ganancia">${gan == null ? 'Cargá lo que pide el proveedor y nuestro precio para ver la ganancia.'
+      : `Ganancia: <b class="${gan < 0 ? 'rojo' : ''}">${esc(fmtPlata(gan, x.moneda))}</b>`}
+      ${x.proveedor_id ? ` · <a href="#/proveedor/${esc(x.proveedor_id)}">Ver proveedor</a>` : provs.length ? '' : ' · <a href="#/proveedores">Cargar un proveedor</a>'}</p>` : '');
+    enlazar(el, 'vehiculos', { id }, c => { if (['tenencia', 'precio', 'precio_proveedor', 'moneda', 'proveedor_id'].includes(c)) tenencia(); });
   };
   tenencia();
   enlazar(cuerpo.querySelector('#f-datos'), 'vehiculos', { id });
@@ -123,7 +137,9 @@ function datos(cuerpo, id) {
   multas();
 
   cuerpo.querySelector('#borrar').onclick = async () => {
-    if (await borrarVehiculo(id)) location.hash = '#/vehiculos';
+    const x = porId('vehiculos', id);
+    const volver = esDeProveedor(x) ? (x.proveedor_id ? `#/proveedor/${x.proveedor_id}` : '#/proveedores') : '#/vehiculos';
+    if (await borrarVehiculo(id)) location.hash = volver;
   };
 
   return {
@@ -267,6 +283,7 @@ function interesados(cuerpo, id) {
     cuerpo.innerHTML = `<section class="tarjeta">
       <h2>Compradores que buscan algo así</h2>
       ${v.tenencia === 'consigna' ? '<p class="chico">Está en consigna: cada oportunidad tiene el WhatsApp del comprador y del consignante.</p>' : ''}
+      ${esDeProveedor(v) ? `<p class="chico">Es de ${esc(proveedorDe(v)?.nombre || 'un proveedor')}: cada oportunidad tiene el WhatsApp del comprador y del proveedor (para confirmar que siga disponible).</p>` : ''}
       ${vendido ? '<p class="chico">El vehículo ya está vendido.</p>' : !lista.length
         ? '<p class="chico">Ningún interesado activo busca algo que coincida con este vehículo. Revisá que tenga marca, modelo, año y km cargados.</p>'
         : `<div id="ops">${lista.map(i => tarjetaOportunidad(armarOportunidad(i, { vehiculo: v }))).join('')}</div>`}

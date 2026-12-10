@@ -70,6 +70,7 @@ function leerValor(el) {
   if (t === 'num' || t === 'plata' || t === 'anio') return leerNum(el.value);
   if (t === 'date') return el.value || null;
   if (el.dataset.c === 'dominio') return normDominio(el.value);
+  if (t === 'select' && el.dataset.c.endsWith('_id') && !el.value) return null; // "ninguno" en un campo que apunta a otra tabla
   return el.value;
 }
 

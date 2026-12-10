@@ -6,7 +6,7 @@ import { esc, linkWhatsApp, debounce, fmtKm, fmtPlata, aviso, $$ } from './util.
 import { OPORTUNIDAD_ESTADOS } from './constantes.js';
 import {
   contraparte, autoDeOportunidad, responsablesDe, textoBusqueda, textoParaInteresado, textoCompradorOferta,
-  textoParaQuienVende, nombreVehiculo, oportunidades,
+  textoParaQuienVende, nombreVehiculo, oportunidades, esDeProveedor, proveedorDe, textoParaProveedor,
 } from './negocio.js';
 import { insignia } from './componentes.js';
 
@@ -50,11 +50,13 @@ export function tarjetaOportunidad(op) {
   let ladoAuto;
   if (op.vehiculo) {
     ladoAuto = `<div class="op-lado">
-      <div class="op-rol">${op.vehiculo.tenencia === 'consigna' ? 'En stock · consigna' : 'En stock · propio'}</div>
+      <div class="op-rol">${esDeProveedor(op.vehiculo) ? 'De proveedor · reventa' : op.vehiculo.tenencia === 'consigna' ? 'En stock · consigna' : 'En stock · propio'}</div>
       <a href="#/vehiculo/${op.vehiculo.id}"><strong>${etiquetaHTML(op.vehiculo)}</strong></a>
       ${datosAuto ? `<small>${esc(datosAuto)}</small>` : ''}
-      ${otra ? `<small>Consignante: ${esc(otra.nombre)}</small>${botonWA(otra.telefono, textoParaQuienVende(otra.nombre, auto), 'WhatsApp al consignante')}`
-        : '<small>Auto propio: solo hay que contactar al comprador.</small>'}
+      ${!otra ? '<small>Auto propio: solo hay que contactar al comprador.</small>'
+        : otra.tipo === 'Proveedor' ? `<small>Lo tiene <a href="#/proveedor/${esc(otra.proveedorId || '')}">${esc(otra.nombre)}</a>: confirmá que siga disponible.</small>
+          ${botonWA(otra.telefono, textoParaProveedor(proveedorDe(op.vehiculo), auto), 'WhatsApp al proveedor')}`
+        : `<small>Consignante: ${esc(otra.nombre)}</small>${botonWA(otra.telefono, textoParaQuienVende(otra.nombre, auto), 'WhatsApp al consignante')}`}
     </div>`;
   } else {
     ladoAuto = `<div class="op-lado">
@@ -91,7 +93,7 @@ function guardarOp(clave, cambios) {
     guardar('oportunidades', { clave, ...cambios });
     return;
   }
-  const op = oportunidades().find(o => o.clave === clave);
+  const op = oportunidades({ de: 'todas' }).find(o => o.clave === clave);
   if (!op) return;
   guardar('oportunidades', {
     clave, comprador_id: op.comprador.id, vehiculo_id: op.vehiculo?.id || null, oferente_id: op.oferente?.id || null,

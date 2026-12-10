@@ -641,3 +641,21 @@ main > h1 + p.chico, .cabecera + p.chico { margin-top: -8px; margin-bottom: 20px
 .cal-dias button.es-hoy { border-color: var(--borde-fuerte); font-weight: 600; }
 .cal-dias button.elegido { background: var(--primario); color: var(--primario-texto); }
 .cal-pie { display: flex; justify-content: space-between; margin-top: .5rem; }
+
+/* ---------------------------------------------------------------------
+   Proveedores (autos de otras concesionarias para revender)
+   --------------------------------------------------------------------- */
+.prov-grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin: 16px 0 20px; }
+.prov-tarjeta {
+  display: flex; flex-direction: column; gap: .25rem; padding: 14px 16px; text-decoration: none; color: var(--texto);
+  background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); box-shadow: var(--sombra-sm);
+}
+.prov-tarjeta:hover { border-color: var(--borde-fuerte); background: var(--superficie-2); }
+.prov-rapido { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .8rem 1rem; align-items: end; }
+.prov-rapido .campo-boton .btn { width: 100%; }
+.ganancia { margin: .6rem 0 0; }
+/* La tabla de proveedores tiene otras columnas: no se ocultan por posicion como en Vehículos */
+@media (max-width: 1280px) and (min-width: 701px) {
+  .tabla-prov th:nth-child(n), .tabla-prov td:nth-child(n) { display: table-cell; }
+  .tabla-prov th.col-int, .tabla-prov td.col-int { display: none; }
+}

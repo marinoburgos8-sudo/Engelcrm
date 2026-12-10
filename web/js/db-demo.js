@@ -11,7 +11,7 @@ function inicial() {
   return {
     miembros: [{ user_id: USUARIO.userId, nombre: 'Usuario de prueba', email: USUARIO.email, rol: 'admin', activo: true, creado: new Date().toISOString() }],
     vehiculos: [], interesados: [], ventas: [], permutas: [], documentos: [], archivos: [], fotos: [],
-    infracciones: [], auditoria: [], oportunidades: [],
+    infracciones: [], auditoria: [], oportunidades: [], proveedores: [],
     municipios: [
       { id: uuid(), nombre: 'Nacional (ANSV)', url: 'https://consultainfracciones.seguridadvial.gob.ar/', orden: 1 },
       { id: uuid(), nombre: 'Provincia de Buenos Aires', url: 'https://infraccionesba.gba.gob.ar/consulta-infraccion', orden: 2 },
@@ -31,6 +31,7 @@ const DEFAULTS = {
   vehiculos: () => ({
     dominio: '', tipo: 'auto', marca: '', modelo: '', version: '', anio: null, km: null, color: '', combustible: '',
     transmision: '', tenencia: 'propio', titular: '', consignante_contacto: '', notas: '', archivado: false,
+    proveedor_id: null, precio_proveedor: null,
     publicado: false, precio: null, moneda: 'ARS', precio_consultar: false, descripcion: '',
     ml_estado: 'no', ml_link: '', mp_estado: 'no', mp_link: '', creado_por: USUARIO.userId,
   }),
@@ -51,6 +52,7 @@ const DEFAULTS = {
   archivos: () => ({ item: 'otros', nombre: '', tamano: null, tipo_mime: '', huella: null }),
   fotos: () => ({ orden: 0 }),
   municipios: () => ({ nombre: '', url: '', orden: 0 }),
+  proveedores: () => ({ nombre: '', contacto: '', telefono: '', email: '', direccion: '', notas: '', archivado: false, creado_por: USUARIO.userId }),
 };
 
 function errorBase(codigo, msg) {
@@ -185,6 +187,10 @@ export function crearMotor() {
           db.interesados.forEach(i => { if (i.vehiculo_id === v.id) i.vehiculo_id = null; });
         }
       }
+      if (tabla === 'proveedores') {
+        const ids = quitar.map(p => p.id);
+        db.vehiculos.forEach(v => { if (ids.includes(v.proveedor_id)) v.proveedor_id = null; });
+      }
       if (tabla === 'ventas') {
         const ids = quitar.map(s => s.id);
         db.permutas = db.permutas.filter(p => !ids.includes(p.venta_id));
@@ -200,7 +206,7 @@ export function crearMotor() {
     },
 
     async rpc(nombre) {
-      if (nombre === 'version_esquema') return 6;
+      if (nombre === 'version_esquema') return 7;
       if (nombre === 'admin_cambiar_clave') return null;
       if (nombre === 'catalogo_config') {
         return Object.fromEntries(db.config.filter(c => ['nombre', 'whatsapp', 'direccion', 'instagram', 'texto_catalogo'].includes(c.clave)).map(c => [c.clave, c.valor]));

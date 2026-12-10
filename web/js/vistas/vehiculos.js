@@ -2,7 +2,7 @@ import { filas, guardar, porId } from '../datos.js';
 import { icono } from '../iconos.js';
 import { esc, fmtKm, fmtPlata, normDominio, dominioValido, dialogo, uuid, aCSV, descargarBlob, hoy, normTexto, aviso, linkWhatsApp } from '../util.js';
 import { TIPOS, opcionesTipo } from '../constantes.js';
-import { estadoVehiculo, nombreVehiculo, resumenDocs, vehiculoPorDominio, interesadosPara, dominioHTML, linkCatalogo } from '../negocio.js';
+import { estadoVehiculo, nombreVehiculo, resumenDocs, vehiculoPorDominio, interesadosPara, dominioHTML, linkCatalogo, esDeProveedor } from '../negocio.js';
 import { borrarVehiculo } from './vehiculo.js';
 import { insignia, fotosDe, redibujarSiLibre, ordenarMarcaModelo, autocompletarMarcaModelo } from '../componentes.js';
 import { app } from '../estado-app.js';
@@ -56,13 +56,14 @@ export default function vehiculos(cont, [estado] = []) {
   const dibujar = () => {
     const t = normTexto(filtro.texto);
     const d = normDominio(filtro.texto);
-    const vs = filas('vehiculos')
+    // Los autos de proveedores van en su propio menu (Proveedores), no se mezclan con el stock
+    const vs = filas('vehiculos').filter(v => !esDeProveedor(v))
       .filter(v => filtro.estado === 'todos' || estadoVehiculo(v).clave === filtro.estado)
       .filter(v => !t || (d && normDominio(v.dominio).includes(d)) || normTexto(`${v.marca} ${v.modelo} ${v.version} ${v.anio || ''} ${v.color}`).includes(t))
       .sort(ORDENES[filtro.orden] || ORDENES.recientes);
     cont.querySelector('#cantidad').textContent = vs.length ? `(${vs.length})` : '';
     if (!vs.length) {
-      lista.innerHTML = `<p class="vacio">${filas('vehiculos').length ? 'No hay vehículos con ese filtro.' : 'Todavía no hay vehículos. Tocá "+ Cargar vehículo".'}</p>`;
+      lista.innerHTML = `<p class="vacio">${filas('vehiculos').some(v => !esDeProveedor(v)) ? 'No hay vehículos con ese filtro.' : 'Todavía no hay vehículos. Tocá "+ Cargar vehículo".'}</p>`;
       return;
     }
     lista.innerHTML = `<div class="tabla-cont"><table class="tabla tabla-autos">
@@ -161,7 +162,7 @@ export async function nuevoVehiculo(datos = {}, { ir = true } = {}) {
 }
 
 function exportarCSV() {
-  const vs = filas('vehiculos');
+  const vs = filas('vehiculos').filter(v => !esDeProveedor(v));
   const blob = aCSV(vs, [
     ['dominio', 'Dominio'], [v => TIPOS[v.tipo], 'Tipo'], ['marca', 'Marca'], ['modelo', 'Modelo'], ['version', 'Versión'],
     ['anio', 'Año'], ['km', 'Km'], ['color', 'Color'], ['combustible', 'Combustible'], ['transmision', 'Transmisión'],
