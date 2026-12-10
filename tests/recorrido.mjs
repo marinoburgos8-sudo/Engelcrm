@@ -559,14 +559,18 @@ async function correr(viewport) {
   await page.fill('#pegar-ml', `| Marca | Modelo | Versión | Año | Km | Precio | Moneda | Patente | Link |
 |---|---|---|---|---|---|---|---|---|
 | Volkswagen | Polo | 1.0 MSI 110 CV | 2021 | 45000 | 19500 | USD | MSI110 | https://auto.mercadolibre.com.ar/MLA-1 |
-| Peugeot | 208 | Allure 1.6 | 2021 | 30000 | 17000 | USD | | |`);
+| Peugeot | 208 | Allure 1.6 | 2021 | 30000 | 17000 | USD | | |
+| Toyota | Hilux | GR Sport 2.8 | 2024 | 10000 | 52000 | USD | | |`);
   await page.fill('#margen-ml', '10');
   await page.click('#ver-ml');
   await page.waitForSelector('.tabla-ml td:has-text("US$ 21.500")');
   assert.equal(await page.locator('.tabla-ml .insignia:has-text("Ya cargado")').count(), 1, 'el 208 ya estaba cargado');
+  assert.equal(await page.locator('.tabla-ml .insignia:has-text("o más: no se carga")').count(), 1, 'la Hilux de US$ 52.000 no se carga');
+  assert.equal(await page.textContent('#cargar-ml'), 'Cargar 1 auto');
   await page.click('#cargar-ml');
   await page.waitForSelector('#autos .auto-nombre:has-text("Volkswagen Polo 1.0 MSI 110 CV 2021")');
   await guardado();
+  assert.equal(await page.locator('#autos .auto-nombre:has-text("Hilux")').count(), 0, 'no se cargó la de más de US$ 40.000');
   const polo = await page.evaluate(() => JSON.parse(localStorage.getItem('engel-demo-db')).vehiculos.find(v => v.modelo === 'Polo' && v.tenencia === 'proveedor'));
   assert.deepEqual([polo.dominio, polo.precio_proveedor, polo.precio, polo.notas], ['', 19500, 21500, 'Aviso del proveedor: https://auto.mercadolibre.com.ar/MLA-1'], 'sin dominio, con el aviso');
   await page.click('#autos tr:has-text("Volkswagen Polo") [data-ya-no]');

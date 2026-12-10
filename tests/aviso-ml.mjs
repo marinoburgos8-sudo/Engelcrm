@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.window = { addEventListener() {} };
-const { leerListaML, leerAvisoML } = await import('../web/js/aviso-ml.js');
+const { leerListaML, leerAvisoML, superaTope, PEDIDO_CLAUDE } = await import('../web/js/aviso-ml.js');
 
 const sinDominio = lista => lista.forEach(a => assert.ok(!('dominio' in a), `no debe tener dominio: ${JSON.stringify(a)}`));
 
@@ -61,5 +61,13 @@ assert.deepEqual([d.marca, d.modelo, d.anio, d.km, d.precio, d.moneda, d.combust
   ['Volkswagen', 'Amarok 2.0 Highline 180 CV 4x4', 2020, 85000, 28900, 'USD', 'Diésel', 'Automática', 'pickup', 'Negro']);
 assert.equal(leerListaML(aviso).length, 1, 'un aviso suelto se lee igual');
 assert.deepEqual(leerListaML(''), []);
+
+// Solo autos de menos de US$ 40.000 (los de pesos ya vienen filtrados por Claude)
+assert.equal(superaTope({ precio: 39999, moneda: 'USD' }), false);
+assert.equal(superaTope({ precio: 40000, moneda: 'USD' }), true);
+assert.equal(superaTope({ precio: 52000 }), true, 'sin moneda se toma como dólares');
+assert.equal(superaTope({ precio: 55000000, moneda: 'ARS' }), false);
+assert.match(PEDIDO_CLAUDE, /SOLO los autos de menos de US\$ 40\.000/);
+assert.match(PEDIDO_CLAUDE, /en pesos, pasalo a dólares/);
 
 console.log('AVISOS DE MERCADOLIBRE OK');

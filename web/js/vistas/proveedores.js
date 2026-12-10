@@ -4,7 +4,7 @@
 import { filas, guardar, porId, borrar } from '../datos.js';
 import { icono } from '../iconos.js';
 import { esc, fmtKm, fmtPlata, leerNum, normTexto, normDominio, dialogo, uuid, aviso, confirmar, linkWhatsApp, copiar } from '../util.js';
-import { leerListaML, PEDIDO_CLAUDE } from '../aviso-ml.js';
+import { leerListaML, PEDIDO_CLAUDE, superaTope, TOPE_USD } from '../aviso-ml.js';
 import { MONEDAS, OPORTUNIDAD_ESTADOS, OPORTUNIDAD_PENDIENTES } from '../constantes.js';
 import { estadoVehiculo, nombreVehiculo, interesadosPara, dominioHTML, esDeProveedor, gananciaDe, proveedorDe, oportunidades } from '../negocio.js';
 import { camposHTML, enlazar, refrescarCampos, redibujarSiLibre, insignia, fotosDe, ordenarMarcaModelo, autocompletarMarcaModelo } from '../componentes.js';
@@ -201,7 +201,7 @@ export function proveedor(cont, [id] = []) {
       <ol class="pasos-ml">
         <li>Tocá <b>Copiar pedido para Claude</b> y pegalo en la conversación de Claude que saca los datos de MercadoLibre, con los links de los avisos del proveedor.</li>
         <li>Copiá la tabla que te devuelve y pegala acá abajo. También sirve el texto de un aviso copiado de la página.</li>
-        <li>Revisá la lista y tocá <b>Cargar</b>. El dominio queda vacío (no lo sabemos).</li>
+        <li>Revisá la lista y tocá <b>Cargar</b>. Solo se cargan los de menos de US$ 40.000, y el dominio queda vacío (no lo sabemos).</li>
       </ol>
       <div class="acciones"><button type="button" class="btn" id="copiar-pedido">${icono('adjunto')} Copiar pedido para Claude</button></div>
       <div class="campo"><label for="pegar-ml">Tabla de autos</label>
@@ -269,6 +269,10 @@ export function proveedor(cont, [id] = []) {
   form.addEventListener('submit', e => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(form));
+    if (superaTope({ precio: leerNum(f.precio_proveedor), moneda: f.moneda })) {
+      aviso(`Solo se cargan autos de menos de ${fmtPlata(TOPE_USD, 'USD')}.`, 'error', 6000);
+      return;
+    }
     const mm = ordenarMarcaModelo(f);
     const anio = leerNum(f.anio);
     guardar('vehiculos', {
@@ -299,7 +303,8 @@ export function proveedor(cont, [id] = []) {
       vistaMl.innerHTML = '<p class="error">No encontré autos en lo que pegaste. Tiene que ser una tabla con al menos las columnas Marca y Modelo (usá "Copiar pedido para Claude").</p>';
       return;
     }
-    const nuevos = leidos.filter(a => !yaCargado(a));
+    const nuevos = leidos.filter(a => !yaCargado(a) && !superaTope(a));
+    const nCaros = leidos.filter(superaTope).length;
     vistaMl.innerHTML = `<div class="tabla-cont"><table class="tabla tabla-ml">
         <thead><tr><th>Vehículo</th><th>Año</th><th>Km</th><th>Pide</th><th>Nuestro precio</th><th></th></tr></thead>
         <tbody>${leidos.map(a => `<tr>
@@ -309,13 +314,13 @@ export function proveedor(cont, [id] = []) {
           <td data-e="Km">${esc(a.km != null ? fmtKm(a.km) : '—')}</td>
           <td data-e="Pide">${a.precio ? esc(fmtPlata(a.precio, a.moneda || 'USD')) : '<span class="naranja">Sin precio</span>'}</td>
           <td data-e="Nuestro precio">${esc(fmtPlata(precioNuestro(a.precio), a.moneda || 'USD') || '—')}</td>
-          <td>${yaCargado(a) ? insignia('Ya cargado', 'gris') : insignia('Nuevo', 'bueno')}</td>
+          <td>${superaTope(a) ? insignia(`${fmtPlata(TOPE_USD, 'USD')} o más: no se carga`, 'impaga') : yaCargado(a) ? insignia('Ya cargado', 'gris') : insignia('Nuevo', 'bueno')}</td>
         </tr>`).join('')}</tbody></table></div>
       <div class="acciones">${nuevos.length ? `<button type="button" class="btn btn-primario" id="cargar-ml">Cargar ${nuevos.length} auto${nuevos.length > 1 ? 's' : ''}</button>`
-        : '<p class="chico">Todos estos autos ya estaban cargados.</p>'}</div>`;
+        : `<p class="chico">${nCaros ? `No hay autos nuevos de menos de ${esc(fmtPlata(TOPE_USD, 'USD'))}.` : 'Todos estos autos ya estaban cargados.'}</p>`}</div>`;
     vistaMl.querySelector('#cargar-ml')?.addEventListener('click', () => {
       let n = 0;
-      for (const a of leidos.filter(x => !yaCargado(x))) {
+      for (const a of leidos.filter(x => !yaCargado(x) && !superaTope(x))) {
         const mm = ordenarMarcaModelo(a);
         guardar('vehiculos', {
           id: uuid(), dominio: '', tipo: a.tipo || tipoPorModelo(mm.marca, mm.modelo) || 'auto', ...mm,
