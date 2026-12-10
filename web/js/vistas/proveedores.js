@@ -205,7 +205,7 @@ export function proveedor(cont, [id] = []) {
       <ol class="pasos-ml">
         <li>Tocá <b>Copiar pedido para Claude</b> y pegalo en la conversación de Claude que saca los datos de MercadoLibre, con los links de los avisos del proveedor.</li>
         <li>Copiá la tabla que te devuelve y pegala acá abajo. También sirve el texto de un aviso copiado de la página.</li>
-        <li>Revisá la lista y tocá <b>Cargar</b>. Solo se cargan los de menos de US$ 40.000, y el dominio queda vacío (no lo sabemos).</li>
+        <li>Revisá la lista y tocá <b>Cargar</b>. Solo se cargan los de menos de US$ 35.000, y el dominio queda vacío (no lo sabemos).</li>
       </ol>
       <div class="acciones"><button type="button" class="btn" id="copiar-pedido">${icono('adjunto')} Copiar pedido para Claude</button></div>
       <div class="campo"><label for="pegar-ml">Tabla de autos</label>

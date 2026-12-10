@@ -570,7 +570,7 @@ async function correr(viewport) {
   await page.click('#cargar-ml');
   await page.waitForSelector('#autos .auto-nombre:has-text("Volkswagen Polo 1.0 MSI 110 CV 2021")');
   await guardado();
-  assert.equal(await page.locator('#autos .auto-nombre:has-text("Hilux")').count(), 0, 'no se cargó la de más de US$ 40.000');
+  assert.equal(await page.locator('#autos .auto-nombre:has-text("Hilux")').count(), 0, 'no se cargó la de más de US$ 35.000');
   const polo = await page.evaluate(() => JSON.parse(localStorage.getItem('engel-demo-db')).vehiculos.find(v => v.modelo === 'Polo' && v.tenencia === 'proveedor'));
   assert.deepEqual([polo.dominio, polo.precio_proveedor, polo.precio, polo.notas], ['', 19500, 21500, 'Aviso del proveedor: https://auto.mercadolibre.com.ar/MLA-1'], 'sin dominio, con el aviso');
   await page.click('#autos tr:has-text("Volkswagen Polo") [data-ya-no]');

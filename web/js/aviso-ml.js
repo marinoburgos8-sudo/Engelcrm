@@ -124,12 +124,12 @@ export function leerAvisoML(texto) {
 // Las columnas de dominio/patente se ignoran siempre.
 // ---------------------------------------------------------------------
 // Solo se trabajan autos de proveedores por debajo de este precio (dolares)
-export const TOPE_USD = 40000;
+export const TOPE_USD = 35000;
 
 export const PEDIDO_CLAUDE = `Sacá los datos de estos avisos de MercadoLibre y armá UNA tabla con estas columnas exactas, una fila por auto:
 Marca | Modelo | Versión | Año | Km | Precio | Moneda | Combustible | Transmisión | Color | Carrocería | Link
 Reglas:
-- Incluí SOLO los autos de menos de US$ 40.000. Si el aviso está en pesos, pasalo a dólares con la cotización del día para decidir; si da US$ 40.000 o más, dejalo afuera.
+- Incluí SOLO los autos de menos de US$ 35.000. Si el aviso está en pesos, pasalo a dólares con la cotización del día para decidir; si da US$ 35.000 o más, dejalo afuera.
 - NO pongas dominio ni patente (no los sabemos). No confundas los caballos de fuerza (CV, HP) con nada.
 - Año y Km solo con números (ej. 2020 y 62000). Precio solo el número (ej. 20500) y en Moneda "USD" o "ARS", como está en el aviso.
 - Si un dato no está en el aviso, dejá la celda vacía.
