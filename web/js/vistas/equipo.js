@@ -44,8 +44,8 @@ export default function vistaEquipo(cont) {
     const gente = seguidosPor(app.usuario.userId);
     cont.innerHTML = `<h1>Equipo</h1>
       <p class="chico">Lo que tiene para hacer cada persona y los contactos que fue anotando. Te avisamos cuando anotan uno nuevo.
-        A quién ve cada uno lo elige un administrador en <b>Usuarios</b>.</p>
-      ${gente.length ? gente.map(tarjeta).join('') : '<p class="vacio">Todavía no hay nadie en tu equipo. Un administrador lo elige en Usuarios.</p>'}`;
+        A quién ve cada uno lo elige un administrador en <b>Usuarios</b> (los administradores ven a todos, salvo que se elijan personas puntuales).</p>
+      ${gente.length ? gente.map(tarjeta).join('') : '<p class="vacio">Todavía no hay otras personas activas en el CRM.</p>'}`;
   };
   dibujar();
   return { actualizar: () => redibujarSiLibre(cont, dibujar) };

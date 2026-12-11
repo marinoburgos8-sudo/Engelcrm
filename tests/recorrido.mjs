@@ -852,7 +852,8 @@ async function correr(viewport) {
   await page.goto(`${BASE}/index.html?demo#/usuarios`);
   await page.reload();
   await page.waitForSelector('tr:has-text("demo@engel.local") [data-equipo]');
-  assert.equal(await page.locator('#menu-equipo').isHidden(), true, 'sin nadie elegido no aparece Equipo');
+  await page.waitForFunction(() => !document.querySelector('#menu-equipo').hidden);
+  assert.match(await page.textContent('tr:has-text("demo@engel.local") .equipo-celda'), /Todos/, 'el administrador ve a todos aunque no elija a nadie');
   await page.click('tr:has-text("demo@engel.local") [data-equipo]');
   await page.check('dialog label:has-text("Juan Vendedor") input');
   await page.click('dialog button[value=ok]');

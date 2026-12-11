@@ -8,8 +8,14 @@ import { notificar } from './avisos-oportunidades.js';
 
 const miembro = id => filas('miembros').find(x => x.user_id === id);
 export const nombreMiembro = id => { const m = miembro(id); return m ? m.nombre || m.email : 'Usuario borrado'; };
-// Personas activas cuya actividad ve este usuario
-export const seguidosPor = userId => (miembro(userId)?.sigue || []).map(miembro).filter(m => m && m.activo && m.user_id !== userId);
+// Personas activas cuya actividad ve este usuario. Un administrador ve a todos,
+// salvo que le hayan elegido personas puntuales.
+export function seguidosPor(userId) {
+  const yo = miembro(userId);
+  const elegidos = (yo?.sigue || []).map(miembro).filter(m => m && m.activo && m.user_id !== userId);
+  if (elegidos.length || yo?.rol !== 'admin') return elegidos;
+  return filas('miembros').filter(m => m.activo && m.user_id !== userId);
+}
 
 export function actividadDe(userId) {
   const { visible } = filtroVisibles();

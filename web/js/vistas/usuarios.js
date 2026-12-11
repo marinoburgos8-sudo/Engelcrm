@@ -59,7 +59,7 @@ export default function usuarios(cont) {
               <option value="admin" ${m.rol === 'admin' ? 'selected' : ''}>Administrador</option></select></td>
             <td data-e="Activo"><label class="check"><input type="checkbox" data-campo="activo" ${m.activo ? 'checked' : ''} ${yo ? 'disabled' : ''}> Activo</label></td>
             <td data-e="Ve la actividad de"><div class="equipo-celda">
-              ${(m.sigue || []).map(id => ms.find(x => x.user_id === id)).filter(x => x && x.activo).map(x => `<span class="pastilla">${esc(x.nombre || x.email)}</span>`).join('') || '<small>Nadie</small>'}
+              ${(m.sigue || []).map(id => ms.find(x => x.user_id === id)).filter(x => x && x.activo).map(x => `<span class="pastilla">${esc(x.nombre || x.email)}</span>`).join('') || `<small>${m.rol === 'admin' ? 'Todos' : 'Nadie'}</small>`}
               <button class="btn btn-chico" data-equipo="${m.user_id}">Elegir</button></div></td>
             <td data-e="Seguridad">${!seg ? '<small>…</small>' : `
               <small>${ses} sesión${ses === 1 ? '' : 'es'} abierta${ses === 1 ? '' : 's'}${d?.ultimo_ingreso ? ` · entró ${esc(fmtFechaHora(d.ultimo_ingreso))}` : ''}</small>`}</td>
@@ -69,7 +69,7 @@ export default function usuarios(cont) {
             </div></td>
           </tr>`;
         }).join('')}</tbody></table></div>
-      <p class="chico"><b>Ve la actividad de:</b> en el menú <b>Equipo</b>, esa persona ve lo que tienen para hacer y los contactos que anotan las personas elegidas (pueden ser varias), y recibe un aviso cuando anotan uno.</p>
+      <p class="chico"><b>Ve la actividad de:</b> en el menú <b>Equipo</b>, esa persona ve lo que tienen para hacer y los contactos que anotan las personas elegidas (pueden ser varias), y recibe un aviso cuando anotan uno. Un administrador sin nadie elegido ve a todos.</p>
       <p class="chico">¿Alguien se olvidó la contraseña? Tocá <b>Nueva contraseña</b> en su fila y pasásela.</p>
 
       <section class="tarjeta">
