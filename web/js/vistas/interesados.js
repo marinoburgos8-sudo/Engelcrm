@@ -6,14 +6,19 @@ import {
   textoBusqueda, textoOferta, autosPara, oferentesPara, compradoresPara, interesadoActivo, tieneBusqueda, esOferente,
 } from '../negocio.js';
 import { insignia } from '../componentes.js';
+import { filtroVisibles, ultimoContacto, MEDIOS } from '../contactos.js';
 import { app } from '../estado-app.js';
 
 const filtro = { texto: '', estado: 'activos', tipo: 'todos' };
 
 // Cuantas coincidencias tiene (autos/vendedores para un comprador, compradores para quien vende)
+// (sin contar las combinaciones descartadas)
 export function cantidadCoincidencias(i) {
   if (!interesadoActivo(i)) return 0;
-  return esOferente(i) ? (i.vehiculo_id ? 0 : compradoresPara(i).length) : autosPara(i).length + oferentesPara(i).length;
+  const descartadas = new Set(filas('oportunidades').filter(o => o.estado === 'descartada').map(o => o.clave));
+  const claves = esOferente(i) ? (i.vehiculo_id ? [] : compradoresPara(i).map(c => `${c.id}:o:${i.id}`))
+    : [...autosPara(i).map(v => `${i.id}:v:${v.id}`), ...oferentesPara(i).map(o => `${i.id}:o:${o.id}`)];
+  return claves.filter(k => !descartadas.has(k)).length;
 }
 
 export default function interesados(cont, [estado] = []) {
@@ -40,6 +45,7 @@ export default function interesados(cont, [estado] = []) {
         <option value="mios">Míos</option>
         <option value="cerrados">Cerrados</option>
         <option value="perdido">Perdidos</option>
+        <option value="descartados">Descartados</option>
         <option value="todos">Todos</option>
       </select>
     </div>
@@ -50,15 +56,18 @@ export default function interesados(cont, [estado] = []) {
 
   const dibujar = () => {
     const t = normTexto(filtro.texto);
+    // Los descartados no se ven hasta que aparezca una coincidencia nueva
+    const { visible, volvio } = filtroVisibles();
     const is = filas('interesados')
       .filter(i => filtro.tipo === 'todos' || (i.tipo || 'compra') === filtro.tipo)
       .filter(i => {
         switch (filtro.estado) {
           case 'todos': return true;
-          case 'activos': return interesadoActivo(i);
-          case 'coinciden': return cantidadCoincidencias(i) > 0;
-          case 'hoy': return interesadoActivo(i) && i.proximo_contacto && i.proximo_contacto <= hoy();
-          case 'mios': return interesadoActivo(i) && i.vendedor_id === app.usuario.userId;
+          case 'activos': return visible(i);
+          case 'coinciden': return visible(i) && cantidadCoincidencias(i) > 0;
+          case 'hoy': return visible(i) && i.proximo_contacto && i.proximo_contacto <= hoy();
+          case 'mios': return visible(i) && i.vendedor_id === app.usuario.userId;
+          case 'descartados': return Boolean(i.descartado) && !volvio(i);
           case 'cerrados': return i.estado === 'compro';
           default: return i.estado === filtro.estado;
         }
@@ -73,18 +82,20 @@ export default function interesados(cont, [estado] = []) {
       const n = cantidadCoincidencias(i);
       const vende = esOferente(i);
       const dias = diasHasta(i.proximo_contacto);
-      const meta = [estadoInteresado(i), ORIGENES[i.origen] || i.origen].filter(Boolean);
+      const meta = [i.descartado && !volvio(i) ? `Descartado el ${fmtFecha(i.descartado.slice(0, 10))}` : estadoInteresado(i), ORIGENES[i.origen] || i.origen].filter(Boolean);
+      const u = ultimoContacto(i.id);
       return `<li class="fila-persona">
         <div class="crece">
           <div class="persona-cab"><a class="persona-nombre" href="#/interesado/${i.id}">${esc(i.nombre || 'Sin nombre')}</a>
-            ${insignia(vende ? 'Vende' : 'Compra', vende ? 'violeta' : 'stock')}</div>
+            ${insignia(vende ? 'Vende' : 'Compra', vende ? 'violeta' : 'stock')}${volvio(i) ? insignia('Volvió: coincidencia nueva', 'pendiente') : ''}</div>
           <div class="persona-busca">${vende ? `Ofrece: ${esc(textoOferta(i))}` : `Busca: ${esc(textoBusqueda(i))}`}</div>
           <div class="persona-meta">${meta.map(esc).join(' · ')}${i.proximo_contacto && interesadoActivo(i)
             ? ` · <span class="${dias <= 0 ? 'rojo' : ''}">Contactar ${dias === 0 ? 'hoy' : dias < 0 ? `desde el ${fmtFecha(i.proximo_contacto)}` : `el ${fmtFecha(i.proximo_contacto)}`}</span>` : ''}</div>
+          ${u ? `<div class="persona-meta">Último contacto: ${esc(fmtFecha(u.fecha))} · ${esc(u.nota || MEDIOS[u.medio] || '')}</div>` : ''}
         </div>
         <div class="persona-acc">
           ${n ? insignia(`${n} coincidencia${n > 1 ? 's' : ''}`, 'bueno') : ''}
-          ${i.telefono ? `<a class="btn btn-chico btn-wa-suave" href="${esc(linkWhatsApp(i.telefono))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+          ${i.telefono ? `<a class="btn btn-chico btn-wa-suave" data-contacto="${esc(i.id)}" href="${esc(linkWhatsApp(i.telefono))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
         </div>
       </li>`;
     }).join('')}</ul></div>`;
@@ -132,7 +143,8 @@ function exportarCSV() {
     [i => (esOferente(i) ? 'Vende' : 'Compra'), 'Tipo'], ['nombre', 'Nombre'], ['telefono', 'Teléfono'], ['email', 'Email'],
     [i => ORIGENES[i.origen], 'Origen'], [i => estadoInteresado(i), 'Estado'], ['proximo_contacto', 'Próximo contacto'],
     [i => (esOferente(i) ? textoOferta(i) : tieneBusqueda(i) ? textoBusqueda(i) : ''), 'Busca / ofrece'],
-    [i => cantidadCoincidencias(i), 'Coincidencias'], ['notas', 'Notas'],
+    [i => cantidadCoincidencias(i), 'Coincidencias'], [i => ultimoContacto(i.id)?.fecha || '', 'Último contacto'],
+    [i => ultimoContacto(i.id)?.nota || '', 'En qué terminó'], [i => (i.descartado ? 'Sí' : ''), 'Descartado'], ['notas', 'Notas'],
   ]);
   descargarBlob(blob, `interesados-${hoy()}.csv`);
 }

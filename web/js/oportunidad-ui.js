@@ -2,11 +2,13 @@
 import { buscar } from './datos.js';
 import { etiquetaHTML } from './negocio.js';
 import { icono } from './iconos.js';
-import { esc, linkWhatsApp, debounce, fmtKm, fmtPlata, aviso, $$ } from './util.js';
+import { esc, linkWhatsApp, debounce, fmtKm, fmtPlata, fmtFecha, aviso, $$ } from './util.js';
+import { ultimoContacto, yaContactadoPor, MEDIOS } from './contactos.js';
 import { OPORTUNIDAD_ESTADOS } from './constantes.js';
 import {
   contraparte, autoDeOportunidad, responsablesDe, textoBusqueda, textoParaInteresado, textoCompradorOferta,
   textoParaQuienVende, nombreVehiculo, esDeProveedor, proveedorDe, textoParaProveedor, guardarOportunidad,
+  textoSeguimiento, textoSeguimientoQuienVende,
 } from './negocio.js';
 import { insignia } from './componentes.js';
 
@@ -15,9 +17,18 @@ const nombreMiembro = id => {
   return m ? m.nombre || m.email : '';
 };
 
-function botonWA(tel, texto, etiqueta) {
+// "contacto": interesado al que se le anota el WhatsApp en su historial
+function botonWA(tel, texto, etiqueta, contacto = null) {
   if (!tel) return '<small class="naranja">sin teléfono cargado</small>';
-  return `<a class="btn btn-wa btn-chico" data-wa target="_blank" rel="noopener" href="${esc(linkWhatsApp(tel, texto))}">${esc(etiqueta)}</a>`;
+  const anotar = contacto ? ` data-contacto="${esc(contacto.id)}" data-sobre="${esc(contacto.sobre)}"` : '';
+  return `<a class="btn btn-wa btn-chico" data-wa${anotar} target="_blank" rel="noopener" href="${esc(linkWhatsApp(tel, texto))}">${esc(etiqueta)}</a>`;
+}
+
+// Ultima charla con esa persona, para retomar desde ahi
+function ultimaCharla(id) {
+  const u = ultimoContacto(id);
+  if (!u) return '';
+  return `<small class="op-ultimo">Último contacto: ${esc(fmtFecha(u.fecha))} (${esc(MEDIOS[u.medio] || u.medio)})${u.nota ? ` · ${esc(u.nota)}` : ' · sin nota'}</small>`;
 }
 
 // "5 de 6 coinciden" + detalle de lo que coincide y lo que no
@@ -35,7 +46,10 @@ export function tarjetaOportunidad(op) {
   const c = op.comprador;
   const auto = autoDeOportunidad(op);
   const otra = contraparte(op);
-  const msgComprador = op.vehiculo ? textoParaInteresado(c, [op.vehiculo]) : textoCompradorOferta(c, op.oferente);
+  const sobre = nombreVehiculo(auto);
+  // Si ya se le escribio por este auto, el WhatsApp sale como seguimiento y no repite el primer mensaje
+  const msgComprador = yaContactadoPor(c.id, sobre) ? textoSeguimiento(c, auto)
+    : op.vehiculo ? textoParaInteresado(c, [op.vehiculo]) : textoCompradorOferta(c, op.oferente);
   const resp = responsablesDe(op).map(nombreMiembro).filter(Boolean);
   const datosAuto = [fmtKm(auto.km), auto.color, auto.precio != null && !auto.precio_consultar ? fmtPlata(auto.precio, auto.moneda) : '']
     .filter(Boolean).join(' · ');
@@ -44,7 +58,8 @@ export function tarjetaOportunidad(op) {
       <div class="op-rol">Quiere comprar</div>
       <a href="#/interesado/${c.id}"><strong>${esc(c.nombre || 'Sin nombre')}</strong></a>
       <small>Busca: ${esc(textoBusqueda(c))}</small>
-      ${botonWA(c.telefono, msgComprador, 'WhatsApp al comprador')}
+      ${botonWA(c.telefono, msgComprador, 'WhatsApp al comprador', { id: c.id, sobre })}
+      ${ultimaCharla(c.id)}
     </div>`;
 
   let ladoAuto;
@@ -63,7 +78,9 @@ export function tarjetaOportunidad(op) {
       <div class="op-rol">Quiere vender (todavía no está en stock)</div>
       <a href="#/interesado/${op.oferente.id}"><strong>${esc(op.oferente.nombre || 'Sin nombre')}</strong></a>
       <small>Ofrece: ${esc(nombreVehiculo(auto))}${datosAuto ? ` · ${esc(datosAuto)}` : ''}</small>
-      ${botonWA(op.oferente.telefono, textoParaQuienVende(op.oferente.nombre, auto), 'WhatsApp a quien vende')}
+      ${botonWA(op.oferente.telefono, yaContactadoPor(op.oferente.id, `Comprador para su ${sobre}`) ? textoSeguimientoQuienVende(op.oferente.nombre, auto)
+        : textoParaQuienVende(op.oferente.nombre, auto), 'WhatsApp a quien vende', { id: op.oferente.id, sobre: `Comprador para su ${sobre}` })}
+      ${ultimaCharla(op.oferente.id)}
     </div>`;
   }
 

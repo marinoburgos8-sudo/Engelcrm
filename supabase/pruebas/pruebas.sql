@@ -96,10 +96,22 @@ begin
   assert (select avisado = a and contactado = c and avisado_a = '00000000-0000-0000-0000-00000000000b' from oportunidades),
     'el aviso y el contacto no se pueden borrar ni cambiar';
 end $$;
+-- v10: historial de contactos
+insert into contactos (interesado_id, nota) values ('30000000-0000-0000-0000-000000000002', 'Lo viene a ver el sábado');
+do $$ begin
+  assert (select creado_por from contactos) = '00000000-0000-0000-0000-00000000000b', 'queda quién lo anotó';
+  assert (select medio from contactos) = 'whatsapp';
+  begin
+    insert into contactos (interesado_id, medio) values ('30000000-0000-0000-0000-000000000002', 'paloma');
+    raise exception 'debio fallar';
+  exception when check_violation then null;
+  end;
+end $$;
 -- Si se borra el comprador, se borran sus oportunidades
 delete from interesados where id = '30000000-0000-0000-0000-000000000002';
 do $$ begin
   assert (select count(*) from oportunidades) = 0, 'oportunidades borradas en cascada';
+  assert (select count(*) from contactos) = 0, 'contactos borrados en cascada';
 end $$;
 do $$ begin
   assert (select count(*) from vehiculos) = 3, 'el vendedor ve los autos';
@@ -193,6 +205,7 @@ do $$ begin
   assert (select count(*) from interesados) = 0, 'inactivo no ve interesados';
   assert (select count(*) from auditoria) = 0, 'inactivo no ve historial';
   assert (select count(*) from oportunidades) = 0, 'inactivo no ve oportunidades';
+  assert (select count(*) from contactos) = 0, 'inactivo no ve contactos';
   assert (select count(*) from proveedores) = 0, 'inactivo no ve proveedores';
 end $$;
 
@@ -212,7 +225,7 @@ do $$ begin
   end;
   assert jsonb_array_length(catalogo_publico()) = 2, 'anon ve el catalogo';
   assert catalogo_config()->>'nombre' is not null, 'anon ve el nombre de la concesionaria';
-  assert version_esquema() = 9;
+  assert version_esquema() = 10;
 end $$;
 
 -- Tarea diaria (salud.yml, conexion directa como dueño de la base): fecha de entrega pasada -> entregado; la de hoy sigue igual

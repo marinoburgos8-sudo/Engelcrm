@@ -296,6 +296,29 @@ create trigger control before insert or update on public.oportunidades
   for each row execute function public.oportunidad_control();
 
 -- ---------------------------------------------------------------------
+-- v10: historial de contactos con cada interesado (fecha, por donde y en que
+-- termino la charla). "descartado": el cliente no se muestra en Interesados
+-- hasta que aparezca una coincidencia nueva con lo que busca u ofrece.
+-- ---------------------------------------------------------------------
+create table if not exists public.contactos (
+  id            uuid primary key default gen_random_uuid(),
+  interesado_id uuid not null references public.interesados(id) on delete cascade,
+  fecha         date not null default (now() at time zone 'America/Argentina/Buenos_Aires')::date,
+  medio         text not null default 'whatsapp',
+  sobre         text not null default '',
+  nota          text not null default '',
+  creado      timestamptz not null default now(),
+  actualizado timestamptz not null default now(),
+  creado_por  uuid default auth.uid()
+);
+create index if not exists contactos_interesado on public.contactos (interesado_id, fecha desc);
+do $$ begin
+  alter table public.contactos add constraint contactos_medio_ck
+    check (medio in ('whatsapp','llamada','visita','email','otro','descarte'));
+exception when duplicate_object then null; end $$;
+alter table public.interesados add column if not exists descartado timestamptz;
+
+-- ---------------------------------------------------------------------
 -- Documentacion (checklist por vehiculo) y archivos adjuntos
 -- ---------------------------------------------------------------------
 create table if not exists public.documentos (
@@ -445,11 +468,11 @@ begin new.actualizado := now(); return new; end $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['vehiculos','interesados','ventas','documentos','infracciones','oportunidades','proveedores'] loop
+  foreach t in array array['vehiculos','interesados','ventas','documentos','infracciones','oportunidades','proveedores','contactos'] loop
     execute format('drop trigger if exists tocar on public.%I', t);
     execute format('create trigger tocar before update on public.%I for each row execute function public.tocar_actualizado()', t);
   end loop;
-  foreach t in array array['miembros','vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','config','oportunidades','proveedores'] loop
+  foreach t in array array['miembros','vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','config','oportunidades','proveedores','contactos'] loop
     execute format('drop trigger if exists auditar on public.%I', t);
     execute format('create trigger auditar after insert or update or delete on public.%I for each row execute function public.auditar()', t);
   end loop;
@@ -461,12 +484,12 @@ end $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['miembros','vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','config','auditoria','oportunidades','proveedores'] loop
+  foreach t in array array['miembros','vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','config','auditoria','oportunidades','proveedores','contactos'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon', t);
     execute format('grant select, insert, update, delete on public.%I to authenticated', t);
   end loop;
-  foreach t in array array['vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','oportunidades','proveedores'] loop
+  foreach t in array array['vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','oportunidades','proveedores','contactos'] loop
     execute format('drop policy if exists equipo on public.%I', t);
     execute format('create policy equipo on public.%I for all to authenticated using ((select public.es_miembro())) with check ((select public.es_miembro()))', t);
   end loop;
@@ -752,7 +775,7 @@ begin
 end $$;
 
 create or replace function public.version_esquema() returns int
-language sql immutable as $$ select 9 $$;
+language sql immutable as $$ select 10 $$;
 
 revoke all on function public.catalogo_publico() from public;
 revoke all on function public.catalogo_config() from public;
@@ -769,7 +792,7 @@ do $$
 declare t text;
 begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
-    foreach t in array array['miembros','vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','config','oportunidades','proveedores'] loop
+    foreach t in array array['miembros','vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','config','oportunidades','proveedores','contactos'] loop
       if not exists (select 1 from pg_publication_tables
                      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
         execute format('alter publication supabase_realtime add table public.%I', t);

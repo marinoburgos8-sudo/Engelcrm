@@ -11,7 +11,7 @@ function inicial() {
   return {
     miembros: [{ user_id: USUARIO.userId, nombre: 'Usuario de prueba', email: USUARIO.email, rol: 'admin', activo: true, creado: new Date().toISOString() }],
     vehiculos: [], interesados: [], ventas: [], permutas: [], documentos: [], archivos: [], fotos: [],
-    infracciones: [], auditoria: [], oportunidades: [], proveedores: [],
+    infracciones: [], auditoria: [], oportunidades: [], proveedores: [], contactos: [],
     municipios: [
       { id: uuid(), nombre: 'Nacional (ANSV)', url: 'https://consultainfracciones.seguridadvial.gob.ar/', orden: 1 },
       { id: uuid(), nombre: 'Provincia de Buenos Aires', url: 'https://infraccionesba.gba.gob.ar/consulta-infraccion', orden: 2 },
@@ -40,9 +40,10 @@ const DEFAULTS = {
     nombre: '', telefono: '', email: '', origen: 'salon', estado: 'nuevo', proximo_contacto: null, notas: '',
     b_tipo: '', b_marca: '', b_modelo: '', b_anio_desde: null, b_anio_hasta: null, b_km_max: null,
     b_precio_max: null, b_moneda: 'ARS', b_color: '', b_combustible: '', b_transmision: '', b_otros: '', creado_por: USUARIO.userId,
-    tipo: 'compra', vendedor_id: USUARIO.userId, vehiculo_id: null, v_tipo: 'auto', v_marca: '', v_modelo: '', v_version: '',
+    tipo: 'compra', vendedor_id: USUARIO.userId, vehiculo_id: null, descartado: null, v_tipo: 'auto', v_marca: '', v_modelo: '', v_version: '',
     v_anio: null, v_km: null, v_color: '', v_combustible: '', v_transmision: '', v_precio: null, v_moneda: 'ARS',
   }),
+  contactos: () => ({ fecha: hoy(), medio: 'whatsapp', sobre: '', nota: '', creado_por: USUARIO.userId }),
   oportunidades: () => ({ vehiculo_id: null, oferente_id: null, estado: 'nueva', notas: '', actualizado_por: USUARIO.userId }),
   ventas: () => ({
     vendedor_id: null, interesado_id: null, cliente_nombre: '', cliente_contacto: '',
@@ -210,6 +211,7 @@ export function crearMotor() {
         const ids = quitar.map(i => i.id);
         db.ventas.forEach(s => { if (ids.includes(s.interesado_id)) s.interesado_id = null; });
         db.oportunidades = db.oportunidades.filter(o => !ids.includes(o.comprador_id) && !ids.includes(o.oferente_id));
+        db.contactos = db.contactos.filter(c => !ids.includes(c.interesado_id));
       }
       db[tabla] = db[tabla].filter(f => !coincide(f));
       for (const f of quitar) auditar(tabla, f.id || f.vehiculo_id || f.clave || '', 'borrar', f);
@@ -217,7 +219,7 @@ export function crearMotor() {
     },
 
     async rpc(nombre) {
-      if (nombre === 'version_esquema') return 9;
+      if (nombre === 'version_esquema') return 10;
       if (nombre === 'admin_cambiar_clave') return null;
       if (nombre === 'catalogo_config') {
         return Object.fromEntries(db.config.filter(c => ['nombre', 'whatsapp', 'direccion', 'instagram', 'texto_catalogo'].includes(c.clave)).map(c => [c.clave, c.valor]));

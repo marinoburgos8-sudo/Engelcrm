@@ -1,10 +1,11 @@
 import { filas, porId } from '../datos.js';
 import { esc, fmtFecha, diasHasta, hoy, copiar, aviso } from '../util.js';
 import {
-  etiquetaHTML, enStockPropio, ventaActivaDe, resumenDocs, interesadoActivo, textoBusqueda, textoOferta, linkCatalogo,
+  etiquetaHTML, enStockPropio, ventaActivaDe, resumenDocs, textoBusqueda, textoOferta, linkCatalogo,
   esOferente, autoDeOportunidad, nombreVehiculo,
 } from '../negocio.js';
 import { oportunidadesNuevasDe } from '../avisos-oportunidades.js';
+import { filtroVisibles } from '../contactos.js';
 import { app } from '../estado-app.js';
 import { icono } from '../iconos.js';
 import { nuevoVehiculo } from './vehiculos.js';
@@ -29,7 +30,7 @@ export default function panel(cont) {
     const activas = filas('ventas').filter(s => s.estado === 'en_proceso' || s.estado === 'lista');
     const stock = filas('vehiculos').filter(enStockPropio);
     const publicados = stock.filter(v => v.publicado);
-    const interesados = filas('interesados').filter(interesadoActivo);
+    const interesados = filas('interesados').filter(filtroVisibles().visible);
     const nuevas = oportunidadesNuevasDe(app.usuario.userId);
     const auto = s => porId('vehiculos', s.vehiculo_id);
 

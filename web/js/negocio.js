@@ -365,6 +365,17 @@ export function textoParaInteresado(i, autos) {
     `Entró ${autos.length > 1 ? 'algo' : 'un auto'} que puede interesarte:\n\n${lista}\n\n¿Querés venir a verlo?`;
 }
 
+// Segundo contacto en adelante: no repetir el primer mensaje
+export function textoSeguimiento(i, auto) {
+  const nombre = (i.nombre || '').split(' ')[0];
+  return `Hola${nombre ? ' ' + nombre : ''}! ¿Cómo estás? Te escribo de nuevo de ${config('nombre') || 'la concesionaria'} por el ${nombreVehiculo(auto)}. ` +
+    '¿Pudiste pensarlo? Si querés coordinamos para que lo veas.';
+}
+export function textoSeguimientoQuienVende(nombreDueño, auto) {
+  const nombre = (nombreDueño || '').split(' ')[0];
+  return `Hola${nombre ? ' ' + nombre : ''}! Te escribo de nuevo de ${config('nombre') || 'la concesionaria'} por tu ${nombreVehiculo(auto)}. ` +
+    '¿Lo seguís vendiendo? Seguimos con el cliente interesado.';
+}
 // Al comprador, por un auto que ofrece un particular (sin dar datos del dueño)
 export function textoCompradorOferta(c, o) {
   const nombre = (c.nombre || '').split(' ')[0];

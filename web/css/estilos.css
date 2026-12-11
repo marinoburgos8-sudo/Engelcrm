@@ -687,3 +687,16 @@ main > h1 + p.chico, .cabecera + p.chico { margin-top: -8px; margin-bottom: 20px
 .escaner-foto { justify-content: center; padding: .9rem; font-size: 1rem; }
 .escaner-subir { justify-content: center; }
 .escaner-lienzo { display: block; width: 100%; max-height: 52vh; object-fit: contain; touch-action: none; border-radius: 8px; background: #111; }
+
+/* Historial de contactos del interesado */
+.nota.alerta { background: var(--rojo-fondo); border-color: var(--rojo-borde); }
+.cabecera-seccion { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.cabecera-seccion h2 { margin: 0; }
+.historial-contactos { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.historial-contactos li { border: 1px solid var(--borde); border-radius: var(--radio-sm); padding: .6rem .75rem; display: grid; gap: .45rem; }
+.historial-contactos li.contacto-descarte { background: var(--superficie-2); }
+.contacto-cab { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.contacto-cab small { color: var(--texto-3); }
+.historial-contactos textarea { width: 100%; resize: vertical; }
+.op-ultimo { display: block; color: var(--texto-3); margin-top: .3rem; }
+.tarjeta.peligro { display: flex; flex-wrap: wrap; gap: 10px; }

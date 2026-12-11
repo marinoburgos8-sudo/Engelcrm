@@ -1,0 +1,61 @@
+// Historial de contactos con cada interesado y "descartar" clientes.
+import { filas, guardar, porId } from './datos.js';
+import { oportunidades, guardarOportunidad, interesadoActivo } from './negocio.js';
+import { hoy, uuid, aviso } from './util.js';
+
+export const MEDIOS = { whatsapp: 'WhatsApp', llamada: 'Llamada', visita: 'Visita al salón', email: 'Email', otro: 'Otro', descarte: 'Descartado' };
+
+// Del mas nuevo al mas viejo
+export function contactosDe(interesadoId) {
+  return filas('contactos').filter(c => c.interesado_id === interesadoId)
+    .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || String(b.creado || '').localeCompare(String(a.creado || '')));
+}
+export const ultimoContacto = interesadoId => contactosDe(interesadoId).find(c => c.medio !== 'descarte') || null;
+// ¿Ya se le escribio a este cliente por este auto?
+export const yaContactadoPor = (interesadoId, sobre) => filas('contactos').some(c => c.interesado_id === interesadoId && c.medio !== 'descarte' && c.sobre === sobre);
+
+export function registrarContacto({ interesadoId, medio = 'whatsapp', sobre = '', nota = '', fecha = hoy() }) {
+  const id = uuid();
+  guardar('contactos', { id, interesado_id: interesadoId, fecha, medio, sobre, nota, creado: new Date().toISOString() });
+  const i = porId('interesados', interesadoId);
+  const cambios = {};
+  if (i?.estado === 'nuevo') cambios.estado = 'contactado';
+  if (i?.descartado) cambios.descartado = null; // si se lo vuelve a contactar, vuelve a la lista
+  if (Object.keys(cambios).length) guardar('interesados', { id: interesadoId, ...cambios });
+  return id;
+}
+
+// Cada WhatsApp que se toca queda en el historial (uno por dia y por tema, aunque se toque dos veces)
+export function anotarWhatsApp(interesadoId, sobre = '') {
+  const i = porId('interesados', interesadoId);
+  if (!i) return;
+  const ya = filas('contactos').some(c => c.interesado_id === interesadoId && c.medio === 'whatsapp' && c.fecha === hoy() && c.sobre === sobre);
+  if (ya) return;
+  registrarContacto({ interesadoId, medio: 'whatsapp', sobre });
+  aviso(`WhatsApp anotado en el historial de ${i.nombre || 'el cliente'}. Después contá en qué terminó.`, 'info', 6000);
+}
+
+// Oportunidades donde participa (como comprador o como quien vende)
+const opsDe = id => oportunidades({ de: 'todas' }).filter(op => op.comprador.id === id || op.oferente?.id === id);
+
+// Descartar: se descartan todas sus combinaciones de hoy y el cliente sale de la lista
+export function descartarInteresado(id, motivo = '') {
+  for (const op of opsDe(id)) if (op.estado !== 'concretada' && op.estado !== 'descartada') guardarOportunidad(op.clave, { estado: 'descartada' });
+  guardar('interesados', { id, descartado: new Date().toISOString() });
+  guardar('contactos', { id: uuid(), interesado_id: id, fecha: hoy(), medio: 'descarte', sobre: '', nota: motivo, creado: new Date().toISOString() });
+}
+export const reactivarInteresado = id => guardar('interesados', { id, descartado: null });
+
+// Un descartado vuelve a verse solo cuando aparece una coincidencia NUEVA (estado "nueva")
+export function filtroVisibles() {
+  const conNuevas = new Set();
+  for (const op of oportunidades({ de: 'todas' })) {
+    if (op.estado !== 'nueva') continue;
+    conNuevas.add(op.comprador.id);
+    if (op.oferente) conNuevas.add(op.oferente.id);
+  }
+  return {
+    visible: i => interesadoActivo(i) && (!i.descartado || conNuevas.has(i.id)),
+    volvio: i => Boolean(i.descartado && conNuevas.has(i.id)),
+  };
+}

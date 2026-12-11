@@ -5,9 +5,10 @@ import { iniciarDatos, cargarTodo, alCambiar, alEstado, cambioRemoto, filas, hay
 import { app } from './estado-app.js';
 import { ESQUEMA_REQUERIDO } from './config.js';
 import { $, $$, esc } from './util.js';
-import { interesadoActivo, ventasParaEntregar, oportunidades as calcularOportunidades, esMia } from './negocio.js';
+import { ventasParaEntregar, oportunidades as calcularOportunidades, esMia } from './negocio.js';
 import { hoy } from './util.js';
 import { crearAvisador } from './avisos-oportunidades.js';
+import { anotarWhatsApp, filtroVisibles } from './contactos.js';
 
 import panel from './vistas/panel.js';
 import vehiculos from './vistas/vehiculos.js';
@@ -51,6 +52,11 @@ function avisoFijo(id, html, tipo = 'alerta') {
 
 // Botones "Reintentar" / "Actualizar ahora" (sin codigo dentro del HTML: lo prohibe la politica de seguridad)
 document.addEventListener('click', e => { if (e.target.closest('[data-recargar]')) location.reload(); });
+// Todo WhatsApp a un interesado queda anotado en su historial de contactos
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-contacto]');
+  if (a) anotarWhatsApp(a.dataset.contacto, a.dataset.sobre || '');
+});
 
 async function arrancar() {
   try {
@@ -290,7 +296,8 @@ function entregarVencidas() {
 function actualizarContadores() {
   const conMultas = new Set(filas('infracciones').filter(i => i.estado === 'impaga' || i.estado === 'en_gestion').map(i => i.dominio));
   $('#cont-multas').textContent = conMultas.size || '';
-  const llamar = filas('interesados').filter(i => interesadoActivo(i) && i.proximo_contacto && i.proximo_contacto <= hoy()).length;
+  const { visible } = filtroVisibles();
+  const llamar = filas('interesados').filter(i => visible(i) && i.proximo_contacto && i.proximo_contacto <= hoy()).length;
   $('#cont-interesados').textContent = llamar || '';
   // Oportunidades nuevas del usuario: contador + aviso si aparece una nueva
   $('#cont-oportunidades').textContent = revisarOportunidades() || '';

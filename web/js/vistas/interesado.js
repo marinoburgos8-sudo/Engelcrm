@@ -1,15 +1,16 @@
 import { porId, borrar, guardar, config, filas } from '../datos.js';
 import { icono } from '../iconos.js';
-import { esc, linkWhatsApp, confirmar, sumarDias, hoy, copiar, aviso, uuid, dialogo, fechaLarga } from '../util.js';
+import { esc, linkWhatsApp, confirmar, sumarDias, hoy, copiar, aviso, uuid, dialogo, fechaLarga, fmtFecha, debounce } from '../util.js';
 import {
   INTERESADO_ESTADOS, INTERESADO_TIPOS, ORIGENES, opcionesTipo, COMBUSTIBLES, TRANSMISIONES, estadoInteresado,
 } from '../constantes.js';
 import { etiquetaHTML,
   autosPara, autosDeProveedoresPara, oferentesPara, compradoresPara, tieneBusqueda, linkCatalogo, interesadoActivo, esOferente,
-  armarOportunidad, 
+  armarOportunidad,
 } from '../negocio.js';
 import { camposHTML, enlazar, refrescarCampos, redibujarSiLibre, autocompletarMarcaModelo } from '../componentes.js';
 import { tarjetaOportunidad, enlazarOportunidades } from '../oportunidad-ui.js';
+import { contactosDe, registrarContacto, descartarInteresado, reactivarInteresado, filtroVisibles, MEDIOS } from '../contactos.js';
 
 const opc = arr => ({ '': 'Cualquiera', ...Object.fromEntries(arr.map(x => [x, x])) });
 const opcVacia = arr => ({ '': '—', ...Object.fromEntries(arr.map(x => [x, x])) });
@@ -28,6 +29,13 @@ export default function interesado(cont, [id]) {
   cont.innerHTML = `
     <a class="volver" href="#/interesados">${icono('atras')} Interesados</a>
     <div class="cabecera"><div><h1 id="titulo"></h1><div class="subtitulo" id="sub"></div></div><div class="acciones" id="acc"></div></div>
+    <div id="descarte"></div>
+    <section class="tarjeta" id="historial">
+      <div class="cabecera-seccion"><h2>Historial de contactos</h2>
+        <div class="acciones"><button class="btn btn-primario btn-chico" id="nuevo-contacto">+ Registrar contacto</button></div></div>
+      <p class="chico">Cada vez que hablás con esta persona, anotá en qué terminó la charla. Los WhatsApp que mandes desde el CRM se anotan solos.</p>
+      <div id="contactos"></div>
+    </section>
     <section class="tarjeta"><h2>Contacto</h2><div id="f-contacto"></div>
     <div class="acciones">
       <button class="btn btn-chico" data-dias="2">Contactar en 2 días</button>
@@ -71,7 +79,10 @@ export default function interesado(cont, [id]) {
         ])}</div>
       </section>`}
     <section class="tarjeta" id="coinciden"></section>
-    <section class="tarjeta peligro"><button class="btn btn-peligro" id="borrar">Borrar interesado</button></section>`;
+    <section class="tarjeta peligro">
+      <button class="btn" id="descartar">Descartar cliente</button>
+      <button class="btn btn-peligro" id="borrar">Borrar interesado</button>
+    </section>`;
 
   const fContacto = cont.querySelector('#f-contacto');
   const fDatos = cont.querySelector(vende ? '#f-auto' : '#f-busca');
@@ -87,7 +98,7 @@ export default function interesado(cont, [id]) {
       { c: 'estado', e: 'Estado', tipo: 'select', opciones: { ...INTERESADO_ESTADOS, compro: vende ? 'Vendió / consignó' : 'Compró' } },
       { c: 'vendedor_id', e: 'Vendedor responsable (recibe los avisos)', tipo: 'select', opciones: responsables() },
       { c: 'proximo_contacto', e: 'Volver a contactar el', tipo: 'date' },
-      { c: 'notas', e: 'Notas / seguimiento', tipo: 'textarea', ancho: 'full', filas: 4 },
+      { c: 'notas', e: 'Notas generales (lo de cada charla va en el historial)', tipo: 'textarea', ancho: 'full', filas: 3 },
     ]);
     enlazar(fContacto, 'interesados', { id }, c => {
       // Cambiar entre "compra" y "vende" cambia los campos de la pantalla
@@ -102,9 +113,70 @@ export default function interesado(cont, [id]) {
     cont.querySelector('#titulo').textContent = i.nombre || 'Interesado';
     cont.querySelector('#sub').textContent = `${INTERESADO_TIPOS[i.tipo || 'compra']} · ${estadoInteresado(i)}`;
     cont.querySelector('#acc').innerHTML = i.telefono
-      ? `<a class="btn btn-wa" href="${esc(linkWhatsApp(i.telefono))}" target="_blank" rel="noopener">WhatsApp</a>` : '';
+      ? `<a class="btn btn-wa" data-contacto="${esc(i.id)}" href="${esc(linkWhatsApp(i.telefono))}" target="_blank" rel="noopener">WhatsApp</a>` : '';
+    dibujarDescarte();
   };
 
+  // Aviso si el cliente esta descartado (o si volvio por una coincidencia nueva)
+  const dibujarDescarte = () => {
+    const i = porId('interesados', id);
+    const el = cont.querySelector('#descarte');
+    cont.querySelector('#descartar').hidden = Boolean(i.descartado);
+    if (!i.descartado) { el.innerHTML = ''; return; }
+    const volvio = filtroVisibles().volvio(i);
+    el.innerHTML = `<p class="nota ${volvio ? '' : 'alerta'}">${volvio
+      ? `Lo habías descartado el ${esc(fmtFecha(i.descartado.slice(0, 10)))}, pero <b>apareció una coincidencia nueva</b> con lo que ${vende ? 'ofrece' : 'busca'}.`
+      : `Descartado el ${esc(fmtFecha(i.descartado.slice(0, 10)))}: no aparece en Interesados hasta que haya una coincidencia nueva.`}
+      <button class="btn btn-chico" id="reactivar">Volver a activarlo</button></p>`;
+    el.querySelector('#reactivar').onclick = () => { reactivarInteresado(id); aviso('Vuelve a estar en la lista de interesados'); };
+  };
+
+  // Historial: del mas nuevo al mas viejo, con la nota editable de cada charla
+  const contactosEl = cont.querySelector('#contactos');
+  const dibujarContactos = () => {
+    const cs = contactosDe(id);
+    contactosEl.innerHTML = cs.length ? `<ul class="historial-contactos">${cs.map(c => `
+      <li class="${c.medio === 'descarte' ? 'contacto-descarte' : ''}" data-id="${esc(c.id)}">
+        <div class="contacto-cab"><strong>${esc(fechaLarga(c.fecha, false))}</strong>
+          <span class="insignia ${c.medio === 'descarte' ? 'cancelado' : 'contactado'}">${esc(MEDIOS[c.medio] || c.medio)}</span>
+          ${c.sobre ? `<small>${esc(c.sobre)}</small>` : ''}
+          ${c.creado_por ? `<small>· ${esc(quien(c.creado_por))}</small>` : ''}</div>
+        <textarea data-nota rows="2" aria-label="En qué terminó" placeholder="${c.medio === 'descarte' ? 'Motivo del descarte' : '¿En qué terminó? Ej: lo viene a ver el sábado, le pareció caro…'}">${esc(c.nota)}</textarea>
+      </li>`).join('')}</ul>` : '<p class="vacio">Todavía no hay contactos anotados.</p>';
+  };
+  const quien = uid => { const m = filas('miembros').find(x => x.user_id === uid); return m ? m.nombre || m.email : ''; };
+  const demoras = new Map();
+  contactosEl.addEventListener('input', e => {
+    const t = e.target.closest('[data-nota]');
+    if (!t) return;
+    const cid = t.closest('[data-id]').dataset.id;
+    if (!demoras.has(cid)) demoras.set(cid, debounce(v => guardar('contactos', { id: cid, nota: v }), 700));
+    demoras.get(cid)(t.value);
+  });
+  cont.querySelector('#nuevo-contacto').onclick = async () => {
+    const r = await dialogo({
+      titulo: 'Registrar contacto',
+      aceptar: 'Guardar',
+      campos: [
+        { nombre: 'fecha', etiqueta: 'Fecha', tipo: 'date', valor: hoy(), requerido: true },
+        { nombre: 'medio', etiqueta: '¿Por dónde?', tipo: 'select', opciones: Object.fromEntries(Object.entries(MEDIOS).filter(([k]) => k !== 'descarte')), valor: 'llamada' },
+        { nombre: 'nota', etiqueta: '¿En qué terminó la charla?', tipo: 'textarea' },
+        { nombre: 'proximo', etiqueta: '¿Cuándo volver a contactarlo?', tipo: 'select', valor: '',
+          opciones: { '': 'Sin fecha', 2: 'En 2 días', 7: 'En 1 semana', 30: 'En 1 mes' } },
+      ],
+    });
+    if (!r) return;
+    registrarContacto({ interesadoId: id, medio: r.medio, nota: r.nota, fecha: r.fecha || hoy() });
+    if (r.proximo) {
+      const fecha = sumarDias(hoy(), Number(r.proximo));
+      guardar('interesados', { id, proximo_contacto: fecha });
+      refrescarCampos(fContacto, porId('interesados', id));
+    }
+    aviso('Contacto anotado');
+  };
+
+  let verDescartadas = false;
+  let descartadas = 0;
   const coinciden = () => {
     const i = porId('interesados', id);
     let html;
@@ -114,27 +186,37 @@ export default function interesado(cont, [id]) {
       if (i.vehiculo_id) html += '<p class="chico">Este auto ya ingresó al stock: las coincidencias se ven en la ficha del vehículo.</p>';
       else if (!interesadoActivo(i)) html += '<p class="chico">Este interesado no está activo.</p>';
       else if (!compradores.length) html += '<p class="chico">Por ahora ningún comprador activo busca algo así. Cuando se cargue uno, se le avisa al vendedor.</p>';
-      else html += compradores.map(c => tarjetaOportunidad(armarOportunidad(c, { oferente: i }))).join('');
+      else {
+        const todas = compradores.map(c => armarOportunidad(c, { oferente: i }));
+        descartadas = todas.filter(op => op.estado === 'descartada').length;
+        html += todas.filter(op => verDescartadas || op.estado !== 'descartada').map(op => tarjetaOportunidad(op)).join('');
+        if (descartadas) html += `<p class="chico"><button class="btn btn-chico" id="ver-descartadas">${verDescartadas ? 'Ocultar' : 'Ver'} ${descartadas === 1 ? 'la combinación descartada' : `las ${descartadas} combinaciones descartadas`}</button></p>`;
+      }
     } else {
-      const ops = [
+      const todas = [
         ...autosPara(i).map(v => armarOportunidad(i, { vehiculo: v })),
         ...oferentesPara(i).map(o => armarOportunidad(i, { oferente: o })),
       ];
+      // Las combinaciones descartadas no se muestran (se pueden ver con un toque)
+      const ops = verDescartadas ? todas : todas.filter(op => op.estado !== 'descartada');
+      descartadas = todas.length - todas.filter(op => op.estado !== 'descartada').length;
       html = '<h2>Autos que coinciden</h2>';
       if (!tieneBusqueda(i)) html += '<p class="chico">Cargá qué busca para ver coincidencias.</p>';
       else if (!interesadoActivo(i)) html += '<p class="chico">Este interesado no está activo, no se buscan coincidencias.</p>';
       else if (!ops.length) html += '<p class="chico">Por ahora no hay nada que coincida, ni en stock ni de gente que quiera vender. Cuando aparezca, se le avisa al vendedor.</p>';
       else html += ops.map(op => tarjetaOportunidad(op)).join('');
+      if (descartadas) html += `<p class="chico"><button class="btn btn-chico" id="ver-descartadas">${verDescartadas ? 'Ocultar' : 'Ver'} ${descartadas === 1 ? 'la combinación descartada' : `las ${descartadas} combinaciones descartadas`}</button></p>`;
       const deProv = tieneBusqueda(i) && interesadoActivo(i) ? autosDeProveedoresPara(i).length : 0;
       if (deProv) html += `<p class="nota">Además, ${deProv === 1 ? 'hay 1 auto' : `hay ${deProv} autos`} de proveedores que coincide${deProv === 1 ? '' : 'n'}.
         <a href="#/proveedores/oportunidades">Ver en Proveedores</a></p>`;
       html += `<div class="acciones">
         <button class="btn" id="copiar-cat">Copiar link del catálogo</button>
-        ${i.telefono ? `<a class="btn btn-wa" target="_blank" rel="noopener" href="${esc(linkWhatsApp(i.telefono,
+        ${i.telefono ? `<a class="btn btn-wa" data-contacto="${esc(i.id)}" data-sobre="Catálogo" target="_blank" rel="noopener" href="${esc(linkWhatsApp(i.telefono,
           `Hola ${(i.nombre || '').split(' ')[0]}! Te paso los autos que tenemos en ${config('nombre') || 'la concesionaria'}: ${linkCatalogo()}`))}">Enviar catálogo por WhatsApp</a>` : ''}
       </div>`;
     }
     coincidenCont.innerHTML = html;
+    coincidenCont.querySelector('#ver-descartadas')?.addEventListener('click', () => { verDescartadas = !verDescartadas; coinciden(); });
     coincidenCont.querySelector('#copiar-cat')?.addEventListener('click', async () => { if (await copiar(linkCatalogo())) aviso('Link copiado'); });
     if (vende) ingreso();
   };
@@ -152,6 +234,7 @@ export default function interesado(cont, [id]) {
   dibujarContacto();
   cab();
   coinciden();
+  dibujarContactos();
   enlazar(fDatos, 'interesados', { id }, () => coinciden());
   if (vende) autocompletarMarcaModelo(fDatos, { marca: '[data-c=v_marca]', modelo: '[data-c=v_modelo]', version: '[data-c=v_version]', tipo: '[data-c=v_tipo]', tabla: 'interesados', clave: { id } });
   else autocompletarMarcaModelo(fDatos, { marca: '[data-c=b_marca]', modelo: '[data-c=b_modelo]', tipo: '[data-c=b_tipo]', tabla: 'interesados', clave: { id } });
@@ -164,6 +247,19 @@ export default function interesado(cont, [id]) {
     refrescarCampos(fContacto, porId('interesados', id));
     aviso(`Volver a contactar: ${fechaLarga(fecha)}`, 'ok', 5000);
   });
+  cont.querySelector('#descartar').onclick = async () => {
+    const i = porId('interesados', id);
+    const r = await dialogo({
+      titulo: `¿Descartar a ${i.nombre || 'este cliente'}?`,
+      aceptar: 'Descartar',
+      html: `<p class="chico">Se descartan también las combinaciones de autos que tiene ahora. Deja de aparecer en Interesados y
+        <b>vuelve solo si aparece una coincidencia nueva</b> con lo que ${vende ? 'ofrece' : 'busca'}.</p>`,
+      campos: [{ nombre: 'motivo', etiqueta: 'Motivo (opcional)', tipo: 'textarea' }],
+    });
+    if (!r) return;
+    descartarInteresado(id, r.motivo);
+    aviso('Cliente descartado');
+  };
   cont.querySelector('#borrar').onclick = async () => {
     const i = porId('interesados', id);
     if (!(await confirmar(`¿Borrar a ${i.nombre || 'este interesado'}?`, 'Borrar'))) return;
@@ -177,6 +273,8 @@ export default function interesado(cont, [id]) {
       if (!i) { cont.innerHTML = '<p class="vacio">Este interesado fue borrado. <a href="#/interesados">Volver</a></p>'; return; }
       if (esOferente(i) !== vende) return;
       if (tabla === 'interesados') { refrescarCampos(fContacto, i); refrescarCampos(fDatos, i); cab(); }
+      if (tabla === 'contactos' || tabla === 'miembros') redibujarSiLibre(contactosEl, dibujarContactos);
+      dibujarDescarte();
       if (tabla === 'miembros') redibujarSiLibre(fContacto, dibujarContacto);
       redibujarSiLibre(coincidenCont, coinciden);
     },
