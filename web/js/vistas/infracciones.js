@@ -5,7 +5,7 @@ import { INFRACCION_ESTADOS } from '../constantes.js';
 import { dominioHTML, vehiculoPorDominio, nombreVehiculo } from '../negocio.js';
 import { camposHTML, enlazar, buscadorDominio, redibujarSiLibre, insignia } from '../componentes.js';
 import { analizarArchivo, aplicarPlan, explicarLectura, esPDF } from '../multas-carga.js';
-import { planCarga } from '../multas-pdf.js';
+import { planCarga, textoARBA } from '../multas-pdf.js';
 
 const filtro = { estado: 'pendientes', texto: '' };
 const abiertos = new Set();
@@ -94,12 +94,13 @@ export default function infracciones(cont, [dominioIni = '']) {
     const res = [];
     for (const f of files) res.push(await analizarArchivo(f, dom));
     leidas = res.flatMap(r => r.grupos.map(g => ({ ...g, jurisdiccion: g.jurisdiccion === 'Sin jurisdicción' ? '' : g.jurisdiccion, archivo: r.archivo, incluir: true })));
-    const problemas = res.map(r => [r.archivo, explicarLectura(r)]).filter(([, m]) => m);
+    const problemas = res.map(r => [r.archivo, explicarLectura(r) || (r.arba ? textoARBA(r.arba) : '')]).filter(([, m]) => m);
     dibujarPdf(problemas);
   });
   const dibujarPdf = (problemas = []) => {
     const plan = planCarga(leidas.map(g => ({ ...g, dominio: normDominio(g.dominio) })), filas('infracciones'), '');
-    const n = leidas.filter((g, i) => g.incluir && normDominio(g.dominio) && g.jurisdiccion.trim() && g.cantidad > 0 && plan[i]).length;
+    const valida = (g, i) => g.incluir && normDominio(g.dominio) && g.jurisdiccion.trim() && plan[i];
+    const n = leidas.filter(valida).length;
     vistaPdf.innerHTML = `${problemas.map(([a, m]) => `<p class="nota"><b>${esc(a)}:</b> ${esc(m)}</p>`).join('')}
       ${leidas.length ? `<p class="chico">Revisá y corregí lo que haga falta. Si ya hay una sin resolver del mismo dominio y jurisdicción, se actualiza (no se duplica).</p>
       <div class="tabla-cont"><table class="tabla tabla-ml tabla-multas-pdf">
@@ -108,11 +109,12 @@ export default function infracciones(cont, [dominioIni = '']) {
           <td data-e="Cargar"><input type="checkbox" data-k="incluir" ${g.incluir ? 'checked' : ''} aria-label="Cargar esta fila"></td>
           <td data-e="Dominio"><input data-k="dominio" value="${esc(g.dominio)}" placeholder="Falta" aria-label="Dominio"></td>
           <td data-e="Jurisdicción"><input data-k="jurisdiccion" value="${esc(g.jurisdiccion)}" list="lista-mun" placeholder="Falta" aria-label="Jurisdicción"></td>
-          <td data-e="Cantidad"><input data-k="cantidad" type="number" min="1" value="${g.cantidad}" aria-label="Cantidad"></td>
-          <td data-e="Actas"><small class="chico">${esc(g.actas.slice(0, 4).map(a => [a.nro && `Acta ${a.nro}`, a.fecha, a.monto].filter(Boolean).join(' · ')).join(' / '))}${g.actas.length > 4 ? ' …' : ''}</small>
+          <td data-e="Cantidad">${g.cantidad ? `<input data-k="cantidad" type="number" min="1" value="${g.cantidad}" aria-label="Cantidad">` : '0'}</td>
+          <td data-e="Actas"><small class="chico">${g.arba ? esc(textoARBA(g.arba)) : esc(g.actas.slice(0, 4).map(a => [a.nro && `Acta ${a.nro}`, a.fecha, a.monto].filter(Boolean).join(' · ')).join(' / '))}${g.actas.length > 4 ? ' …' : ''}</small>
             <small class="chico">${esc(g.archivo)}</small></td>
           <td>${!normDominio(g.dominio) || !g.jurisdiccion.trim() ? insignia('Completá', 'impaga')
-            : plan[i].nuevo ? insignia('Nueva', 'bueno') : insignia(`Actualiza (tenía ${plan[i].antes})`, 'gris')}</td>
+            : !plan[i] ? insignia('Sin deuda', 'ok') : plan[i].salda ? insignia('Se marca pagada', 'bueno')
+              : plan[i].nuevo ? insignia('Nueva', 'bueno') : insignia(`Actualiza (tenía ${plan[i].antes})`, 'gris')}</td>
         </tr>`).join('')}</tbody></table></div>
       <div class="acciones">${n ? `<button type="button" class="btn btn-primario" id="cargar-pdf">Cargar ${n} fila${n === 1 ? '' : 's'}</button>` : ''}
         <button type="button" class="btn" id="descartar-pdf">Descartar</button></div>` : ''}`;
@@ -128,13 +130,16 @@ export default function infracciones(cont, [dominioIni = '']) {
   vistaPdf.addEventListener('click', e => {
     if (e.target.closest('#descartar-pdf')) { leidas = []; vistaPdf.innerHTML = ''; return; }
     if (!e.target.closest('#cargar-pdf')) return;
-    const elegidas = leidas.filter(g => g.incluir && normDominio(g.dominio) && g.jurisdiccion.trim() && g.cantidad > 0)
+    const elegidas = leidas.filter(g => g.incluir && normDominio(g.dominio) && g.jurisdiccion.trim())
       .map(g => ({ ...g, dominio: normDominio(g.dominio), jurisdiccion: g.jurisdiccion.trim() }));
     // Cada archivo deja su nombre en los detalles
+    let n = 0;
     for (const archivo of new Set(elegidas.map(g => g.archivo))) {
-      aplicarPlan(planCarga(elegidas.filter(g => g.archivo === archivo), filas('infracciones'), archivo));
+      const plan = planCarga(elegidas.filter(g => g.archivo === archivo), filas('infracciones'), archivo).filter(Boolean);
+      aplicarPlan(plan);
+      n += plan.length;
     }
-    aviso(`Listo: ${elegidas.length} fila${elegidas.length === 1 ? '' : 's'} cargada${elegidas.length === 1 ? '' : 's'} en Infracciones`);
+    aviso(`Listo: ${n} fila${n === 1 ? '' : 's'} cargada${n === 1 ? '' : 's'} en Infracciones`);
     leidas = [];
     vistaPdf.innerHTML = '';
   });

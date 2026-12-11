@@ -159,9 +159,22 @@ async function correr(viewport) {
   await page.click('dialog[open] button[value=ok]');
   await page.waitForSelector('.aviso:has-text("Multas cargadas en Infracciones")');
   await guardado();
+  // Aviso de deuda de ARBA en el papel "Patentes": sin deuda -> papel Listo con la nota
+  await page.setInputFiles('.doc[data-item=patentes] [data-subir]', { name: 'arba.pdf', mimeType: 'application/pdf', buffer: pdfConTexto([
+    [33, 760, 'Aviso de Deudas'], [34, 730, 'Deuda actualizada al: 13/11/2026'], [33, 710, 'N\xba de Identificaci\xf3n: AB-123-CD'],
+    ...filaPdf(680, [34, 'Total Adeudado:'], [274, '(A+B+C+D+E+F+G+H)'], [436, '*********0,00*']),
+    ...filaPdf(660, [34, 'Multas adeudadas'], [332, '(C)'], [370, '$']),
+    [34, 600, 'Inf\xf3rmese en www.arba.gov.ar'],
+  ]) });
+  await page.waitForSelector('dialog[open]:has-text("Aviso de deuda de ARBA")');
+  assert.match(await page.textContent('dialog[open]'), /AB123CD · Aviso de deuda de ARBA \(patentes\) al 13\/11\/2026: total adeudado \$ 0,00 \(sin deuda\)/);
+  await page.click('dialog[open] button[value=ok]');
+  await page.waitForSelector('.doc-listo[data-item=patentes]');
+  assert.equal(await page.inputValue('.doc[data-item=patentes] [data-doc=observaciones]'), 'Sin deuda en ARBA al 13/11/2026');
+  await guardado();
   const multaPapel = await page.evaluate(() => JSON.parse(localStorage.getItem('engel-demo-db')).infracciones.find(i => i.dominio === 'AB123CD'));
   assert.deepEqual([multaPapel.municipio, multaPapel.cantidad, multaPapel.estado], ['Ciudad de Buenos Aires', 2, 'impaga']);
-  assert.match(multaPapel.detalles, /^Leído del PDF "informe multas.pdf" el .*: 2 actas, total \$ 135\.000\.\n- Acta Q1234567 · 12\/03\/2026 · \$45\.000,00/);
+  assert.match(multaPapel.detalles, /^Leído del PDF "informe multas.pdf" el .*: 2 actas, total \$ 135\.000,00\.\n- Acta Q1234567 · 12\/03\/2026 · \$ 45\.000,00/);
 
   paso = 'publicar';
   await page.click('.pestanas a:has-text("Catálogo")');
@@ -393,6 +406,26 @@ async function correr(viewport) {
   await guardado();
   const multasAB = await page.evaluate(() => JSON.parse(localStorage.getItem('engel-demo-db')).infracciones.filter(i => i.dominio === 'AB123CD'));
   assert.deepEqual(multasAB.map(i => `${i.municipio}:${i.cantidad}`).sort(), ['Ciudad de Buenos Aires:1', 'Pilar:2']);
+  // Informe de Infracciones de SUAT: secciones por jurisdiccion, fecha 2026-07-25 y acta partida en dos renglones
+  const cabSuat = y => filaPdf(y, [83, 'Fecha de Infracci\xf3n'], [160, 'Lugar'], [343, 'Hora'], [394, 'N\xb0 de Acta'], [455, 'C\xf3digo'], [531, 'Importe']);
+  await page.fill('#pdf-dom', '');
+  await page.setInputFiles('#pdf-multas', { name: 'AF777AA - Ver.pdf', mimeType: 'application/pdf', buffer: pdfConTexto([
+    [208, 770, 'Sistema Unificado de Administraciones Tributarias Subnacionales'], [208, 755, 'Informe de Infracciones'],
+    [208, 740, 'Fecha de Emisi\xf3n: 10/11/2026'], [44, 720, 'DOMINIO: AF777AA'],
+    [59, 690, 'Lomas de Zamora'], [59, 675, 'Pendientes'], ...cabSuat(660), [394, 645, '111111-11-'],
+    ...filaPdf(635, [83, '2026-07-25'], [160, 'Calle Falsa 123'], [343, '14:38:00'], [455, '120'], [521, '$22.950,00']), [394, 625, '2026'],
+    ...cabSuat(610), [394, 595, '111111-11-'],
+    ...filaPdf(585, [83, '2026-07-25'], [160, 'Calle Falsa 123'], [343, '14:38:00'], [455, '1381'], [517, '$114.060,00']), [394, 575, '2026'],
+    [59, 550, 'Lanus'], [59, 535, 'Pendientes'], ...cabSuat(520),
+    ...filaPdf(505, [83, '2025-08-29'], [160, '25 de Mayo y Calle Inventada'], [343, '19:23:33'], [394, '00X0000001'], [455, '43'], [517, '$697.200,00']),
+    [58, 480, 'JURISDICCIONES CONSULTADAS'], [62, 465, 'Buenos Aires: Adolfo Alsina, Avellaneda, Pilar, Tigre'],
+  ]) });
+  await page.waitForSelector('.tabla-multas-pdf');
+  assert.equal(await page.locator('.tabla-multas-pdf tbody tr').count(), 2);
+  assert.equal(await page.inputValue('.tabla-multas-pdf tr:has(input[value="Lomas de Zamora"]) [data-k=cantidad]'), '1', 'una acta con dos códigos');
+  assert.match(await page.textContent('.tabla-multas-pdf tr:has(input[value="Lomas de Zamora"])'), /Acta 111111-11-2026 · 25\/07\/2026 · \$ 137\.010,00/);
+  assert.equal(await page.locator('.tabla-multas-pdf input[value="Lanús"]').count(), 1);
+  await page.click('#descartar-pdf');
   // Un PDF escaneado (sin texto) avisa que hay que cargarlo a mano
   await page.setInputFiles('#pdf-multas', { name: 'escaneo.pdf', mimeType: 'application/pdf', buffer: pdfConTexto([]) });
   await page.waitForSelector('#vista-pdf .nota:has-text("es una imagen")');

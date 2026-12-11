@@ -19,8 +19,8 @@ let r = leerMultas([
 assert.deepEqual(resumen(r), ['AB123CD|La Matanza|1', 'AB123CD|Pilar|2']);
 const pilar = r.grupos.find(g => g.jurisdiccion === 'Pilar');
 assert.equal(pilar.total, 170800);
-assert.deepEqual([pilar.actas[0].nro, pilar.actas[0].fecha, pilar.actas[0].monto], ['0012345678', '03/05/2025', '$85.400,00']);
-assert.match(detallesDe(pilar, 'multas.pdf', new Date(2026, 11, 10)), /^Leído del PDF "multas.pdf" el 10\/12\/2026: 2 actas, total \$ 170\.800\.\n- Acta 0012345678 · 03\/05\/2025 · \$85\.400,00/);
+assert.deepEqual([pilar.actas[0].nro, pilar.actas[0].fecha, pilar.actas[0].monto], ['0012345678', '03/05/2025', '$ 85.400,00']);
+assert.match(detallesDe(pilar, 'multas.pdf', new Date(2026, 11, 10)), /^Leído del PDF "multas.pdf" el 10\/12\/2026: 2 actas, total \$ 170\.800,00\.\n- Acta 0012345678 · 03\/05\/2025 · \$ 85\.400,00/);
 
 // 2) Informe de la Ciudad: sin jurisdiccion en cada renglon, vale la del encabezado. "Av. General Paz" no es el partido
 r = leerMultas([
@@ -58,7 +58,6 @@ assert.deepEqual(resumen(r), ['AB987CD|Córdoba|1', 'AB987CD|Lomas de Zamora|3']
 assert.equal(leerMultas(['Dominio: AB123CD', 'El dominio no registra infracciones a la fecha 10/12/2026']).sinMultas, true);
 assert.equal(leerMultas(['', ' ']).sinTexto, true);
 r = leerMultas([
-  'Provincia de Buenos Aires',
   'Acta 555666777   01/01/2026   Quilmes   $ 10.000,00',
   'Acta 555666777   01/01/2026   Quilmes   $ 10.000,00',
   'Acta 555666778   02/01/2026   Mar del Plata   $ 10.000,00',
@@ -89,5 +88,58 @@ assert.match(plan[0].fila.detalles, /^Leído del PDF "nuevo.pdf"[^]*\n\nLlamó e
 assert.doesNotMatch(plan[0].fila.detalles, /viejo/);
 assert.equal(plan[1].nuevo, true, 'la de Tigre estaba pagada: es nueva');
 assert.deepEqual([plan[1].fila.municipio, plan[1].fila.cantidad, plan[1].fila.estado], ['Tigre', 1, 'impaga']);
+
+// 7) Informe de Infracciones de SUAT (como viene el PDF real; dominio cambiado)
+const fila = (...cs) => ({ texto: cs.map(c => c[1]).join('  '), celdas: cs.map(([x, t]) => ({ x, t })) });
+const uno = t => fila([59, t]);
+const cab = fila([83, 'Fecha de Infracción'], [160, 'Lugar'], [343, 'Hora'], [394, 'N° de Acta'], [455, 'Código'], [531, 'Importe']);
+const frag = t => fila([394, t]);
+const suat = [
+  fila([208, 'Sistema Unificado de Administraciones Tributarias Subnacionales']), fila([208, 'Informe de Infracciones']),
+  fila([208, 'Fecha de Emisión: 10/11/2026']), fila([208, 'Costo de uso: $10620.00']),
+  fila([44, 'DOMINIO: AB111CD'], [360, 'Nº CONTROL INTERNO: 10000000']), fila([260, 'INFRACCIONES']),
+  uno('Lomas de Zamora'), uno('Pendientes'),
+  cab, frag('111111-11-'), fila([83, '2026-07-25'], [160, 'Calle Falsa 123'], [343, '14:38:00'], [455, '120'], [521, '$22.950,00']), frag('2026'),
+  cab, frag('111111-11-'), fila([83, '2026-07-25'], [160, 'Calle Falsa 123'], [343, '14:38:00'], [455, '1381'], [517, '$114.060,00']), frag('2026'),
+  fila([395, 'Total Lomas de Zamora $137.000,00']),
+  uno('CÓDIGO DE INFRACCIONES'), fila([71, '120: no especificada']), fila([71, '1381: (no especificado)']),
+  uno('LanusInforme de deuda no válido'), uno('Pendientescomo comprobante de pago'),
+  cab, fila([83, '2025-08-29'], [160, '25 de Mayo y Calle Inventada'], [343, '19:23:33'], [394, '00X0000001'], [455, '43'], [517, '$697.200,00']),
+  uno('CÓDIGO DE INFRACCIONES'), fila([71, '43: art. 44 inc. 000a2 ley. violacion luz roja']),
+  fila([24, 'Dominio: AB111CD'], [576, '1/3']),
+  uno('Provincia de Buenos Aires'), uno('Pendientes'),
+  cab, fila([83, '2023-10-08'], [160, 'Camino a las Flores 100'], [343, '15:20:36'], [394, '9000000002'], [455, '49'], [517, '$351.000,00']),
+  uno('Pagadas'),
+  cab, fila([83, '2022-01-01'], [160, 'Ruta 2 km 50'], [343, '10:00:00'], [394, '9000000001'], [455, '49'], [517, '$10.000,00']),
+  fila([58, 'JURISDICCIONES CONSULTADAS']), fila([62, 'Buenos Aires: Adolfo Alsina, Avellaneda, Pilar, Tigre']),
+  fila([59, 'DEUDA TOTAL REGISTRADA: $1.185.137,00']),
+];
+r = leerMultas(suat);
+assert.deepEqual(resumen(r), ['AB111CD|Lanús|1', 'AB111CD|Lomas de Zamora|1', `AB111CD|${PBA}|1`], 'calle "25 de Mayo" o "las Flores" no es la jurisdicción; las pagadas no cuentan');
+const lomas = r.grupos.find(g => g.jurisdiccion === 'Lomas de Zamora');
+assert.deepEqual([lomas.actas[0].nro, lomas.actas[0].fecha, lomas.total], ['111111-11-2026', '25/07/2026', 137010], 'misma acta con dos códigos: una acta, se suman los importes');
+assert.match(detallesDe(r.grupos.find(g => g.jurisdiccion === 'Lanús'), 'x.pdf'), /- Acta 00X0000001 · 29\/08\/2025 · \$ 697\.200,00 · art\. 44 inc\. 000a2 ley\. violacion luz roja$/);
+
+// 8) Aviso de Deudas de ARBA (patentes): como viene el texto del PDF real
+const arbaLineas = deuda => [
+  'Aviso de Deudas', 'Hoja 1', 'Deuda actualizada al: 13/11/2026', 'AUTOMOTOR',
+  'Nº de Identificación: AB-111-CD  Valuación Fiscal: $ ****10.000.000', 'Base Imponible: ****9.500.000',
+  'MARCA: XX00000 - MARCA  MODELO: MODELO DE EJEMPLO - 2018  CATEGORIA: 4 INCISO: A',
+  `Total Adeudado:  (A+B+C+D+E+F+G+H)  *********${deuda ? '45.000,50' : '0,00'}*`,
+  'Total a incluir en plan de pago vigente (A+B+C):  $',
+  `Períodos adeudados  (A)  $${deuda ? '  ****40.000,00' : ''}`, 'Planes de pago caducos  (B)  $',
+  `Multas adeudadas  (C)  $${deuda ? '  ****5.000,50' : ''}`, 'Otros conceptos',
+  'Infórmese acerca de los medios de pago a través de nuestro sitio web www.arba.gov.ar',
+  'Fecha: 13/11/2026 Hora: 14:02  Oficina:  Operador: WEB  Terminal: WEB',
+];
+r = leerMultas(arbaLineas(false));
+assert.deepEqual([r.arba.dominio, r.arba.fecha, r.arba.total, r.sinMultas], ['AB111CD', '13/11/2026', 0, true]);
+assert.deepEqual(planCarga(r.grupos, [], 'a.pdf'), [null], 'sin deuda y sin nada pendiente: no se carga nada');
+const salda = planCarga(r.grupos, [{ id: 'z', dominio: 'AB111CD', municipio: 'ARBA (patentes)', cantidad: 1, estado: 'impaga', detalles: '' }], 'a.pdf')[0];
+assert.deepEqual([salda.salda, salda.fila.estado], [true, 'pagada'], 'si figuraba una deuda de ARBA, se da por pagada');
+r = leerMultas(arbaLineas(true));
+assert.deepEqual([r.arba.total, r.arba.multas, r.arba.conceptos.map(c => c.letra).join('')], [45000.5, 5000.5, 'AC']);
+assert.deepEqual(resumen(r), ['AB111CD|ARBA (patentes)|1']);
+assert.match(detallesDe(r.grupos[0], 'a.pdf', new Date(2026, 10, 13)), /total adeudado \$ 45\.000,50\.\n- Períodos adeudados: \$ 40\.000,00\n- Multas adeudadas: \$ 5\.000,50$/);
 
 console.log('MULTAS EN PDF OK');

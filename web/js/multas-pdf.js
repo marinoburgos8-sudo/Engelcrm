@@ -60,6 +60,7 @@ const PROVINCIAS = `Catamarca|Chaco|Chubut|Córdoba|Corrientes|Entre Ríos|Formo
 export const CABA = 'Ciudad de Buenos Aires';
 export const NACION = 'Nacional (ANSV)';
 export const PBA = 'Provincia de Buenos Aires';
+export const ARBA = 'ARBA (patentes)';
 // [como puede aparecer escrito, nombre con el que se guarda]
 const SINONIMOS = [
   ['Ciudad Autónoma de Buenos Aires', CABA], ['Ciudad de Buenos Aires', CABA], ['C.A.B.A.', CABA], ['CABA', CABA], ['Capital Federal', CABA],
@@ -97,9 +98,12 @@ function buscarJurisdiccion(texto, conocidas) {
 // ---------------------------------------------------------------------
 // 3) Analisis: dominios, jurisdicciones y actas
 // ---------------------------------------------------------------------
-const RX_FECHA = /\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})\b/;
+const RX_FECHA = /\b(\d{4})-(\d{2})-(\d{2})\b|\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})\b/;
+const fechaDe = m => (m[1] ? `${m[3]}/${m[2]}/${m[1]}` : m[0]);
+// Marcas de agua que se mezclan con el texto (SUAT: "Informe de deuda no valido como comprobante de pago")
+const RX_MARCA_AGUA = /informe de deuda no v[aá]lido|como comprobante de pago/gi;
 const RX_PLATA = /\$\s*\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\$\s*\d+(?:,\d{1,2})?|\b\d{1,3}(?:\.\d{3})+,\d{2}\b/g;
-const RX_PATENTE = /\b([A-Z]{2}\s?\d{3}\s?[A-Z]{2}|[A-Z]{3}\s?\d{3}|[A-Z]\s?\d{3}\s?[A-Z]{3}|\d{3}\s?[A-Z]{3})\b/g;
+const RX_PATENTE = /\b([A-Z]{2}[\s-]?\d{3}[\s-]?[A-Z]{2}|[A-Z]{3}[\s-]?\d{3}|[A-Z][\s-]?\d{3}[\s-]?[A-Z]{3}|\d{3}[\s-]?[A-Z]{3})\b/g;
 const RX_ETIQ_DOM = /(dominio|patente)\s*(?:n[°ºo.]*\s*)?:?\s*([A-Z0-9][A-Z0-9 -]{4,9})/i;
 const RX_ETIQ_JUR = /(jurisdicci[oó]n|municipio|municipalidad|partido|organismo|ente emisor|juzgado|autoridad de aplicaci[oó]n|localidad)\b\s*(?:de\s+faltas\s*(?:de\s*)?)?:?\s*(.*)/i;
 const RX_NO_ACTA = /emisi[oó]n|emitido|consulta|impres|generad|vigencia|vencimiento del (informe|certificado)|fecha de hoy|validez|nacimiento/i;
@@ -124,9 +128,19 @@ const patenteDe = (s, conMotos = true) => {
  */
 export function leerMultas(lineasIn, { dominio = '', jurisdicciones = [] } = {}) {
   const lineas = lineasIn.map(l => (typeof l === 'string'
-    ? { texto: l, celdas: l.split(/\s{2,}|\s*\|\s*|\t/).filter(Boolean).map((t, i) => ({ x: i * 100, t })) } : l));
+    ? { texto: l, celdas: l.split(/\s{2,}|\s*\|\s*|\t/).filter(Boolean).map((t, i) => ({ x: i * 100, t })) } : l))
+    .map(l => {
+      const celdas = l.celdas.map(c => ({ ...c, t: c.t.replace(RX_MARCA_AGUA, ' ').replace(/\s+/g, ' ').trim() })).filter(c => c.t);
+      return { texto: celdas.map(c => c.t).join('  '), celdas };
+    });
   const todo = lineas.map(l => l.texto).join('\n');
   if (todo.replace(/\s/g, '').length < 20) return { grupos: [], sinMultas: false, sinTexto: true };
+  const arba = leerAvisoARBA(lineas, dominio);
+  if (arba) {
+    // Deuda de patentes: una sola fila "ARBA (patentes)"; con deuda 0 sirve para dar por pagada la anterior
+    return { arba, sinTexto: false, sinMultas: arba.total === 0,
+      grupos: arba.dominio ? [{ dominio: arba.dominio, jurisdiccion: ARBA, cantidad: arba.total > 0 ? 1 : 0, actas: [], total: arba.total, arba }] : [] };
+  }
   const conocidas = armarConocidas(jurisdicciones);
 
   // Jurisdiccion general del informe (la del encabezado, si hay)
@@ -135,7 +149,9 @@ export function leerMultas(lineasIn, { dominio = '', jurisdicciones = [] } = {})
 
   let domActual = normDominio(dominio);
   let jurActual = '';
-  let colJur = null, colCant = null;
+  let colJur = null, colCant = null, colActa = null, colCod = null;
+  let ignorar = false, pagadas = false, enCodigos = false, prefijoActa = '', ultima = null;
+  const codigos = {};
   const grupos = new Map();
   const grupo = (d, j) => {
     const k = `${d}|${j}`;
@@ -150,6 +166,30 @@ export function leerMultas(lineasIn, { dominio = '', jurisdicciones = [] } = {})
 
   for (const l of lineas) {
     const txt = l.texto;
+    if (!txt) continue;
+    // Encabezado de la tabla de actas ("Fecha de Infraccion | Lugar | Hora | N° de Acta | Codigo | Importe")
+    if (l.celdas.length >= 3 && l.celdas.some(c => /^fecha/i.test(c.t)) && l.celdas.some(c => /acta|importe|monto/i.test(c.t))) {
+      colActa = l.celdas.find(c => /acta/i.test(c.t))?.x ?? null;
+      colCod = l.celdas.find(c => /^c[oó]d/i.test(c.t))?.x ?? null;
+      colJur = l.celdas.find(c => RX_CABEZA_JUR.test(c.t))?.x ?? colJur;
+      ignorar = false; enCodigos = false;
+      continue;
+    }
+    // Lista de jurisdicciones consultadas (SUAT): no son multas
+    if (/jurisdicciones (no )?consultadas|jurisdicciones sin convenio/i.test(txt)) { ignorar = true; continue; }
+    if (ignorar) continue;
+    // Referencias de codigos ("43: violacion luz roja")
+    if (/^c[oó]digos? de infracci/i.test(txt)) { enCodigos = true; continue; }
+    const mc = txt.match(/^(\d{1,5})\s*:\s*(.+)$/);
+    if (enCodigos && mc) { codigos[mc[1]] = mc[2].replace(/\(?no especificad[ao]\)?/i, '').trim(); continue; }
+    // Estado de la seccion: las pagadas no se cuentan
+    if (/^(pendientes?|impagas?|adeudadas?)$/i.test(txt.trim())) { pagadas = false; continue; }
+    if (/^(pagad[ao]s?|abonad[ao]s?|canceladas?|anuladas?|prescriptas?)$/i.test(txt.trim())) { pagadas = true; continue; }
+    // Numero de acta partido en dos renglones ("111111-11-" arriba y "2026" abajo)
+    if (colActa != null && l.celdas.length === 1 && /^[A-Z0-9][A-Z0-9-]{0,14}$/i.test(txt.trim()) && !RX_FECHA.test(txt) && /\d/.test(txt) && !dominioValido(normDominio(txt))) {
+      if (ultima && ultima.nro.endsWith('-')) { ultima.nro += txt.trim(); ultima = null; } else prefijoActa = txt.trim();
+      continue;
+    }
     // Dominio con etiqueta ("Dominio: AB123CD")
     const md = txt.match(RX_ETIQ_DOM);
     if (md) { const d = patenteDe(md[2]); if (d) domActual = d; }
@@ -166,11 +206,12 @@ export function leerMultas(lineasIn, { dominio = '', jurisdicciones = [] } = {})
 
     const fecha = txt.match(RX_FECHA);
     const plata = txt.match(RX_PLATA) || [];
-    const nro = (txt.match(/(?:acta|n[°º]|nro\.?|n[uú]mero)\s*:?\s*([A-Z]{0,3}-?\d[\d-]{4,})/i) || txt.match(/\b(\d{6,})\b/) || [])[1] || '';
+    const nroCol = colActa != null ? celdaEn(l, colActa).replace(/^(acta|n[°º]|nro\.?)\s*:?/i, '').replace(/\s/g, '') : '';
+    const nro = (/\d{3}/.test(nroCol) && nroCol) || (txt.match(/(?:acta|n[°º]|nro\.?|n[uú]mero)\s*:?\s*([A-Z]{0,3}-?\d[\d-]{4,})/i) || txt.match(/\b(\d{6,})\b/) || [])[1] || '';
     const esActa = fecha && !RX_NO_ACTA.test(txt) && !RX_SIN_MULTAS.test(txt) && (plata.length || nro || /acta|infracci|exceso|velocidad|sem[aá]foro|estacion|luz|cintur|celular|peaje|vtv|licencia/i.test(txt));
 
     if (!esActa) {
-      if (enLinea) { jurActual = enLinea; continue; }
+      if (enLinea) { jurActual = enLinea; pagadas = false; continue; }
       // Fila de resumen: "Pilar | 3" debajo de las columnas Jurisdiccion / Cantidad
       if (colJur != null && colCant != null) {
         const j = buscarJurisdiccion(celdaEn(l, colJur), conocidas) || limpiarNombre(celdaEn(l, colJur));
@@ -179,17 +220,35 @@ export function leerMultas(lineasIn, { dominio = '', jurisdicciones = [] } = {})
       }
       // Un renglon que es solo el nombre de una jurisdiccion funciona como titulo de seccion
       const sola = buscarJurisdiccion(txt, conocidas);
-      if (sola && simple(txt).length <= simple(sola).length + 25 && !RX_SIN_MULTAS.test(txt)) jurActual = sola;
+      if (sola && simple(txt).length <= simple(sola).length + 25 && !RX_SIN_MULTAS.test(txt) && !/^total/i.test(txt)) { jurActual = sola; pagadas = false; enCodigos = false; }
       continue;
     }
+    if (pagadas) { prefijoActa = ''; continue; }
 
     const dom = patenteDe(txt.replace(RX_FECHA, ' '), false) || domActual;
+    // Prioridad: la que dice el renglon, la columna, el titulo de la seccion, un nombre en el renglon
+    // (puede ser una calle: "Camino a las Flores"), la del encabezado
     const jur = enLinea || (colJur != null ? buscarJurisdiccion(celdaEn(l, colJur), conocidas) || limpiarNombre(celdaEn(l, colJur)) : '')
-      || buscarJurisdiccion(txt, conocidas) || jurActual || jurDoc || 'Sin jurisdicción';
+      || jurActual || buscarJurisdiccion(txt, conocidas) || jurDoc || 'Sin jurisdicción';
     const g = grupo(dom, jur);
-    const acta = { nro, fecha: fecha[0], monto: plata.length ? plata[plata.length - 1].replace(/\s/g, '') : '', texto: txt.slice(0, 200) };
-    // Las actas repetidas (mismo numero, o mismo renglon) se cuentan una vez
-    if (!g.actas.some(a => (nro && a.nro === nro) || a.texto === acta.texto)) g.actas.push(acta);
+    const nroFinal = nro || prefijoActa;
+    prefijoActa = '';
+    const importe = plata.length ? aNumero(plata[plata.length - 1]) : 0;
+    const codigo = colCod != null ? celdaEn(l, colCod).replace(/\D/g, '') : '';
+    const acta = { nro: nroFinal, fecha: fechaDe(fecha), importe, monto: importe ? fmtPesos(importe) : '', codigos: codigo ? [codigo] : [], texto: txt.slice(0, 200) };
+    // Renglon repetido: se cuenta una vez. Misma acta con otro codigo: se suma a esa acta
+    if (g.actas.some(a => a.texto === acta.texto)) continue;
+    const misma = nroFinal && !nroFinal.endsWith('-') ? g.actas.find(a => a.nro === nroFinal) : null;
+    const mismaPartida = nroFinal.endsWith('-') ? g.actas.find(a => a.nro.startsWith(nroFinal) || a.nro === nroFinal) : null;
+    const ya = misma || mismaPartida;
+    if (ya) {
+      ya.importe += importe; ya.monto = ya.importe ? fmtPesos(ya.importe) : '';
+      if (codigo && !ya.codigos.includes(codigo)) ya.codigos.push(codigo);
+      ultima = ya.nro.endsWith('-') ? ya : null;
+    } else { g.actas.push(acta); ultima = acta.nro.endsWith('-') ? acta : null; }
+  }
+  for (const g of grupos.values()) {
+    for (const a of g.actas) a.detalle = a.codigos.map(c => codigos[c]).filter(Boolean).join('; ');
   }
 
   const lista = [...grupos.values()]
@@ -198,18 +257,50 @@ export function leerMultas(lineasIn, { dominio = '', jurisdicciones = [] } = {})
   return { grupos: lista, sinMultas: !lista.length && RX_SIN_MULTAS.test(todo), sinTexto: false };
 }
 
+// "Aviso de Deudas" de ARBA (impuesto automotor de la Provincia)
+const CONCEPTOS_ARBA = { A: 'Períodos adeudados', B: 'Planes de pago caducos', C: 'Multas adeudadas', D: 'Períodos adeudados (fuera de plan)',
+  E: 'Otros planes de pago vigentes', F: 'Planes de pago caducos (fuera de plan)', G: 'Multas adeudadas (fuera de plan)',
+  H: 'Períodos en título ejecutivo', I: 'Monto sujeto a verificación', J: 'Pagos en trámite de imputación' };
+const montoArba = s => {
+  const m = String(s).replace(/\*/g, '').match(/\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:,\d{1,2})?/g);
+  return m ? aNumero(m[m.length - 1]) : 0;
+};
+export function leerAvisoARBA(lineas, dominio = '') {
+  const todo = lineas.map(l => l.texto).join('\n');
+  if (!/aviso de deudas?/i.test(todo) || !/arba/i.test(todo) || !/total adeudado/i.test(todo)) return null;
+  const ident = todo.match(/identificaci[oó]n:?\s*([A-Z0-9 -]{6,12})/i);
+  const dom = (ident && patenteDe(ident[1])) || normDominio(dominio);
+  const fecha = (todo.match(/actualizada al:?\s*(\d{1,2}\/\d{1,2}\/\d{4})/i) || [])[1] || '';
+  const lTotal = lineas.find(l => /total adeudado/i.test(l.texto));
+  const total = montoArba(lTotal.texto.replace(/\([A-J+]+\)/g, '').replace(/total adeudado:?/i, ''));
+  const conceptos = [];
+  for (const l of lineas) {
+    const m = l.texto.match(/\(([A-J])\)\s*(.*)$/);
+    if (!m || /total/i.test(l.texto)) continue;
+    const monto = montoArba(m[2]);
+    if (monto) conceptos.push({ letra: m[1], nombre: CONCEPTOS_ARBA[m[1]], monto });
+  }
+  const multas = conceptos.filter(c => c.letra === 'C' || c.letra === 'G').reduce((a, c) => a + c.monto, 0);
+  return { dominio: dom, fecha, total, conceptos, multas };
+}
+export const fmtPesos = n => `$ ${Number(n || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export const textoARBA = a => `Aviso de deuda de ARBA (patentes)${a.fecha ? ` al ${a.fecha}` : ''}: total adeudado ${fmtPesos(a.total)}${a.total ? '' : ' (sin deuda)'}.`;
+
 const limpiarNombre = s => {
   const t = String(s || '').replace(/\s{2,}.*/, '').replace(/[:|].*$/, '').trim();
   return t.length >= 3 && t.length <= 40 && /[a-z]/i.test(t) && !/\d{3}/.test(t) ? t : '';
 };
 const aNumero = m => Number(m.replace(/[$\s.]/g, '').replace(',', '.')) || 0;
-const sumar = actas => actas.reduce((a, x) => a + (x.monto ? aNumero(x.monto) : 0), 0);
+const sumar = actas => actas.reduce((a, x) => a + (x.importe || 0), 0);
 
 // Texto para el campo "Detalles" de la infraccion
 export function detallesDe(g, archivo, hoy = new Date()) {
-  const fmt = n => `$ ${n.toLocaleString('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
-  const renglones = g.actas.map(a => `- ${[a.nro && `Acta ${a.nro}`, a.fecha, a.monto].filter(Boolean).join(' · ') || a.texto}`);
-  return [`Leído del PDF "${archivo}" el ${hoy.toLocaleDateString('es-AR')}: ${g.cantidad} acta${g.cantidad === 1 ? '' : 's'}${g.total ? `, total ${fmt(g.total)}` : ''}.`, ...renglones].join('\n');
+  if (g.arba) {
+    return [`Leído del PDF "${archivo}" el ${hoy.toLocaleDateString('es-AR')}: ${textoARBA(g.arba)}`,
+      ...g.arba.conceptos.map(c => `- ${c.nombre}: ${fmtPesos(c.monto)}`)].join('\n');
+  }
+  const renglones = g.actas.map(a => `- ${[a.nro && `Acta ${a.nro}`, a.fecha, a.monto, a.detalle].filter(Boolean).join(' · ') || a.texto}`);
+  return [`Leído del PDF "${archivo}" el ${hoy.toLocaleDateString('es-AR')}: ${g.cantidad} acta${g.cantidad === 1 ? '' : 's'}${g.total ? `, total ${fmtPesos(g.total)}` : ''}.`, ...renglones].join('\n');
 }
 
 // Junta lo leido con lo que ya estaba: si hay una sin resolver del mismo dominio y jurisdiccion, se actualiza
@@ -218,6 +309,12 @@ export function planCarga(grupos, existentes, archivo, hoy = new Date()) {
   return grupos.map(g => {
     const ya = existentes.find(i => i.dominio === g.dominio && pend(i) && simple(i.municipio) === simple(g.jurisdiccion));
     const bloque = detallesDe(g, archivo, hoy);
+    // Informe sin deuda (ARBA en 0): si habia una pendiente se da por pagada; si no, no hay nada que cargar
+    if (!g.cantidad) {
+      if (!ya) return null;
+      const aMano0 = String(ya.detalles || '').split(/\n{2,}/).filter(p => p.trim() && !p.startsWith('Leído del PDF'));
+      return { nuevo: false, salda: true, antes: ya.cantidad, fila: { id: ya.id, estado: 'pagada', detalles: [bloque, ...aMano0].join('\n\n') } };
+    }
     if (!ya) return { nuevo: true, fila: { dominio: g.dominio, municipio: g.jurisdiccion, cantidad: g.cantidad, estado: 'impaga', responsable: '', detalles: bloque } };
     // Se reemplaza lo leido antes de un PDF; lo que se escribio a mano queda
     const aMano = String(ya.detalles || '').split(/\n{2,}/).filter(p => p.trim() && !p.startsWith('Leído del PDF'));
