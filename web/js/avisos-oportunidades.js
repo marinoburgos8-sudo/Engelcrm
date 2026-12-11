@@ -48,7 +48,7 @@ export function crearAvisador(userId) {
   };
 }
 
-function notificar(titulo, cuerpo, destino = '#/oportunidades') {
+export function notificar(titulo, cuerpo, destino = '#/oportunidades') {
   if (!('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return;
   try {
     const n = new Notification(titulo, { body: cuerpo, icon: 'img/favicon.png', tag: `engel-${destino}` });

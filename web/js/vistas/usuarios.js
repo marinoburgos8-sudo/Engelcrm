@@ -46,7 +46,7 @@ export default function usuarios(cont) {
       <p class="chico">Solo los usuarios <b>activos</b> pueden entrar y ver datos. Los <b>administradores</b> además manejan usuarios y ajustes.
         Al desactivar a alguien, se le cierran las sesiones en el acto.</p>
       <div class="tabla-cont"><table class="tabla">
-        <thead><tr><th>Nombre</th><th>Email</th><th>Rol</th><th>Activo</th><th>Seguridad</th><th></th></tr></thead>
+        <thead><tr><th>Nombre</th><th>Email</th><th>Rol</th><th>Activo</th><th>Lo supervisa</th><th>Seguridad</th><th></th></tr></thead>
         <tbody>${ms.map(m => {
           const yo = m.user_id === app.usuario.userId;
           const d = datos(m.user_id);
@@ -58,6 +58,10 @@ export default function usuarios(cont) {
               <option value="vendedor" ${m.rol === 'vendedor' ? 'selected' : ''}>Vendedor</option>
               <option value="admin" ${m.rol === 'admin' ? 'selected' : ''}>Administrador</option></select></td>
             <td data-e="Activo"><label class="check"><input type="checkbox" data-campo="activo" ${m.activo ? 'checked' : ''} ${yo ? 'disabled' : ''}> Activo</label></td>
+            <td data-e="Lo supervisa"><select data-campo="supervisor_id" aria-label="Quién lo supervisa">
+              <option value="">Nadie</option>
+              ${ms.filter(x => x.activo && x.user_id !== m.user_id).map(x => `<option value="${esc(x.user_id)}" ${x.user_id === m.supervisor_id ? 'selected' : ''}>${esc(x.nombre || x.email)}</option>`).join('')}
+            </select></td>
             <td data-e="Seguridad">${!seg ? '<small>…</small>' : `
               <small>${ses} sesión${ses === 1 ? '' : 'es'} abierta${ses === 1 ? '' : 's'}${d?.ultimo_ingreso ? ` · entró ${esc(fmtFechaHora(d.ultimo_ingreso))}` : ''}</small>`}</td>
             <td><div class="acciones-fila">
@@ -66,6 +70,7 @@ export default function usuarios(cont) {
             </div></td>
           </tr>`;
         }).join('')}</tbody></table></div>
+      <p class="chico"><b>Lo supervisa:</b> esa persona ve en el menú <b>Supervisión</b> qué contactos hizo, qué le quedó pendiente y cuándo va a contactar, y recibe un aviso cada vez que anota un contacto.</p>
       <p class="chico">¿Alguien se olvidó la contraseña? Tocá <b>Nueva contraseña</b> en su fila y pasásela.</p>
 
       <section class="tarjeta">
@@ -115,9 +120,10 @@ export default function usuarios(cont) {
       const evento = el.tagName === 'INPUT' && el.type !== 'checkbox' ? 'blur' : 'change';
       el.addEventListener(evento, () => {
         const id = el.closest('tr').dataset.id;
-        const valor = el.type === 'checkbox' ? el.checked : el.value.trim();
+        const valor = el.type === 'checkbox' ? el.checked : el.dataset.campo === 'supervisor_id' ? el.value || null : el.value.trim();
         guardar('miembros', { user_id: id, [el.dataset.campo]: valor });
-        if (el.dataset.campo !== 'nombre') setTimeout(cargarSeguridad, 1500);
+        if (el.dataset.campo === 'supervisor_id') aviso(valor ? `Ahora lo supervisa ${nombreDe(valor)}: va a ver su actividad en Supervisión` : 'Sin supervisor');
+        else if (el.dataset.campo !== 'nombre') setTimeout(cargarSeguridad, 1500);
       });
     }
   };

@@ -833,11 +833,43 @@ async function correr(viewport) {
   await page.goto(`${BASE}/index.html?demo#/interesados/activos`);
   await page.waitForSelector('#lista li:has-text("Lucía Gómez") .insignia:has-text("Volvió: coincidencia nueva")');
 
+  paso = 'supervisión';
+  // Otro vendedor (Juan) con un cliente que tenía que llamar ayer
+  await page.evaluate(([ayer]) => {
+    const d = JSON.parse(localStorage.getItem('engel-demo-db'));
+    const juan = '00000000-0000-4000-8000-0000000000b2';
+    d.miembros.push({ user_id: juan, nombre: 'Juan Vendedor', email: 'juan@engel.local', rol: 'vendedor', activo: true, supervisor_id: null, creado: new Date().toISOString() });
+    d.interesados.push({ id: '00000000-0000-4000-8000-0000000000c1', nombre: 'Cliente de Juan', telefono: '', tipo: 'compra', estado: 'contactado', origen: 'salon',
+      vendedor_id: juan, proximo_contacto: ayer, b_marca: '', b_moneda: 'ARS', creado: new Date().toISOString() });
+    localStorage.setItem('engel-demo-db', JSON.stringify(d));
+  }, [iso(enDias(-1))]);
+  await page.goto(`${BASE}/index.html?demo#/usuarios`);
+  await page.reload();
+  await page.waitForSelector('tr:has-text("juan@engel.local") select[data-campo=supervisor_id]');
+  assert.equal(await page.locator('#menu-supervision').isHidden(), true, 'sin gente a cargo no aparece Supervisión');
+  await page.selectOption('tr:has-text("juan@engel.local") select[data-campo=supervisor_id]', '00000000-0000-4000-8000-000000000001');
+  await page.waitForSelector('.aviso:has-text("Ahora lo supervisa")');
+  await guardado();
+  assert.equal((await leerDb()).miembros.find(m => m.email === 'juan@engel.local').supervisor_id, '00000000-0000-4000-8000-000000000001');
+  await page.waitForFunction(() => !document.querySelector('#menu-supervision').hidden && document.querySelector('#cont-supervision').textContent === '1');
+  await page.goto(`${BASE}/index.html?demo#/supervision`);
+  await page.waitForSelector('.sup-persona:has-text("Juan Vendedor")');
+  assert.match(await page.textContent('.sup-persona'), /1 pendiente atrasado/);
+  assert.match(await page.textContent('.sup-persona'), /vencido hace 1 día\s*Cliente de Juan/);
+  // Juan anota un contacto: al supervisor le llega el aviso y lo ve en la actividad
+  await page.evaluate(async () => {
+    const datos = await import('/js/datos.js');
+    datos.guardar('contactos', { id: crypto.randomUUID(), interesado_id: '00000000-0000-4000-8000-0000000000c1', fecha: new Date().toLocaleDateString('sv-SE'),
+      medio: 'llamada', sobre: '', nota: 'Pasa el lunes', creado_por: '00000000-0000-4000-8000-0000000000b2', creado: new Date().toISOString() });
+  });
+  await page.waitForSelector('.aviso:has-text("Juan Vendedor contactó a Cliente de Juan (Llamada)")');
+  await page.waitForSelector('.sup-persona .lista-sup li:has-text("Pasa el lunes")');
+
   paso = 'mi cuenta: seguridad';
   await page.goto(`${BASE}/index.html?demo#/cuenta`);
   await page.waitForSelector('.lista-sesiones li:has-text("Este dispositivo")');
 
-  for (const r of ['catalogo', 'ajustes', 'usuarios', 'cuenta', 'interesados', 'proveedores', 'proveedores/oportunidades']) {
+  for (const r of ['catalogo', 'ajustes', 'usuarios', 'cuenta', 'interesados', 'proveedores', 'proveedores/oportunidades', 'supervision', 'oportunidades/control']) {
     paso = `pantalla ${r}`;
     await page.goto(`${BASE}/index.html?demo#/${r}`);
     await page.waitForSelector('main h1');

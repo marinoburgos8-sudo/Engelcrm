@@ -219,7 +219,7 @@ export function crearMotor() {
     },
 
     async rpc(nombre) {
-      if (nombre === 'version_esquema') return 10;
+      if (nombre === 'version_esquema') return 11;
       if (nombre === 'admin_cambiar_clave') return null;
       if (nombre === 'catalogo_config') {
         return Object.fromEntries(db.config.filter(c => ['nombre', 'whatsapp', 'direccion', 'instagram', 'texto_catalogo'].includes(c.clave)).map(c => [c.clave, c.valor]));

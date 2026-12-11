@@ -28,6 +28,17 @@ do $$ begin
 end $$;
 set local role authenticated;
 
+-- v11: el admin asigna quien supervisa a quien (nadie se supervisa a si mismo)
+update miembros set supervisor_id = '00000000-0000-0000-0000-00000000000a' where email = 'vendedor@engel.com';
+do $$ begin
+  assert (select supervisor_id from miembros where email = 'vendedor@engel.com') = '00000000-0000-0000-0000-00000000000a';
+  begin
+    update miembros set supervisor_id = user_id where email = 'vendedor@engel.com';
+    raise exception 'debio fallar';
+  exception when check_violation then null;
+  end;
+end $$;
+
 -- El admin no se puede sacar el rol a si mismo
 do $$ begin
   begin
@@ -137,8 +148,10 @@ end $$;
 
 -- El vendedor no puede tocar usuarios ni la configuracion
 update miembros set rol = 'admin' where email = 'vendedor@engel.com';
+update miembros set supervisor_id = null where email = 'vendedor@engel.com';
 update config set valor = 'hackeado' where clave = 'nombre';
 do $$ begin
+  assert (select supervisor_id from miembros where email = 'vendedor@engel.com') is not null, 'el vendedor no se saca el supervisor';
   assert (select rol from miembros where email = 'vendedor@engel.com') = 'vendedor', 'vendedor no puede hacerse admin';
   assert (select valor from config where clave = 'nombre') <> 'hackeado', 'vendedor no cambia config';
 end $$;
@@ -225,7 +238,7 @@ do $$ begin
   end;
   assert jsonb_array_length(catalogo_publico()) = 2, 'anon ve el catalogo';
   assert catalogo_config()->>'nombre' is not null, 'anon ve el nombre de la concesionaria';
-  assert version_esquema() = 10;
+  assert version_esquema() = 11;
 end $$;
 
 -- Tarea diaria (salud.yml, conexion directa como dueño de la base): fecha de entrega pasada -> entregado; la de hoy sigue igual

@@ -700,3 +700,19 @@ main > h1 + p.chico, .cabecera + p.chico { margin-top: -8px; margin-bottom: 20px
 .historial-contactos textarea { width: 100%; resize: vertical; }
 .op-ultimo { display: block; color: var(--texto-3); margin-top: .3rem; }
 .tarjeta.peligro { display: flex; flex-wrap: wrap; gap: 10px; }
+
+/* Supervision */
+.sup-numeros { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 12px 0 16px; }
+.sup-numeros > div { background: var(--superficie-2); border: 1px solid var(--borde); border-radius: var(--radio-sm); padding: .55rem .7rem; display: grid; }
+.sup-numeros b { font-size: 1.3rem; }
+.sup-numeros small { color: var(--texto-3); }
+.sup-grilla { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.sup-grilla h3 { font-size: .95rem; margin: 0 0 .5rem; }
+.sup-grilla h4 { font-size: .85rem; margin: .8rem 0 .4rem; color: var(--texto-3); }
+.lista-sup { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; font-size: .9rem; }
+.lista-sup li { overflow-wrap: anywhere; }
+.lista-sup small { color: var(--texto-3); }
+@media (max-width: 960px) {
+  .sup-numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sup-grilla { grid-template-columns: 1fr; }
+}

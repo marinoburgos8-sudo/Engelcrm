@@ -18,6 +18,8 @@ import venta from './vistas/venta.js';
 import interesados from './vistas/interesados.js';
 import interesado from './vistas/interesado.js';
 import oportunidades from './vistas/oportunidades.js';
+import supervision from './vistas/supervision.js';
+import { crearAvisadorSupervision } from './supervision.js';
 import infracciones from './vistas/infracciones.js';
 import catalogo from './vistas/catalogo.js';
 import historial from './vistas/historial.js';
@@ -27,11 +29,12 @@ import cuenta from './vistas/cuenta.js';
 import proveedores, { proveedor } from './vistas/proveedores.js';
 import importar from './vistas/importar.js';
 
-const RUTAS = { panel, vehiculos, vehiculo, ventas, venta, interesados, interesado, oportunidades, infracciones, catalogo, historial, ajustes, usuarios, cuenta, importar, proveedores, proveedor };
+const RUTAS = { panel, vehiculos, vehiculo, ventas, venta, interesados, interesado, oportunidades, supervision, infracciones, catalogo, historial, ajustes, usuarios, cuenta, importar, proveedores, proveedor };
 const SOLO_ADMIN = ['ajustes', 'usuarios', 'importar'];
 
 let vistaActual = null;
 let revisarOportunidades = () => 0;
+let revisarSupervision = () => 0;
 let rutaActual = '';
 
 function mostrar(id) {
@@ -189,6 +192,7 @@ async function entrarConSesion(s) {
     $('#modo-prueba').hidden = false;
   }
   revisarOportunidades = crearAvisador(s.userId);
+  revisarSupervision = crearAvisadorSupervision(s.userId);
   mostrarUsuario();
   iniciarMenu();
   iniciarEstadoGuardado();
@@ -301,6 +305,8 @@ function actualizarContadores() {
   $('#cont-interesados').textContent = llamar || '';
   // Oportunidades nuevas del usuario: contador + aviso si aparece una nueva
   $('#cont-oportunidades').textContent = revisarOportunidades() || '';
+  // Supervisores: pendientes atrasados de su gente + aviso de cada contacto que anotan
+  $('#cont-supervision').textContent = revisarSupervision() || '';
   // Autos de proveedores que le sirven a un interesado (oportunidades nuevas)
   $('#cont-proveedores').textContent = calcularOportunidades({ de: 'proveedores' }).filter(op => op.estado === 'nueva' && esMia(op, app.usuario.userId)).length || '';
 }

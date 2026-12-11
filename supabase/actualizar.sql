@@ -530,6 +530,14 @@ create trigger confirmar_si_activo after insert or update of activo on public.mi
 update auth.users set email_confirmed_at = now()
 where email_confirmed_at is null and id in (select user_id from public.miembros where activo);
 
+-- v11: supervision. Un administrador le asigna a cada usuario quien lo supervisa;
+-- el supervisor ve su actividad y recibe los avisos. (Solo un admin puede cambiarlo:
+-- la tabla miembros solo la escriben los administradores.)
+alter table public.miembros add column if not exists supervisor_id uuid references public.miembros(user_id) on delete set null;
+do $$ begin
+  alter table public.miembros add constraint miembros_no_se_supervisa check (supervisor_id is null or supervisor_id <> user_id);
+exception when duplicate_object then null; end $$;
+
 -- Un administrador no se puede quitar a si mismo el rol ni desactivarse
 create or replace function public.proteger_admin() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -775,7 +783,7 @@ begin
 end $$;
 
 create or replace function public.version_esquema() returns int
-language sql immutable as $$ select 10 $$;
+language sql immutable as $$ select 11 $$;
 
 revoke all on function public.catalogo_publico() from public;
 revoke all on function public.catalogo_config() from public;

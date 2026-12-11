@@ -21,6 +21,7 @@ export function registrarContacto({ interesadoId, medio = 'whatsapp', sobre = ''
   const cambios = {};
   if (i?.estado === 'nuevo') cambios.estado = 'contactado';
   if (i?.descartado) cambios.descartado = null; // si se lo vuelve a contactar, vuelve a la lista
+  if (i?.proximo_contacto && i.proximo_contacto <= fecha) cambios.proximo_contacto = null; // el "volver a contactar" ya se cumplio
   if (Object.keys(cambios).length) guardar('interesados', { id: interesadoId, ...cambios });
   return id;
 }
