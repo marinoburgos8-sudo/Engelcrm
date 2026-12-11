@@ -709,8 +709,21 @@ $$;
 -- ---------------------------------------------------------------------
 -- Version del esquema (la web avisa si la base quedo atras)
 -- ---------------------------------------------------------------------
+-- v8: los autos de proveedores tienen un solo precio, el que publican ellos.
+-- Se corre una sola vez (antes de subir la version a 8).
+do $$
+begin
+  if to_regprocedure('public.version_esquema()') is not null then
+    execute $q$
+      update public.vehiculos set precio = precio_proveedor
+      where tenencia = 'proveedor' and precio_proveedor is not null
+        and precio is distinct from precio_proveedor and public.version_esquema() < 8
+    $q$;
+  end if;
+end $$;
+
 create or replace function public.version_esquema() returns int
-language sql immutable as $$ select 7 $$;
+language sql immutable as $$ select 8 $$;
 
 revoke all on function public.catalogo_publico() from public;
 revoke all on function public.catalogo_config() from public;

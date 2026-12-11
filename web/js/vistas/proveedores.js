@@ -6,7 +6,7 @@ import { icono } from '../iconos.js';
 import { esc, fmtKm, fmtPlata, leerNum, normTexto, normDominio, dialogo, uuid, aviso, confirmar, linkWhatsApp, copiar } from '../util.js';
 import { leerListaML, PEDIDO_CLAUDE, superaTope, TOPE_USD } from '../aviso-ml.js';
 import { MONEDAS, OPORTUNIDAD_ESTADOS, OPORTUNIDAD_PENDIENTES } from '../constantes.js';
-import { estadoVehiculo, nombreVehiculo, interesadosPara, dominioHTML, esDeProveedor, gananciaDe, proveedorDe, oportunidades } from '../negocio.js';
+import { estadoVehiculo, nombreVehiculo, interesadosPara, dominioHTML, esDeProveedor, proveedorDe, oportunidades } from '../negocio.js';
 import { camposHTML, enlazar, refrescarCampos, redibujarSiLibre, insignia, fotosDe, ordenarMarcaModelo, autocompletarMarcaModelo } from '../componentes.js';
 import { tarjetaOportunidad, enlazarOportunidades } from '../oportunidad-ui.js';
 import { tipoPorModelo } from '../marcas.js';
@@ -30,11 +30,10 @@ const ESTADOS = {
 function tablaAutos(vs, { conProveedor = true } = {}) {
   if (!vs.length) return '';
   return `<div class="tabla-cont"><table class="tabla tabla-autos tabla-prov">
-    <thead><tr><th></th><th>Vehículo</th>${conProveedor ? '<th>Proveedor</th>' : ''}<th>Pide</th><th>Nuestro precio</th><th>Ganancia</th><th class="col-int">Interesados</th><th></th></tr></thead>
+    <thead><tr><th></th><th>Vehículo</th>${conProveedor ? '<th>Proveedor</th>' : ''}<th>Precio</th><th class="col-int">Interesados</th><th></th></tr></thead>
     <tbody>${vs.map(v => {
       const e = estadoVehiculo(v);
       const foto = fotosDe(v.id)[0];
-      const gan = gananciaDe(v);
       const nInt = e.clave === 'stock' ? interesadosPara(v).length : 0;
       const detalle = [fmtKm(v.km), v.color].filter(Boolean).map(esc).join(' · ');
       return `<tr data-href="#/vehiculo/${v.id}">
@@ -45,9 +44,7 @@ function tablaAutos(vs, { conProveedor = true } = {}) {
             ${e.clave !== 'stock' ? insignia(e.clave === 'vendido' ? 'Vendido' : 'Ya no está', e.clave === 'vendido' ? 'vendido' : 'gris') : ''}</div>
         </td>
         ${conProveedor ? `<td data-e="Proveedor">${v.proveedor_id ? `<a href="#/proveedor/${esc(v.proveedor_id)}">${esc(proveedorDe(v)?.nombre || '—')}</a>` : '<span class="naranja">Sin proveedor</span>'}</td>` : ''}
-        <td data-e="Pide">${v.precio_proveedor == null ? '<span class="chico">—</span>' : esc(fmtPlata(v.precio_proveedor, v.moneda))}</td>
-        <td data-e="Nuestro precio" class="col-precio">${esc(precioDe(v))}</td>
-        <td data-e="Ganancia" class="${gan != null && gan < 0 ? 'rojo' : ''}">${gan == null ? '<span class="chico">—</span>' : esc(fmtPlata(gan, v.moneda))}</td>
+        <td data-e="Precio" class="col-precio">${esc(precioDe(v))}</td>
         <td data-e="Interesados" class="col-int">${nInt ? `<a href="#/vehiculo/${v.id}/interesados">${insignia(`${nInt} interesado${nInt > 1 ? 's' : ''}`, 'bueno')}</a>` : '<span class="chico">—</span>'}</td>
         <td class="col-acc"><div class="acc-fila">
           <a class="btn-icono btn-borde" href="#/vehiculo/${v.id}" title="Editar" aria-label="Editar ${esc(nombreVehiculo(v))}">${icono('editar')}</a>
@@ -211,8 +208,6 @@ export function proveedor(cont, [id] = []) {
       <div class="campo"><label for="pegar-ml">Tabla de autos</label>
         <textarea id="pegar-ml" rows="5" placeholder="Marca | Modelo | Versión | Año | Km | Precio | Moneda | …"></textarea></div>
       <div class="fila-ml">
-        <div class="campo"><label for="margen-ml">Nuestro precio: lo que pide + (%)</label>
-          <input id="margen-ml" inputmode="decimal" placeholder="Ej: 8 (vacío = lo cargás después)"></div>
         <button type="button" class="btn btn-primario" id="ver-ml">Ver autos</button>
       </div>
       <div id="vista-ml"></div>
@@ -227,8 +222,7 @@ export function proveedor(cont, [id] = []) {
         <div class="campo"><label for="r-km">Km</label><input id="r-km" name="km" inputmode="numeric"></div>
         <div class="campo"><label for="r-moneda">Moneda</label><select id="r-moneda" name="moneda">
           <option value="USD">Dólares (${MONEDAS.USD})</option><option value="ARS">Pesos (${MONEDAS.ARS})</option></select></div>
-        <div class="campo"><label for="r-pide">Lo que pide</label><input id="r-pide" name="precio_proveedor" inputmode="numeric"></div>
-        <div class="campo"><label for="r-precio">Nuestro precio</label><input id="r-precio" name="precio" inputmode="numeric"></div>
+        <div class="campo"><label for="r-precio">Precio publicado</label><input id="r-precio" name="precio" inputmode="numeric"></div>
         <div class="campo campo-boton"><button class="btn btn-primario">${icono('mas')} Agregar</button></div>
       </form>
     </section>
@@ -277,7 +271,7 @@ export function proveedor(cont, [id] = []) {
   form.addEventListener('submit', e => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(form));
-    if (superaTope({ precio: leerNum(f.precio_proveedor), moneda: f.moneda })) {
+    if (superaTope({ precio: leerNum(f.precio), moneda: f.moneda })) {
       aviso(`Solo se cargan autos de menos de ${fmtPlata(TOPE_USD, 'USD')}.`, 'error', 6000);
       return;
     }
@@ -286,7 +280,7 @@ export function proveedor(cont, [id] = []) {
     guardar('vehiculos', {
       id: uuid(), dominio: '', tipo: tipoPorModelo(mm.marca, mm.modelo) || 'auto', ...mm,
       anio: anio && anio > 1950 && anio < 2100 ? anio : null, km: leerNum(f.km),
-      tenencia: 'proveedor', proveedor_id: id, moneda: f.moneda, precio_proveedor: leerNum(f.precio_proveedor), precio: leerNum(f.precio),
+      tenencia: 'proveedor', proveedor_id: id, moneda: f.moneda, precio_proveedor: leerNum(f.precio), precio: leerNum(f.precio),
       creado: new Date().toISOString(), publicado: false, archivado: false, ml_estado: 'no', mp_estado: 'no', precio_consultar: false,
     });
     aviso(`Agregado: ${[mm.marca, mm.modelo, mm.version, anio].filter(Boolean).join(' ')}`);
@@ -301,10 +295,6 @@ export function proveedor(cont, [id] = []) {
   const vistaMl = cont.querySelector('#vista-ml');
   const claveAuto = a => normTexto(`${a.marca} ${a.modelo} ${a.anio || ''} ${a.km ?? ''}`);
   const yaCargado = a => suyos().some(v => (a.link && (v.notas || '').includes(a.link)) || claveAuto({ ...v, modelo: `${v.modelo} ${v.version}`.trim() }) === claveAuto(a));
-  const precioNuestro = pide => {
-    const m = Number(String(cont.querySelector('#margen-ml').value).replace(',', '.'));
-    return pide && m > 0 ? Math.round(pide * (1 + m / 100) / 100) * 100 : null;
-  };
   const verMl = () => {
     leidos = leerListaML(cont.querySelector('#pegar-ml').value);
     if (!leidos.length) {
@@ -314,14 +304,13 @@ export function proveedor(cont, [id] = []) {
     const nuevos = leidos.filter(a => !yaCargado(a) && !superaTope(a));
     const nCaros = leidos.filter(superaTope).length;
     vistaMl.innerHTML = `<div class="tabla-cont"><table class="tabla tabla-ml">
-        <thead><tr><th>Vehículo</th><th>Año</th><th>Km</th><th>Pide</th><th>Nuestro precio</th><th></th></tr></thead>
+        <thead><tr><th>Vehículo</th><th>Año</th><th>Km</th><th>Precio</th><th></th></tr></thead>
         <tbody>${leidos.map(a => `<tr>
           <td data-e="Vehículo"><b>${esc([a.marca, a.modelo].filter(Boolean).join(' ') || 'Sin datos')}</b>
             <small class="chico">${esc([a.combustible, a.transmision, a.color].filter(Boolean).join(' · '))}</small></td>
           <td data-e="Año">${esc(a.anio || '—')}</td>
           <td data-e="Km">${esc(a.km != null ? fmtKm(a.km) : '—')}</td>
-          <td data-e="Pide">${a.precio ? esc(fmtPlata(a.precio, a.moneda || 'USD')) : '<span class="naranja">Sin precio</span>'}</td>
-          <td data-e="Nuestro precio">${esc(fmtPlata(precioNuestro(a.precio), a.moneda || 'USD') || '—')}</td>
+          <td data-e="Precio">${a.precio ? esc(fmtPlata(a.precio, a.moneda || 'USD')) : '<span class="naranja">Sin precio</span>'}</td>
           <td>${superaTope(a) ? insignia(`${fmtPlata(TOPE_USD, 'USD')} o más: no se carga`, 'impaga') : yaCargado(a) ? insignia('Ya cargado', 'gris') : insignia('Nuevo', 'bueno')}</td>
         </tr>`).join('')}</tbody></table></div>
       <div class="acciones">${nuevos.length ? `<button type="button" class="btn btn-primario" id="cargar-ml">Cargar ${nuevos.length} auto${nuevos.length > 1 ? 's' : ''}</button>`
@@ -333,7 +322,7 @@ export function proveedor(cont, [id] = []) {
         guardar('vehiculos', {
           id: uuid(), dominio: '', tipo: a.tipo || tipoPorModelo(mm.marca, mm.modelo) || 'auto', ...mm,
           anio: a.anio || null, km: a.km ?? null, color: a.color || '', combustible: a.combustible || '', transmision: a.transmision || '',
-          tenencia: 'proveedor', proveedor_id: id, moneda: a.moneda || 'USD', precio_proveedor: a.precio || null, precio: precioNuestro(a.precio),
+          tenencia: 'proveedor', proveedor_id: id, moneda: a.moneda || 'USD', precio_proveedor: a.precio || null, precio: a.precio || null,
           notas: a.link ? `Aviso del proveedor: ${a.link}` : '',
           creado: new Date().toISOString(), publicado: false, archivado: false, ml_estado: 'no', mp_estado: 'no', precio_consultar: false,
         });
@@ -346,7 +335,6 @@ export function proveedor(cont, [id] = []) {
     });
   };
   cont.querySelector('#ver-ml').onclick = verMl;
-  cont.querySelector('#margen-ml').addEventListener('input', () => { if (leidos.length) verMl(); });
   cont.querySelector('#copiar-pedido').onclick = async () => {
     if (await copiar(PEDIDO_CLAUDE)) aviso('Pedido copiado: pegalo en Claude y agregá los links de los avisos');
   };

@@ -1,10 +1,10 @@
-import { porId, filas, borrar } from '../datos.js';
+import { porId, filas, borrar, guardar } from '../datos.js';
 import { icono } from '../iconos.js';
-import { esc, fmtFecha, fmtPlata, copiar, aviso, confirmar, linkWhatsApp, dominioValido, urlSegura } from '../util.js';
+import { esc, fmtFecha, copiar, aviso, confirmar, linkWhatsApp, dominioValido, urlSegura } from '../util.js';
 import { opcionesTipo, COMBUSTIBLES, TRANSMISIONES, MONEDAS, PUBLI_ESTADOS, INFRACCION_ESTADOS } from '../constantes.js';
 import {
   nombreVehiculo, estadoVehiculo, ventaActivaDe, permutaDe, interesadosPara, linkCatalogo, textoMercadoLibre,
-  textoMarketplace, tituloPublicacion, etiquetaVehiculo, armarOportunidad, esDeProveedor, gananciaDe, proveedorDe,
+  textoMarketplace, tituloPublicacion, etiquetaVehiculo, armarOportunidad, esDeProveedor, proveedorDe,
 } from '../negocio.js';
 import { tarjetaOportunidad, enlazarOportunidades } from '../oportunidad-ui.js';
 import {
@@ -101,22 +101,16 @@ function datos(cuerpo, id) {
     const provs = filas('proveedores').filter(p => !p.archivado || p.id === x.proveedor_id)
       .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
     const prov = esDeProveedor(x);
-    const gan = gananciaDe(x);
     el.innerHTML = camposHTML(x, [
       { c: 'tenencia', e: 'Tenencia', tipo: 'select', opciones: { propio: 'Propio', consigna: 'Consigna', proveedor: 'De un proveedor (reventa)' } },
       ...(prov ? [
         { c: 'proveedor_id', e: 'Proveedor', tipo: 'select', opciones: { '': provs.length ? 'Elegí el proveedor…' : 'No hay proveedores cargados', ...Object.fromEntries(provs.map(p => [p.id, p.nombre || 'Sin nombre'])) } },
-        { c: 'moneda', e: 'Moneda', tipo: 'select', opciones: { ARS: `Pesos (${MONEDAS.ARS})`, USD: `Dólares (${MONEDAS.USD})` } },
-        { c: 'precio_proveedor', e: 'Lo que pide el proveedor', tipo: 'plata', ayuda: 'Dato interno: no se muestra en el catálogo.' },
-        { c: 'precio', e: 'Nuestro precio de venta', tipo: 'plata' },
       ] : [
         { c: 'titular', e: x.tenencia === 'consigna' ? 'Consignante (opcional)' : 'Titular (opcional)' },
         ...(x.tenencia === 'consigna' ? [{ c: 'consignante_contacto', e: 'Contacto del consignante', tipo: 'tel' }] : []),
       ]),
-    ]) + (prov ? `<p class="chico ganancia">${gan == null ? 'Cargá lo que pide el proveedor y nuestro precio para ver la ganancia.'
-      : `Ganancia: <b class="${gan < 0 ? 'rojo' : ''}">${esc(fmtPlata(gan, x.moneda))}</b>`}
-      ${x.proveedor_id ? ` · <a href="#/proveedor/${esc(x.proveedor_id)}">Ver proveedor</a>` : provs.length ? '' : ' · <a href="#/proveedores">Cargar un proveedor</a>'}</p>` : '');
-    enlazar(el, 'vehiculos', { id }, c => { if (['tenencia', 'precio', 'precio_proveedor', 'moneda', 'proveedor_id'].includes(c)) tenencia(); });
+    ]) + (prov ? `<p class="chico ganancia">${x.proveedor_id ? `<a href="#/proveedor/${esc(x.proveedor_id)}">Ver proveedor</a>` : provs.length ? '' : '<a href="#/proveedores">Cargar un proveedor</a>'}</p>` : '');
+    enlazar(el, 'vehiculos', { id }, c => { if (['tenencia', 'proveedor_id'].includes(c)) tenencia(); });
   };
   tenencia();
   enlazar(cuerpo.querySelector('#f-datos'), 'vehiculos', { id });
@@ -219,11 +213,15 @@ function publicar(cuerpo, id) {
     fCat.innerHTML = camposHTML(x, [
       { c: 'publicado', e: 'Mostrar en el catálogo', tipo: 'checkbox', ancho: 'full', ayuda: 'Cuando se vende, desaparece solo del catálogo.' },
       { c: 'moneda', e: 'Moneda', tipo: 'select', opciones: { ARS: `Pesos (${MONEDAS.ARS})`, USD: `Dólares (${MONEDAS.USD})` } },
-      { c: 'precio', e: 'Precio', tipo: 'plata' },
+      { c: 'precio', e: esDeProveedor(x) ? 'Precio (el que publica el proveedor)' : 'Precio', tipo: 'plata' },
       { c: 'precio_consultar', e: 'Mostrar "Consultar" en lugar del precio', tipo: 'checkbox', ancho: 'full' },
       { c: 'descripcion', e: 'Descripción para clientes', tipo: 'textarea', ancho: 'full', filas: 5, placeholder: 'Único dueño, service oficiales, cubiertas nuevas…' },
     ]);
-    enlazar(fCat, 'vehiculos', { id }, () => estadoCat());
+    enlazar(fCat, 'vehiculos', { id }, (c, valor) => {
+      // De proveedor hay un solo precio: el que publican ellos
+      if (c === 'precio' && esDeProveedor(porId('vehiculos', id))) guardar('vehiculos', { id, precio_proveedor: valor });
+      estadoCat();
+    });
   };
   const estadoCat = () => {
     const x = porId('vehiculos', id);

@@ -40,11 +40,6 @@ export function enStock(v) {
 export const esDeProveedor = v => v?.tenencia === 'proveedor';
 export const proveedorDe = v => (esDeProveedor(v) && v.proveedor_id ? porId('proveedores', v.proveedor_id) : null);
 export const enStockPropio = v => enStock(v) && !esDeProveedor(v);
-// Lo que nos queda: nuestro precio menos lo que pide el proveedor (misma moneda)
-export function gananciaDe(v) {
-  if (!esDeProveedor(v) || v.precio == null || v.precio_proveedor == null || v.precio_consultar) return null;
-  return Number(v.precio) - Number(v.precio_proveedor);
-}
 export function tenenciaTexto(v) {
   if (v.tenencia === 'consigna') return `Consigna${v.titular ? ` de ${v.titular}` : ''}`;
   if (esDeProveedor(v)) return `De ${proveedorDe(v)?.nombre || 'proveedor'} (reventa)`;

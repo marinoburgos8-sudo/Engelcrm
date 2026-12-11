@@ -544,11 +544,10 @@ async function correr(viewport) {
   await page.fill('#r-modelo', '208 Allure 1.6');
   await page.fill('#r-anio', '2021');
   await page.fill('#r-km', '30000');
-  await page.fill('#r-pide', '17000');
-  await page.fill('#r-precio', '19500');
+  await page.fill('#r-precio', '17000');
   await page.click('#rapido button');
   await page.waitForSelector('#autos .auto-nombre:has-text("Peugeot 208 Allure 1.6 2021")');
-  assert.equal(await page.textContent('#autos td[data-e=Ganancia]'), 'US$ 2.500', 'ganancia = nuestro precio - lo que pide');
+  assert.equal(await page.textContent('#autos td[data-e=Precio]'), 'US$ 17.000', 'un solo precio: el que publica el proveedor');
   assert.equal(await page.inputValue('#r-moneda'), 'USD', 'el formulario queda listo para el siguiente');
   await guardado();
   const prov208 = await page.evaluate(() => JSON.parse(localStorage.getItem('engel-demo-db')).vehiculos.find(v => v.tenencia === 'proveedor'));
@@ -561,9 +560,8 @@ async function correr(viewport) {
 | Volkswagen | Polo | 1.0 MSI 110 CV | 2021 | 45000 | 19500 | USD | MSI110 | https://auto.mercadolibre.com.ar/MLA-1 |
 | Peugeot | 208 | Allure 1.6 | 2021 | 30000 | 17000 | USD | | |
 | Toyota | Hilux | GR Sport 2.8 | 2024 | 10000 | 52000 | USD | | |`);
-  await page.fill('#margen-ml', '10');
   await page.click('#ver-ml');
-  await page.waitForSelector('.tabla-ml td:has-text("US$ 21.500")');
+  await page.waitForSelector('.tabla-ml td:has-text("US$ 19.500")');
   assert.equal(await page.locator('.tabla-ml .insignia:has-text("Ya cargado")').count(), 1, 'el 208 ya estaba cargado');
   assert.equal(await page.locator('.tabla-ml .insignia:has-text("o más: no se carga")').count(), 1, 'la Hilux de US$ 52.000 no se carga');
   assert.equal(await page.textContent('#cargar-ml'), 'Cargar 1 auto');
@@ -572,7 +570,7 @@ async function correr(viewport) {
   await guardado();
   assert.equal(await page.locator('#autos .auto-nombre:has-text("Hilux")').count(), 0, 'no se cargó la de más de US$ 35.000');
   const polo = await page.evaluate(() => JSON.parse(localStorage.getItem('engel-demo-db')).vehiculos.find(v => v.modelo === 'Polo' && v.tenencia === 'proveedor'));
-  assert.deepEqual([polo.dominio, polo.precio_proveedor, polo.precio, polo.notas], ['', 19500, 21500, 'Aviso del proveedor: https://auto.mercadolibre.com.ar/MLA-1'], 'sin dominio, con el aviso');
+  assert.deepEqual([polo.dominio, polo.precio_proveedor, polo.precio, polo.notas], ['', 19500, 19500, 'Aviso del proveedor: https://auto.mercadolibre.com.ar/MLA-1'], 'sin dominio, con el aviso');
   await page.click('#autos tr:has-text("Volkswagen Polo") [data-ya-no]');
   await guardado();
 
