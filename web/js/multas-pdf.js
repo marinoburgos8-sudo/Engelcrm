@@ -8,6 +8,14 @@ import { normDominio, dominioValido, normTexto } from './util.js';
 // ---------------------------------------------------------------------
 let pdfjs = null;
 async function cargarPdfjs() {
+  // pdf.js usa Promise.withResolvers, que los iPhone con iOS anterior a 17.4 no tienen
+  if (typeof Promise.withResolvers !== 'function') {
+    Promise.withResolvers = function () {
+      let resolve, reject;
+      const promise = new this((a, b) => { resolve = a; reject = b; });
+      return { promise, resolve, reject };
+    };
+  }
   if (pdfjs) return pdfjs;
   // Sin "worker" aparte (la politica de seguridad no los permite): se procesa en la misma pagina
   globalThis.pdfjsWorker ??= await import('../vendor/pdfjs-worker-4.10.38.min.js');

@@ -285,6 +285,23 @@ export function buscadorDominio(input, { alElegir, filtro = () => true } = {}) {
 // ---------------------------------------------------------------------
 // Documentacion de un vehiculo (checklist + archivos + ZIP)
 // ---------------------------------------------------------------------
+
+// Nombre automatico de un archivo: tipo de papel + dominio ("Título AB123CD.pdf", "Título AB123CD (2).pdf")
+export function nombreDocumento(vehiculoId, item, original, { tipo = '', excluir = null } = {}) {
+  const v = porId('vehiculos', vehiculoId);
+  const ext = (String(original || '').match(/\.(pdf|jpe?g|png|webp|heic|heif|gif)$/i)?.[0] || '').toLowerCase();
+  // Sin barras (en el ZIP o al descargar, "Multas / SUAT" se volveria una carpeta)
+  const base = [String(tipo || DOC_ITEMS[item] || 'Documento').replace(/\s*[/\\]\s*/g, ' - '), normDominio(v?.dominio)].filter(Boolean).join(' ');
+  const usados = new Set(filas('archivos').filter(a => a.vehiculo_id === vehiculoId && a.id !== excluir).map(a => String(a.nombre).toLowerCase()));
+  for (let n = 1; ; n++) {
+    const nombre = `${base}${n > 1 ? ` (${n})` : ''}${ext}`;
+    if (!usados.has(nombre.toLowerCase())) return nombre;
+  }
+}
+
+const adjuntosHTML = arch => arch.map(a => `<span class="adjunto"><a href="#" data-abrir="${a.id}">${icono('adjunto')} ${esc(a.nombre)}</a>
+  <button class="btn-icono" data-borrar-arch="${a.id}" title="Borrar archivo" aria-label="Borrar ${esc(a.nombre)}">${icono('cerrar')}</button></span>`).join('');
+
 export function documentacionHTML(vehiculoId) {
   const docs = filas('documentos').filter(d => d.vehiculo_id === vehiculoId);
   const archivos = filas('archivos').filter(a => a.vehiculo_id === vehiculoId);
@@ -299,14 +316,19 @@ export function documentacionHTML(vehiculoId) {
       </div>
       <input data-doc="observaciones" value="${esc(d.observaciones)}" placeholder="Observaciones" aria-label="Observaciones de ${esc(nombre)}">
       <div class="adjuntos">
-        ${arch.map(a => `<span class="adjunto"><a href="#" data-abrir="${a.id}">${icono('adjunto')} ${esc(a.nombre)}</a>
-          <button class="btn-icono" data-borrar-arch="${a.id}" title="Borrar archivo" aria-label="Borrar ${esc(a.nombre)}">${icono('cerrar')}</button></span>`).join('')}
+        ${adjuntosHTML(arch)}
         <button type="button" class="btn btn-chico" data-escanear title="Sacar fotos con la cámara: se enderezan y se guardan como PDF">${icono('foto')} Escanear</button>
         <label class="btn btn-chico">${icono('adjunto')} Adjuntar<input type="file" multiple accept="image/*,application/pdf" data-subir hidden></label>
       </div>
     </div>`;
   }).join('');
-  return `<div class="docs" data-docs="${vehiculoId}">${items}</div>
+  // Archivos que no se sabe a que papel van (ej. importados con un nombre que no se reconocio)
+  const otros = archivos.filter(a => !DOC_ITEMS[a.item]);
+  const otrosHTML = otros.length ? `<div class="doc doc-otros" data-item="otros">
+      <div class="doc-cab"><strong>Otros</strong></div>
+      <div class="adjuntos">${adjuntosHTML(otros)}</div>
+    </div>` : '';
+  return `<div class="docs" data-docs="${vehiculoId}">${items}${otrosHTML}</div>
     <div class="acciones"><button class="btn" data-zip>${icono('descargar')} Descargar todo (ZIP)</button></div>`;
 }
 
@@ -315,6 +337,7 @@ export function enlazarDocumentacion(cont, vehiculoId) {
   for (const doc of $$('.doc', cont)) {
     const item = doc.dataset.item;
     const sel = doc.querySelector('[data-doc=estado]');
+    if (!sel) continue; // "Otros": solo archivos
     sel.addEventListener('change', () => {
       doc.className = `doc doc-${sel.value}`;
       guardarDoc(item, { estado: sel.value });
@@ -357,21 +380,22 @@ export function enlazarDocumentacion(cont, vehiculoId) {
 async function subirDocumentos(vehiculoId, item, files, { escaneo = false } = {}) {
   for (const f of files) {
     const file = f.size > 1500000 ? await achicarImagen(f, 2200, 0.85) : f;
-    const path = `${vehiculoId}/${item}/${uuid()}-${nombreArchivoSeguro(file.name)}`;
-    aviso(`Subiendo ${f.name}…`, 'info', 2000);
+    const nombre = nombreDocumento(vehiculoId, item, file.name);
+    const path = `${vehiculoId}/${item}/${uuid()}-${nombreArchivoSeguro(nombre)}`;
+    aviso(`Subiendo ${nombre}…`, 'info', 2000);
     try {
       await app.motor.subir('documentos', path, file);
-      guardar('archivos', { id: uuid(), vehiculo_id: vehiculoId, item, nombre: f.name, path, tamano: file.size, tipo_mime: file.type });
-      aviso(`${f.name} subido`);
+      guardar('archivos', { id: uuid(), vehiculo_id: vehiculoId, item, nombre, path, tamano: file.size, tipo_mime: file.type });
+      aviso(`${nombre} subido`);
     } catch (e) {
-      aviso(`No se pudo subir ${f.name}: ${explicarError(e)}`, 'error', 7000);
+      aviso(`No se pudo subir ${nombre}: ${explicarError(e)}`, 'error', 7000);
       continue;
     }
     // Informe de multas o aviso de deuda de ARBA en PDF: se lee y se ofrece cargarlo
     // (un escaneo es una imagen: no hay texto para leer)
     if (!escaneo && (item === 'multas' || item === 'patentes') && /\.pdf$/i.test(f.name)) {
       const { ofrecerMultasDelPapel } = await import('./multas-carga.js');
-      await ofrecerMultasDelPapel(f, vehiculoId);
+      await ofrecerMultasDelPapel(new File([f], nombre, { type: f.type }), vehiculoId);
     }
   }
 }
@@ -386,7 +410,8 @@ export async function zipDocumentos(vehiculoId) {
     const zip = new JSZip();
     for (const a of archivos) {
       const blob = await app.motor.bajarArchivo('documentos', a.path);
-      zip.file(`${DOC_ITEMS[a.item] || a.item}/${a.nombre}`, blob);
+      const sinBarra = s => String(s).replace(/\s*[/\\]\s*/g, ' - ');
+      zip.file(`${sinBarra(DOC_ITEMS[a.item] || 'Otros')}/${sinBarra(a.nombre)}`, blob);
     }
     descargarBlob(await zip.generateAsync({ type: 'blob' }), `papeles-${v.dominio || v.id.slice(0, 8)}.zip`);
   } catch (e) {

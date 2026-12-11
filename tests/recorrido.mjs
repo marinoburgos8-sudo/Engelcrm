@@ -147,7 +147,7 @@ async function correr(viewport) {
   await page.click('.pestanas a:has-text("Papeles")');
   await page.selectOption('.doc[data-item=titulo] [data-doc=estado]', 'listo');
   await page.setInputFiles('.doc[data-item=f08] [data-subir]', { name: 'formulario 08.pdf', mimeType: 'application/pdf', buffer: PDF });
-  await page.waitForSelector('.doc[data-item=f08] .adjunto:has-text("formulario 08.pdf")');
+  await page.waitForSelector('.doc[data-item=f08] .adjunto:has-text("Formulario 08 AB123CD.pdf")', { timeout: 5000 });
   // Escanear con la camara: detecta la hoja, se corrige una esquina y queda un PDF en el papel
   const fotoHoja = Buffer.from(await page.evaluate(() => {
     const c = document.createElement('canvas'); c.width = 800; c.height = 600;
@@ -177,8 +177,9 @@ async function correr(viewport) {
   assert.equal(await page.textContent('#esc-guardar'), 'Guardar PDF (2 páginas)');
   assert.equal(await page.locator('.escaner-pag img.giro-90').count(), 1);
   await page.click('#esc-guardar');
-  await page.waitForSelector('.doc[data-item=titulo] .adjunto:has-text("Título escaneado")');
+  await page.waitForSelector('.doc[data-item=titulo] .adjunto:has-text("Título AB123CD.pdf")', { timeout: 5000 });
   // PDF de multas en el papel "Multas": se lee y ofrece cargarlas en Infracciones
+  await page.evaluate(() => { delete Promise.withResolvers; }); // como un iPhone con iOS viejo
   await page.setInputFiles('.doc[data-item=multas] [data-subir]', { name: 'informe multas.pdf', mimeType: 'application/pdf', buffer: pdfConTexto([
     [50, 750, 'Gobierno de la Ciudad Autonoma de Buenos Aires'],
     ...filaPdf(700, [50, 'Acta Q1234567'], [160, '12/03/2026'], [240, 'Av. General Paz y Libertador'], [450, '$ 45.000,00']),
@@ -204,7 +205,7 @@ async function correr(viewport) {
   await guardado();
   const multaPapel = await page.evaluate(() => JSON.parse(localStorage.getItem('engel-demo-db')).infracciones.find(i => i.dominio === 'AB123CD'));
   assert.deepEqual([multaPapel.municipio, multaPapel.cantidad, multaPapel.estado], ['Ciudad de Buenos Aires', 2, 'impaga']);
-  assert.match(multaPapel.detalles, /^Leído del PDF "informe multas.pdf" el .*: 2 actas, total \$ 135\.000,00\.\n- Acta Q1234567 · 12\/03\/2026 · \$ 45\.000,00/);
+  assert.match(multaPapel.detalles, /^Leído del PDF "Multas - SUAT AB123CD.pdf" el .*: 2 actas, total \$ 135\.000,00\.\n- Acta Q1234567 · 12\/03\/2026 · \$ 45\.000,00/);
 
   paso = 'publicar';
   await page.click('.pestanas a:has-text("Catálogo")');
@@ -533,6 +534,14 @@ async function correr(viewport) {
   const genericos = archivosPdf.flatMap(f => [{ ...f, name: `${f.name.slice(0, 7)} - download (2).pdf` }, { ...f, name: `${f.name.slice(0, 7)} - Ver.pdf` }]);
   await page.setInputFiles('#docs', genericos);
   await page.waitForSelector('#docs-res:has-text("Se subieron 4 archivos (se saltearon 4 repetidos)")');
+  await guardado();
+  // Sin saber el papel quedan en "Otros", que se ve en la ficha
+  const idAG = await page.evaluate(() => JSON.parse(localStorage.getItem('engel-demo-db')).vehiculos.find(v => v.dominio === 'AE901ZZ').id);
+  await page.goto(`${BASE}/index.html?demo#/vehiculo/${idAG}/papeles`);
+  await page.waitForSelector('.doc-otros .adjunto:has-text("Documento AE901ZZ.pdf")', { timeout: 5000 });
+  assert.deepEqual((await page.locator('.doc-otros .adjunto a').allTextContents()).map(t => t.trim()).sort(), ['Documento AE901ZZ (2).pdf', 'Documento AE901ZZ.pdf']);
+  await page.goto(`${BASE}/index.html?demo#/importar`);
+  await page.waitForSelector('#docs', { state: 'attached' });
   // Como los bajó el usuario con el código anterior: sin ".pdf" y con quién/fecha/estado en el nombre
   const comoUsuario = archivosPdf.map(f => ({ name: f.name.includes('Titulo')
     ? `${f.name.slice(0, 7)} - titu.pdf - Titulo o CAT - - vendedor de ejemplo, 8 nov 2026 - Recibido`
@@ -566,9 +575,10 @@ async function correr(viewport) {
   assert.match(await page.textContent('.tabla-autos tbody tr:has-text("AE901ZZ")'), new RegExp(`${dias} días`), 'días en stock desde la fecha de ingreso de Gala');
   await page.click('.tabla-autos tbody tr:has-text("AE901ZZ") .auto-nombre');
   await page.click('.pestanas a:has-text("Papeles")');
-  await page.waitForSelector('.doc[data-item=titulo] .adjunto:has-text("Titulo o CAT (titu.pdf)")');
+  await page.waitForSelector('.doc[data-item=titulo] .adjunto:has-text("Título AE901ZZ.pdf")', { timeout: 5000 });
   assert.equal(await page.inputValue('.doc[data-item=titulo] [data-doc=estado]'), 'listo');
-  await page.waitForSelector('.doc[data-item=multas] .adjunto:has-text("Informe de infracciones (Scanned Document.pdf)")');
+  await page.waitForSelector('.doc[data-item=multas] .adjunto:has-text("Multas - SUAT AE901ZZ.pdf")', { timeout: 5000 });
+  assert.equal(await page.locator('.doc-otros').count(), 0, 'ya no queda nada en Otros');
   assert.equal(await page.inputValue('.doc[data-item=multas] [data-doc=estado]'), 'listo');
   assert.equal(await page.inputValue('.doc[data-item=f08] [data-doc=estado]'), 'faltante', 'la fecha 8 nov no se confunde con el 08');
   assert.equal(await page.locator('.adjunto').count(), 2, 'sin archivos duplicados');

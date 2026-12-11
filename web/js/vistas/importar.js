@@ -7,7 +7,7 @@ import { vehiculoPorDominio, ventaActivaDe, etiquetaHTML } from '../negocio.js';
 import { icono } from '../iconos.js';
 import { CODIGO_EXPORTAR } from '../exportar-viejo.js';
 import { app } from '../estado-app.js';
-import { ordenarMarcaModelo, fotosDe } from '../componentes.js';
+import { ordenarMarcaModelo, fotosDe, nombreDocumento } from '../componentes.js';
 import { explicarError } from '../db.js';
 import { copiar } from '../util.js';
 
@@ -627,13 +627,13 @@ export default function importar(cont) {
       if (yaSubido) {
         // Ya estaba (ej. en "Otros" como "Documento 1"): si ahora se sabe el papel, se mueve ahi
         if (item !== 'otros' && yaSubido.item !== item) {
-          guardar('archivos', { id: yaSubido.id, item, nombre: nombreLimpio(f.name, pat.texto, 1) });
+          guardar('archivos', { id: yaSubido.id, item, nombre: nombreImportado(v, item, f, pat, yaSubido.id) });
           guardar('documentos', { vehiculo_id: v.id, item, estado: 'listo' });
           movidos++;
         } else repetidos++;
         continue;
       }
-      const nombre = nombreLimpio(f.name, pat.texto, filas('archivos').filter(x => x.vehiculo_id === v.id).length + 1);
+      const nombre = nombreImportado(v, item, f, pat);
       const path = `${v.id}/${item}/${uuid()}-${nombreArchivoSeguro(nombre)}`;
       try {
         await app.motor.subir('documentos', path, f);
@@ -719,6 +719,14 @@ async function conExtension(f) {
   else return null;
   const nombre = f.name.replace(/\.(pdf|jpe?g|png|webp)$/i, '').replace(/[\s.\-]+$/, '') + ext;
   return nombre === f.name && f.type === tipo ? f : new File([f], nombre, { type: tipo });
+}
+
+// Nombre automatico: tipo de papel + dominio. Si no se sabe el papel ("Otros"), lo que diga el nombre del archivo
+function nombreImportado(v, item, f, pat, excluir = null) {
+  if (item !== 'otros') return nombreDocumento(v.id, item, f.name, { excluir });
+  const limpio = nombreLimpio(f.name, pat.texto, 1).replace(/\s*\([^)]*\.(pdf|jpe?g|png|webp|heic|gif)\)$/i, '').replace(/\.(pdf|jpe?g|png|webp|heic|gif)$/i, '');
+  const tipo = /^Documento \d+$/.test(limpio) || !limpio.trim() ? 'Documento' : limpio.trim().replace(/^./, c => c.toUpperCase());
+  return nombreDocumento(v.id, item, f.name, { tipo, excluir });
 }
 
 // Nombre prolijo para mostrar:
