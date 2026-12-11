@@ -84,6 +84,18 @@ do $$ begin
   exception when check_violation then null;
   end;
 end $$;
+-- v9: avisado y contactado los pone la base (hora del servidor) y no se pueden cambiar despues
+do $$
+declare a timestamptz; c timestamptz;
+begin
+  assert (select contactado is not null and avisado is null from oportunidades), 'al crearla ya contactada queda la hora';
+  update oportunidades set avisado = '2000-01-01', avisado_a = '00000000-0000-0000-0000-00000000000b';
+  select avisado, contactado into a, c from oportunidades;
+  assert a > '2001-01-01', 'la hora del aviso la pone la base';
+  update oportunidades set avisado = '2000-01-01', avisado_a = null, contactado = null, estado = 'nueva';
+  assert (select avisado = a and contactado = c and avisado_a = '00000000-0000-0000-0000-00000000000b' from oportunidades),
+    'el aviso y el contacto no se pueden borrar ni cambiar';
+end $$;
 -- Si se borra el comprador, se borran sus oportunidades
 delete from interesados where id = '30000000-0000-0000-0000-000000000002';
 do $$ begin
@@ -200,7 +212,7 @@ do $$ begin
   end;
   assert jsonb_array_length(catalogo_publico()) = 2, 'anon ve el catalogo';
   assert catalogo_config()->>'nombre' is not null, 'anon ve el nombre de la concesionaria';
-  assert version_esquema() = 8;
+  assert version_esquema() = 9;
 end $$;
 
 -- Tarea diaria (salud.yml, conexion directa como dueño de la base): fecha de entrega pasada -> entregado; la de hoy sigue igual

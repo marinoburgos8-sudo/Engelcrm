@@ -270,6 +270,31 @@ do $$ begin
     check (estado in ('nueva','contactado','negociando','concretada','descartada'));
 exception when duplicate_object then null; end $$;
 
+-- v9: control de los administradores. Cuando el CRM le muestra la oportunidad
+-- al vendedor responsable queda "avisado" (con hora del servidor), y cuando
+-- deja de estar "nueva" queda "contactado". Una vez puestas no cambian.
+alter table public.oportunidades add column if not exists avisado timestamptz;
+alter table public.oportunidades add column if not exists avisado_a uuid references auth.users(id) on delete set null;
+alter table public.oportunidades add column if not exists contactado timestamptz;
+
+create or replace function public.oportunidad_control() returns trigger
+language plpgsql as $$
+begin
+  if tg_op = 'UPDATE' then
+    new.avisado := coalesce(old.avisado, case when new.avisado is not null then now() end);
+    new.avisado_a := case when old.avisado is not null then old.avisado_a else new.avisado_a end;
+    new.contactado := coalesce(old.contactado, case when new.estado <> 'nueva' then now() end);
+  else
+    new.avisado := case when new.avisado is not null then now() end;
+    new.contactado := case when new.estado <> 'nueva' then now() end;
+  end if;
+  if new.avisado is null then new.avisado_a := null; end if;
+  return new;
+end $$;
+drop trigger if exists control on public.oportunidades;
+create trigger control before insert or update on public.oportunidades
+  for each row execute function public.oportunidad_control();
+
 -- ---------------------------------------------------------------------
 -- Documentacion (checklist por vehiculo) y archivos adjuntos
 -- ---------------------------------------------------------------------
@@ -360,6 +385,10 @@ insert into public.config (clave, valor) values
   ('direccion', ''),
   ('instagram', ''),
   ('texto_catalogo', 'Estos son los vehículos que tenemos disponibles. Escribinos por WhatsApp por cualquier consulta.')
+on conflict (clave) do nothing;
+-- Desde cuando se controla si los vendedores ven las oportunidades a tiempo (v9)
+insert into public.config (clave, valor)
+values ('control_oportunidades_desde', to_char(now() at time zone 'America/Argentina/Buenos_Aires', 'YYYY-MM-DD'))
 on conflict (clave) do nothing;
 
 -- ---------------------------------------------------------------------
@@ -723,7 +752,7 @@ begin
 end $$;
 
 create or replace function public.version_esquema() returns int
-language sql immutable as $$ select 8 $$;
+language sql immutable as $$ select 9 $$;
 
 revoke all on function public.catalogo_publico() from public;
 revoke all on function public.catalogo_config() from public;

@@ -1,5 +1,8 @@
 import { OPORTUNIDAD_ESTADOS, OPORTUNIDAD_PENDIENTES } from '../constantes.js';
-import { oportunidades, esMia } from '../negocio.js';
+import { oportunidades, esMia, responsablesDe } from '../negocio.js';
+import { filas } from '../datos.js';
+import { esc } from '../util.js';
+import { dibujarControl } from './control-oportunidades.js';
 import { tarjetaOportunidad, enlazarOportunidades } from '../oportunidad-ui.js';
 import { redibujarSiLibre } from '../componentes.js';
 import { notificacionesDisponibles, notificacionesActivas, pedirNotificaciones } from '../avisos-oportunidades.js';
@@ -9,11 +12,23 @@ import { app } from '../estado-app.js';
 const filtro = { estado: 'pendientes', quien: 'todas' };
 const ORDEN = { nueva: 0, contactado: 1, negociando: 2, concretada: 3, descartada: 4 };
 
+const pestanas = control => (app.esAdmin ? `<nav class="pestanas" aria-label="Secciones de oportunidades">
+    <a href="#/oportunidades" class="${control ? '' : 'activa'}" ${control ? '' : 'aria-current="page"'}>Oportunidades</a>
+    <a href="#/oportunidades/control" class="${control ? 'activa' : ''}" ${control ? 'aria-current="page"' : ''}>Control de vendedores</a>
+  </nav>` : '');
+
 export default function vistaOportunidades(cont, [estado, quien] = []) {
+  // Solo administradores: ¿los vendedores vieron y contactaron a tiempo?
+  if (estado === 'control' && app.esAdmin) {
+    cont.innerHTML = `<h1>Oportunidades</h1>${pestanas(true)}<div id="control"></div>`;
+    return { actualizar: dibujarControl(cont.querySelector('#control')) };
+  }
+  if (estado === 'control') estado = undefined;
   if (estado) filtro.estado = estado;
   if (quien) filtro.quien = quien;
   cont.innerHTML = `
     <h1>Oportunidades</h1>
+    ${pestanas(false)}
     <p class="chico">Cruces entre quien <b>quiere comprar</b> y un auto que coincide: en stock (propio o en consigna) o de alguien que
       <b>quiere vender</b>. Contactá a las dos partes para concretar; el estado queda guardado para que nadie las pierda ni las repita.</p>
     <div id="notif"></div>
@@ -23,13 +38,16 @@ export default function vistaOportunidades(cont, [estado, quien] = []) {
         ${Object.entries(OPORTUNIDAD_ESTADOS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}
         <option value="todas">Todas</option>
       </select>
-      <select id="quien" aria-label="De quién"><option value="todas">De todos los vendedores</option><option value="mias">Solo mías (y sin responsable)</option></select>
+      <select id="quien" aria-label="De quién"><option value="todas">De todos los vendedores</option><option value="mias">Solo mías (y sin responsable)</option>
+        ${filas('miembros').filter(m => m.activo && m.user_id !== app.usuario.userId).map(m => `<option value="${esc(m.user_id)}">De ${esc(m.nombre || m.email)}</option>`).join('')}</select>
     </div>
     <div id="ocultas"></div>
     <div id="lista"></div>`;
   const lista = cont.querySelector('#lista');
   cont.querySelector('#estado').value = filtro.estado;
-  cont.querySelector('#quien').value = filtro.quien;
+  const selQuien = cont.querySelector('#quien');
+  if (![...selQuien.options].some(o => o.value === filtro.quien)) filtro.quien = 'todas';
+  selQuien.value = filtro.quien;
 
   const notif = () => {
     const el = cont.querySelector('#notif');
@@ -45,7 +63,7 @@ export default function vistaOportunidades(cont, [estado, quien] = []) {
 
   const dibujar = () => {
     const todas = oportunidades();
-    const pasaQuien = op => filtro.quien === 'todas' || esMia(op, app.usuario.userId);
+    const pasaQuien = op => filtro.quien === 'todas' || (filtro.quien === 'mias' ? esMia(op, app.usuario.userId) : responsablesDe(op).includes(filtro.quien));
     const pasaEstado = op => filtro.estado === 'todas' || (filtro.estado === 'pendientes' ? OPORTUNIDAD_PENDIENTES.includes(op.estado) : op.estado === filtro.estado);
     const ops = todas.filter(op => pasaQuien(op) && pasaEstado(op))
       .sort((a, b) => ORDEN[a.estado] - ORDEN[b.estado] || b.ev.puntaje - a.ev.puntaje);

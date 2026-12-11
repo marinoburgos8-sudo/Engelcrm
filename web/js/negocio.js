@@ -1,7 +1,7 @@
 // Reglas del negocio que usan varias pantallas.
-import { filas, porId, config } from './datos.js';
+import { filas, porId, config, guardar } from './datos.js';
 import { DOC_ITEMS, INTERESADO_ACTIVOS, TIPOS, compararTipo, familiaTipo } from './constantes.js';
-import { fmtDominio, fmtKm, fmtPlata, normTexto, normDominio, esc, hoy } from './util.js';
+import { fmtDominio, fmtKm, fmtPlata, normTexto, normDominio, esc, hoy, diaLocal, diasEntre } from './util.js';
 import { clave, marcaCanonica, marcaEnTexto, separarModelo, esFamilia, marcaPorModelo, tipoPorModelo } from './marcas.js';
 
 export function nombreVehiculo(v) {
@@ -277,6 +277,38 @@ export function responsablesDe(op) {
 export function esMia(op, userId) {
   const r = responsablesDe(op);
   return !r.length || r.includes(userId);
+}
+
+// Guarda estado, notas o el aviso de una oportunidad (crea la fila si todavia no existe)
+export function guardarOportunidad(clave, cambios) {
+  if (filas('oportunidades').some(o => o.clave === clave)) {
+    guardar('oportunidades', { clave, ...cambios });
+    return;
+  }
+  const op = oportunidades({ de: 'todas' }).find(o => o.clave === clave);
+  if (!op) return;
+  guardar('oportunidades', {
+    clave, comprador_id: op.comprador.id, vehiculo_id: op.vehiculo?.id || null, oferente_id: op.oferente?.id || null,
+    estado: op.estado, notas: op.notas, ...cambios,
+  });
+}
+
+// Control para los administradores: ¿el vendedor la vio y la atendio el mismo dia que se cargo?
+// "Cargada" = cuando se cargo el ultimo de los dos (comprador, o auto / quien vende).
+export function controlOportunidad(op) {
+  const otro = op.vehiculo || op.oferente;
+  const cargada = [op.comprador.creado, otro?.creado].filter(Boolean).sort().pop() || null;
+  const dia = cargada ? diaLocal(cargada) : null;
+  const desde = config('control_oportunidades_desde');
+  const avisado = op.fila?.avisado || null;
+  const contactado = op.fila?.contactado || null;
+  const demora = ts => (ts && dia ? Math.max(0, diasEntre(dia, diaLocal(ts))) : null);
+  return {
+    cargada, avisado, contactado, avisadoA: op.fila?.avisado_a || null,
+    // Se cargo antes de que existiera este control: no se puede saber cuando la vio
+    anterior: Boolean(desde && dia && dia < desde),
+    diasAviso: demora(avisado), diasContacto: demora(contactado),
+  };
 }
 
 // ---------------------------------------------------------------------

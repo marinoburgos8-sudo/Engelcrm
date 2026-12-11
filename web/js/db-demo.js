@@ -1,7 +1,7 @@
 // Motor de datos de PRUEBA: guarda todo en este navegador (localStorage).
 // Imita las reglas de la base real (dominio unico, catalogo, borrados en cascada)
 // para poder probar el sistema y correr las pruebas automaticas sin Supabase.
-import { uuid } from './util.js';
+import { uuid, hoy } from './util.js';
 
 const CLAVE_DB = 'engel-demo-db';
 const CLAVE_ARCH = 'engel-demo-archivos';
@@ -22,6 +22,7 @@ function inicial() {
       { clave: 'whatsapp', valor: '' },
       { clave: 'direccion', valor: '' },
       { clave: 'instagram', valor: '' },
+      { clave: 'control_oportunidades_desde', valor: hoy() },
       { clave: 'texto_catalogo', valor: 'Estos son los vehículos que tenemos disponibles. Escribinos por WhatsApp por cualquier consulta.' },
     ],
   };
@@ -114,6 +115,14 @@ export function crearMotor() {
     }
   }
 
+  // Igual que el disparador "control" de la base: avisado y contactado se ponen una sola vez
+  function controlOportunidad(antes, nueva, ahora) {
+    nueva.avisado = antes?.avisado || (nueva.avisado ? ahora : null);
+    nueva.avisado_a = antes?.avisado ? antes.avisado_a : nueva.avisado_a;
+    nueva.contactado = antes?.contactado || (nueva.estado !== 'nueva' ? ahora : null);
+    if (!nueva.avisado) nueva.avisado_a = null;
+  }
+
   return {
     modo: 'demo',
     usuarioDemo: USUARIO,
@@ -160,6 +169,7 @@ export function crearMotor() {
       const ahora = new Date().toISOString();
       if (i >= 0) {
         const nueva = { ...arr[i], ...fila, actualizado: ahora };
+        if (tabla === 'oportunidades') controlOportunidad(arr[i], nueva, ahora);
         validar(tabla, nueva);
         const dif = {};
         for (const c of Object.keys(fila)) if (JSON.stringify(arr[i][c]) !== JSON.stringify(fila[c])) dif[c] = { antes: arr[i][c], despues: fila[c] };
@@ -167,6 +177,7 @@ export function crearMotor() {
         if (Object.keys(dif).length) auditar(tabla, k, 'modificar', dif);
       } else {
         const nueva = { ...(DEFAULTS[tabla]?.() || {}), ...fila, creado: ahora, actualizado: ahora };
+        if (tabla === 'oportunidades') controlOportunidad(null, nueva, ahora);
         if (!claves.includes('id') || nueva.id) nueva.id ??= uuid();
         validar(tabla, nueva);
         arr.push(nueva);
@@ -206,7 +217,7 @@ export function crearMotor() {
     },
 
     async rpc(nombre) {
-      if (nombre === 'version_esquema') return 8;
+      if (nombre === 'version_esquema') return 9;
       if (nombre === 'admin_cambiar_clave') return null;
       if (nombre === 'catalogo_config') {
         return Object.fromEntries(db.config.filter(c => ['nombre', 'whatsapp', 'direccion', 'instagram', 'texto_catalogo'].includes(c.clave)).map(c => [c.clave, c.valor]));

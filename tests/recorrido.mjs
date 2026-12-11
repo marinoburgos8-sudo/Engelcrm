@@ -311,6 +311,15 @@ async function correr(viewport) {
   await page.waitForFunction(() => document.querySelector('.oportunidad.op-contactado'));
   await guardado();
   await page.waitForFunction(() => document.querySelector('#cont-oportunidades').textContent === '1');
+  // Control de los administradores: las dos se vieron hoy; una ya está contactada
+  await page.click('.pestanas a[href="#/oportunidades/control"]');
+  await page.waitForSelector('#ctl-resumen tbody tr');
+  const fila = (await page.locator('#ctl-resumen tbody tr').first().locator('td').allTextContents()).map(t => t.trim());
+  assert.deepEqual(fila.slice(1), ['2', '2', '0', '0', '1', '0', '1'], `resumen del control: ${fila.join(' | ')}`);
+  assert.equal(await page.locator('#ctl-detalle tr:has-text("Roberto") td:nth-child(6) .insignia').textContent(), 'El mismo día');
+  assert.equal(await page.locator('#ctl-detalle tr:has-text("Corolla") td:nth-child(6) .insignia').textContent(), 'Sin contactar (hoy)');
+  const db = await page.evaluate(() => JSON.parse(localStorage.getItem('engel-demo-db')).oportunidades);
+  assert.ok(db.length === 2 && db.every(o => o.avisado && o.avisado_a), 'queda guardado cuándo se le mostró al vendedor');
   await enMenu('Panel');
   await page.waitForSelector('.tarea:has-text("Oportunidad")');
   assert.match(await page.locator('.tarea:has-text("Oportunidad")').first().getAttribute('href'), /^#\/interesado\/[^/]+$/, 'la oportunidad lleva al perfil del cliente');

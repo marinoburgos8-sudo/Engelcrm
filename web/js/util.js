@@ -55,6 +55,16 @@ export function diasHasta(iso) {
   const [ha, hm, hd] = hoy().split('-').map(Number);
   return Math.round((new Date(a, m - 1, d) - new Date(ha, hm - 1, hd)) / 86400000);
 }
+// Dia (aaaa-mm-dd, hora de este equipo) de una fecha con hora de la base
+export function diaLocal(ts) {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+// Dias de "a" a "b" (aaaa-mm-dd)
+export function diasEntre(a, b) {
+  const f = iso => { const [x, m, d] = iso.split('-').map(Number); return new Date(x, m - 1, d); };
+  return Math.round((f(b) - f(a)) / 86400000);
+}
 export function fmtFecha(iso) {
   if (!iso) return '';
   const [a, m, d] = String(iso).slice(0, 10).split('-');

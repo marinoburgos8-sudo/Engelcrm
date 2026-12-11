@@ -1,12 +1,12 @@
 // Tarjeta de una oportunidad (comprador <-> auto) y sus acciones.
-import { guardar, buscar, filas } from './datos.js';
+import { buscar } from './datos.js';
 import { etiquetaHTML } from './negocio.js';
 import { icono } from './iconos.js';
 import { esc, linkWhatsApp, debounce, fmtKm, fmtPlata, aviso, $$ } from './util.js';
 import { OPORTUNIDAD_ESTADOS } from './constantes.js';
 import {
   contraparte, autoDeOportunidad, responsablesDe, textoBusqueda, textoParaInteresado, textoCompradorOferta,
-  textoParaQuienVende, nombreVehiculo, oportunidades, esDeProveedor, proveedorDe, textoParaProveedor,
+  textoParaQuienVende, nombreVehiculo, esDeProveedor, proveedorDe, textoParaProveedor, guardarOportunidad,
 } from './negocio.js';
 import { insignia } from './componentes.js';
 
@@ -88,19 +88,6 @@ export function tarjetaOportunidad(op) {
   </article>`;
 }
 
-function guardarOp(clave, cambios) {
-  if (filas('oportunidades').some(o => o.clave === clave)) {
-    guardar('oportunidades', { clave, ...cambios });
-    return;
-  }
-  const op = oportunidades({ de: 'todas' }).find(o => o.clave === clave);
-  if (!op) return;
-  guardar('oportunidades', {
-    clave, comprador_id: op.comprador.id, vehiculo_id: op.vehiculo?.id || null, oferente_id: op.oferente?.id || null,
-    estado: op.estado, notas: op.notas, ...cambios,
-  });
-}
-
 // Escucha los cambios de estado/notas de todas las tarjetas dentro de "cont"
 export function enlazarOportunidades(cont) {
   cont.addEventListener('change', e => {
@@ -109,14 +96,14 @@ export function enlazarOportunidades(cont) {
     const card = sel.closest('[data-clave]');
     for (const k of Object.keys(OPORTUNIDAD_ESTADOS)) card.classList.remove(`op-${k}`);
     card.classList.add(`op-${sel.value}`);
-    guardarOp(card.dataset.clave, { estado: sel.value });
+    guardarOportunidad(card.dataset.clave, { estado: sel.value });
   });
   const demoras = new Map();
   cont.addEventListener('input', e => {
     const el = e.target.closest('[data-op=notas]');
     if (!el) return;
     const clave = el.closest('[data-clave]').dataset.clave;
-    if (!demoras.has(clave)) demoras.set(clave, debounce(v => guardarOp(clave, { notas: v }), 700));
+    if (!demoras.has(clave)) demoras.set(clave, debounce(v => guardarOportunidad(clave, { notas: v }), 700));
     demoras.get(clave)(el.value);
   });
   // Cuando se escribio a todos los de una oportunidad nueva, pasa sola a "Contacté a ambos"
@@ -128,7 +115,7 @@ export function enlazarOportunidades(cont) {
     const sel = card.querySelector('[data-op=estado]');
     if (sel.value === 'nueva' && $$('[data-wa]', card).every(b => b.dataset.usado)) {
       sel.value = 'contactado';
-      guardarOp(card.dataset.clave, { estado: 'contactado' });
+      guardarOportunidad(card.dataset.clave, { estado: 'contactado' });
       aviso('Marcada como "Contacté a ambos"');
     }
   });

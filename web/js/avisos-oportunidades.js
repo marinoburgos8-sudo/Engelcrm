@@ -1,6 +1,6 @@
 // Le avisa al vendedor cuando aparece una oportunidad nueva para el:
 // contador en el menu, aviso en pantalla y notificacion del navegador.
-import { oportunidades, esMia, autoDeOportunidad, nombreVehiculo } from './negocio.js';
+import { oportunidades, esMia, autoDeOportunidad, nombreVehiculo, guardarOportunidad } from './negocio.js';
 import { aviso } from './util.js';
 
 export function oportunidadesNuevasDe(userId) {
@@ -13,7 +13,21 @@ export function crearAvisador(userId) {
   try { vistas = new Set(JSON.parse(localStorage.getItem(clave)) || []); } catch { vistas = new Set(); }
   let primera = true;
 
+  // Para el control de los administradores: queda guardado cuando el CRM le mostro
+  // al vendedor cada oportunidad nueva suya (solo con la pantalla a la vista).
+  const registradas = new Set();
+  const registrarAvisos = () => {
+    if (document.hidden) return;
+    for (const op of oportunidades({ de: 'todas' })) {
+      if (op.estado !== 'nueva' || op.fila?.avisado || registradas.has(op.clave) || !esMia(op, userId)) continue;
+      registradas.add(op.clave);
+      guardarOportunidad(op.clave, { avisado: new Date().toISOString(), avisado_a: userId });
+    }
+  };
+  document.addEventListener('visibilitychange', () => setTimeout(registrarAvisos, 0));
+
   return function revisar() {
+    setTimeout(registrarAvisos, 0);
     const nuevas = oportunidadesNuevasDe(userId);
     const sinVer = nuevas.filter(op => !vistas.has(op.clave));
     if (sinVer.length) {
