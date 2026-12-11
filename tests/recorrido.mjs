@@ -514,8 +514,8 @@ async function correr(viewport) {
   assert.match(mensajes.at(-1), /Archivos descargados: 4/, mensajes.at(-1));
   const tsv = bajadas.filter(d => d.suggestedFilename() === 'autos-crm-viejo.tsv').at(-1);
   const pdfs = bajadas.filter(d => d.suggestedFilename().endsWith('.pdf'));
-  assert.deepEqual(pdfs.map(d => d.suggestedFilename()).sort(), ['AE902ZZ - Informe de infracciones - Scanned Document.pdf', 'AE902ZZ - Titulo o CAT - titu.pdf',
-    'AE901ZZ - Informe de infracciones - Scanned Document.pdf', 'AE901ZZ - Titulo o CAT - titu.pdf']);
+  assert.deepEqual(pdfs.map(d => d.suggestedFilename()).sort(), ['AE901ZZ - Informe de infracciones - Scanned Document.pdf', 'AE901ZZ - Titulo o CAT - titu.pdf',
+    'AE902ZZ - Informe de infracciones - Scanned Document.pdf', 'AE902ZZ - Titulo o CAT - titu.pdf']);
   const archivoViejo = await tsv.path();
   const archivosPdf = await Promise.all(pdfs.map(async d => ({ name: d.suggestedFilename(), mimeType: 'application/pdf', buffer: await readFile(await d.path()) })));
   await vieja.close();
