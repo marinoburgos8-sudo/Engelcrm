@@ -301,6 +301,7 @@ export function documentacionHTML(vehiculoId) {
       <div class="adjuntos">
         ${arch.map(a => `<span class="adjunto"><a href="#" data-abrir="${a.id}">${icono('adjunto')} ${esc(a.nombre)}</a>
           <button class="btn-icono" data-borrar-arch="${a.id}" title="Borrar archivo" aria-label="Borrar ${esc(a.nombre)}">${icono('cerrar')}</button></span>`).join('')}
+        <button type="button" class="btn btn-chico" data-escanear title="Sacar fotos con el celular y guardarlas como PDF">${icono('foto')} Escanear</button>
         <label class="btn btn-chico">${icono('adjunto')} Adjuntar<input type="file" multiple accept="image/*,application/pdf" data-subir hidden></label>
       </div>
     </div>`;
@@ -343,10 +344,17 @@ export function enlazarDocumentacion(cont, vehiculoId) {
       app.motor.borrarArchivos('documentos', [a.path]).catch(() => {});
     }
     if (e.target.closest('[data-zip]')) zipDocumentos(vehiculoId);
+    const btnEsc = e.target.closest('[data-escanear]');
+    if (btnEsc) {
+      const item = btnEsc.closest('.doc').dataset.item;
+      const { escanear } = await import('./escaner.js');
+      const pdf = await escanear(DOC_ITEMS[item] || 'Documento');
+      if (pdf) await subirDocumentos(vehiculoId, item, [pdf], { escaneo: true });
+    }
   });
 }
 
-async function subirDocumentos(vehiculoId, item, files) {
+async function subirDocumentos(vehiculoId, item, files, { escaneo = false } = {}) {
   for (const f of files) {
     const file = f.size > 1500000 ? await achicarImagen(f, 2200, 0.85) : f;
     const path = `${vehiculoId}/${item}/${uuid()}-${nombreArchivoSeguro(file.name)}`;
@@ -360,7 +368,8 @@ async function subirDocumentos(vehiculoId, item, files) {
       continue;
     }
     // Informe de multas o aviso de deuda de ARBA en PDF: se lee y se ofrece cargarlo
-    if ((item === 'multas' || item === 'patentes') && /\.pdf$/i.test(f.name)) {
+    // (un escaneo es una imagen: no hay texto para leer)
+    if (!escaneo && (item === 'multas' || item === 'patentes') && /\.pdf$/i.test(f.name)) {
       const { ofrecerMultasDelPapel } = await import('./multas-carga.js');
       await ofrecerMultasDelPapel(f, vehiculoId);
     }

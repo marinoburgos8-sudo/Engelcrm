@@ -148,6 +148,29 @@ async function correr(viewport) {
   await page.selectOption('.doc[data-item=titulo] [data-doc=estado]', 'listo');
   await page.setInputFiles('.doc[data-item=f08] [data-subir]', { name: 'formulario 08.pdf', mimeType: 'application/pdf', buffer: PDF });
   await page.waitForSelector('.doc[data-item=f08] .adjunto:has-text("formulario 08.pdf")');
+  // Escanear con la camara: dos fotos -> un PDF de 2 paginas en el papel
+  await page.click('.doc[data-item=titulo] [data-escanear]');
+  await page.waitForSelector('dialog[open].dialogo-escaner');
+  await page.setInputFiles('#esc-camara', { name: 'foto1.png', mimeType: 'image/png', buffer: PNG });
+  await page.setInputFiles('#esc-camara', { name: 'foto2.png', mimeType: 'image/png', buffer: PNG });
+  await page.click('.escaner-pag[data-i="1"] [data-girar]');
+  assert.equal(await page.textContent('#esc-guardar'), 'Guardar PDF (2 páginas)');
+  assert.equal(await page.locator('.escaner-pag img.giro-90').count(), 1);
+  await page.click('#esc-guardar');
+  await page.waitForSelector('.doc[data-item=titulo] .adjunto:has-text("Título escaneado")');
+  // El PDF que arma se abre bien y tiene las 2 paginas (la girada queda acostada)
+  const hojas = await page.evaluate(async () => {
+    const { pdfDeJpegs } = await import('./js/escaner.js');
+    const c = document.createElement('canvas'); c.width = 40; c.height = 20;
+    const jpeg = new Uint8Array(await (await new Promise(r => c.toBlob(r, 'image/jpeg'))).arrayBuffer());
+    const pdf = pdfDeJpegs([{ jpeg, ancho: 40, alto: 20 }, { jpeg, ancho: 40, alto: 20 }]);
+    globalThis.pdfjsWorker ??= await import('./vendor/pdfjs-worker-4.10.38.min.js');
+    const lib = await import('./vendor/pdfjs-4.10.38.min.js');
+    const doc = await lib.getDocument({ data: new Uint8Array(await pdf.arrayBuffer()), isEvalSupported: false }).promise;
+    const pag = await doc.getPage(2);
+    return [doc.numPages, pag.view.map(Math.round)];
+  });
+  assert.deepEqual(hojas, [2, [0, 0, 595, 298]]);
   // PDF de multas en el papel "Multas": se lee y ofrece cargarlas en Infracciones
   await page.setInputFiles('.doc[data-item=multas] [data-subir]', { name: 'informe multas.pdf', mimeType: 'application/pdf', buffer: pdfConTexto([
     [50, 750, 'Gobierno de la Ciudad Autonoma de Buenos Aires'],
