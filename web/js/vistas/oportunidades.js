@@ -14,7 +14,7 @@ const ORDEN = { nueva: 0, contactado: 1, negociando: 2, concretada: 3, descartad
 
 const pestanas = control => (app.esAdmin ? `<nav class="pestanas" aria-label="Secciones de oportunidades">
     <a href="#/oportunidades" class="${control ? '' : 'activa'}" ${control ? '' : 'aria-current="page"'}>Oportunidades</a>
-    <a href="#/oportunidades/control" class="${control ? 'activa' : ''}" ${control ? 'aria-current="page"' : ''}>Control de vendedores</a>
+    <a href="#/oportunidades/control" class="${control ? 'activa' : ''}" ${control ? 'aria-current="page"' : ''}>Seguimiento por vendedor</a>
   </nav>` : '');
 
 export default function vistaOportunidades(cont, [estado, quien] = []) {

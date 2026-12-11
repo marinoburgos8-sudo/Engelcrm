@@ -701,7 +701,7 @@ main > h1 + p.chico, .cabecera + p.chico { margin-top: -8px; margin-bottom: 20px
 .op-ultimo { display: block; color: var(--texto-3); margin-top: .3rem; }
 .tarjeta.peligro { display: flex; flex-wrap: wrap; gap: 10px; }
 
-/* Supervision */
+/* Equipo (actividad de las personas que sigue cada usuario) */
 .sup-numeros { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 12px 0 16px; }
 .sup-numeros > div { background: var(--superficie-2); border: 1px solid var(--borde); border-radius: var(--radio-sm); padding: .55rem .7rem; display: grid; }
 .sup-numeros b { font-size: 1.3rem; }
@@ -716,3 +716,9 @@ main > h1 + p.chico, .cabecera + p.chico { margin-top: -8px; margin-bottom: 20px
   .sup-numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sup-grilla { grid-template-columns: 1fr; }
 }
+.op-cab-der { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; }
+.op-pie .fecha-campo { min-width: 190px; }
+.equipo-celda { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.op-pie .fecha-larga { display: none; } /* la fecha ya se lee en la cabecera de la tarjeta */
+.tabla [data-campo=nombre] { min-width: 150px; }
+.tabla select[data-campo=rol] { min-width: 140px; }

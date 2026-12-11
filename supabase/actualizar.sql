@@ -530,13 +530,23 @@ create trigger confirmar_si_activo after insert or update of activo on public.mi
 update auth.users set email_confirmed_at = now()
 where email_confirmed_at is null and id in (select user_id from public.miembros where activo);
 
--- v11: supervision. Un administrador le asigna a cada usuario quien lo supervisa;
--- el supervisor ve su actividad y recibe los avisos. (Solo un admin puede cambiarlo:
--- la tabla miembros solo la escriben los administradores.)
-alter table public.miembros add column if not exists supervisor_id uuid references public.miembros(user_id) on delete set null;
+-- v12: equipo. Un administrador elige, para cada usuario, de quienes ve la
+-- actividad (puede ser mas de una persona). Solo un admin puede cambiarlo:
+-- la tabla miembros solo la escriben los administradores.
+alter table public.miembros add column if not exists sigue uuid[] not null default '{}';
 do $$ begin
-  alter table public.miembros add constraint miembros_no_se_supervisa check (supervisor_id is null or supervisor_id <> user_id);
+  alter table public.miembros add constraint miembros_no_se_sigue check (not (user_id = any(sigue)));
 exception when duplicate_object then null; end $$;
+-- (v11 guardaba un solo "supervisor" por persona: se pasa a la lista nueva)
+do $$
+begin
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'miembros' and column_name = 'supervisor_id') then
+    update public.miembros s set sigue = array(select distinct x from unnest(s.sigue || array(
+      select m.user_id from public.miembros m where m.supervisor_id = s.user_id)) x)
+    where exists (select 1 from public.miembros m where m.supervisor_id = s.user_id);
+    alter table public.miembros drop column supervisor_id;
+  end if;
+end $$;
 
 -- Un administrador no se puede quitar a si mismo el rol ni desactivarse
 create or replace function public.proteger_admin() returns trigger
@@ -783,7 +793,7 @@ begin
 end $$;
 
 create or replace function public.version_esquema() returns int
-language sql immutable as $$ select 11 $$;
+language sql immutable as $$ select 12 $$;
 
 revoke all on function public.catalogo_publico() from public;
 revoke all on function public.catalogo_config() from public;

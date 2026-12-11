@@ -20,7 +20,8 @@ export function camposHTML(fila, campos) {
   return `<div class="grilla">${campos.map(f => campoHTML(fila, f)).join('')}</div>`;
 }
 
-function campoHTML(fila, f) {
+// Un solo campo suelto (ej: la fecha de volver a contactar dentro de una tarjeta)
+export function campoHTML(fila, f) {
   const id = `f-${f.c}-${Math.random().toString(36).slice(2, 7)}`;
   const v = fila[f.c];
   const clase = `campo ${f.ancho === 'full' ? 'ancho' : ''} ${f.oculto ? 'oculto' : ''}`;

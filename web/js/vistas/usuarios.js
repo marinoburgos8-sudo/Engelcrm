@@ -46,7 +46,7 @@ export default function usuarios(cont) {
       <p class="chico">Solo los usuarios <b>activos</b> pueden entrar y ver datos. Los <b>administradores</b> además manejan usuarios y ajustes.
         Al desactivar a alguien, se le cierran las sesiones en el acto.</p>
       <div class="tabla-cont"><table class="tabla">
-        <thead><tr><th>Nombre</th><th>Email</th><th>Rol</th><th>Activo</th><th>Lo supervisa</th><th>Seguridad</th><th></th></tr></thead>
+        <thead><tr><th>Nombre</th><th>Email</th><th>Rol</th><th>Activo</th><th>Ve la actividad de</th><th>Seguridad</th><th></th></tr></thead>
         <tbody>${ms.map(m => {
           const yo = m.user_id === app.usuario.userId;
           const d = datos(m.user_id);
@@ -58,10 +58,9 @@ export default function usuarios(cont) {
               <option value="vendedor" ${m.rol === 'vendedor' ? 'selected' : ''}>Vendedor</option>
               <option value="admin" ${m.rol === 'admin' ? 'selected' : ''}>Administrador</option></select></td>
             <td data-e="Activo"><label class="check"><input type="checkbox" data-campo="activo" ${m.activo ? 'checked' : ''} ${yo ? 'disabled' : ''}> Activo</label></td>
-            <td data-e="Lo supervisa"><select data-campo="supervisor_id" aria-label="Quién lo supervisa">
-              <option value="">Nadie</option>
-              ${ms.filter(x => x.activo && x.user_id !== m.user_id).map(x => `<option value="${esc(x.user_id)}" ${x.user_id === m.supervisor_id ? 'selected' : ''}>${esc(x.nombre || x.email)}</option>`).join('')}
-            </select></td>
+            <td data-e="Ve la actividad de"><div class="equipo-celda">
+              ${(m.sigue || []).map(id => ms.find(x => x.user_id === id)).filter(x => x && x.activo).map(x => `<span class="pastilla">${esc(x.nombre || x.email)}</span>`).join('') || '<small>Nadie</small>'}
+              <button class="btn btn-chico" data-equipo="${m.user_id}">Elegir</button></div></td>
             <td data-e="Seguridad">${!seg ? '<small>…</small>' : `
               <small>${ses} sesión${ses === 1 ? '' : 'es'} abierta${ses === 1 ? '' : 's'}${d?.ultimo_ingreso ? ` · entró ${esc(fmtFechaHora(d.ultimo_ingreso))}` : ''}</small>`}</td>
             <td><div class="acciones-fila">
@@ -70,7 +69,7 @@ export default function usuarios(cont) {
             </div></td>
           </tr>`;
         }).join('')}</tbody></table></div>
-      <p class="chico"><b>Lo supervisa:</b> esa persona ve en el menú <b>Supervisión</b> qué contactos hizo, qué le quedó pendiente y cuándo va a contactar, y recibe un aviso cada vez que anota un contacto.</p>
+      <p class="chico"><b>Ve la actividad de:</b> en el menú <b>Equipo</b>, esa persona ve lo que tienen para hacer y los contactos que anotan las personas elegidas (pueden ser varias), y recibe un aviso cuando anotan uno.</p>
       <p class="chico">¿Alguien se olvidó la contraseña? Tocá <b>Nueva contraseña</b> en su fila y pasásela.</p>
 
       <section class="tarjeta">
@@ -106,6 +105,7 @@ export default function usuarios(cont) {
     cont.querySelector('#nuevo').onclick = nuevo;
     cont.querySelector('#refrescar').onclick = cargarSeguridad;
     for (const b of cont.querySelectorAll('[data-clave]')) b.onclick = () => nuevaClave(b.dataset.clave);
+    for (const b of cont.querySelectorAll('[data-equipo]')) b.onclick = () => elegirEquipo(b.dataset.equipo, ms);
     for (const b of cont.querySelectorAll('[data-cerrar]')) {
       b.onclick = async () => {
         if (!(await confirmar(`¿Cerrar todas las sesiones de ${nombreDe(b.dataset.cerrar)}? Va a tener que volver a entrar con su contraseña.`, 'Cerrar sesiones'))) return;
@@ -120,12 +120,28 @@ export default function usuarios(cont) {
       const evento = el.tagName === 'INPUT' && el.type !== 'checkbox' ? 'blur' : 'change';
       el.addEventListener(evento, () => {
         const id = el.closest('tr').dataset.id;
-        const valor = el.type === 'checkbox' ? el.checked : el.dataset.campo === 'supervisor_id' ? el.value || null : el.value.trim();
+        const valor = el.type === 'checkbox' ? el.checked : el.value.trim();
         guardar('miembros', { user_id: id, [el.dataset.campo]: valor });
-        if (el.dataset.campo === 'supervisor_id') aviso(valor ? `Ahora lo supervisa ${nombreDe(valor)}: va a ver su actividad en Supervisión` : 'Sin supervisor');
-        else if (el.dataset.campo !== 'nombre') setTimeout(cargarSeguridad, 1500);
+        if (el.dataset.campo !== 'nombre') setTimeout(cargarSeguridad, 1500);
       });
     }
+  };
+
+  // Varias personas a la vez: una casilla por usuario activo
+  const elegirEquipo = async (id, ms) => {
+    const m = ms.find(x => x.user_id === id);
+    const otros = ms.filter(x => x.activo && x.user_id !== id);
+    if (!otros.length) { aviso('Todavía no hay otros usuarios activos', 'info'); return; }
+    const r = await dialogo({
+      titulo: `¿De quiénes ve la actividad ${m.nombre || m.email}?`,
+      aceptar: 'Guardar',
+      html: '<p class="chico">Marcá una o varias personas. Las va a ver en el menú Equipo.</p>',
+      campos: otros.map(x => ({ nombre: `u-${x.user_id}`, etiqueta: x.nombre || x.email, tipo: 'checkbox', valor: (m.sigue || []).includes(x.user_id) })),
+    });
+    if (!r) return;
+    const sigue = otros.filter(x => r[`u-${x.user_id}`]).map(x => x.user_id);
+    guardar('miembros', { user_id: id, sigue });
+    aviso(sigue.length ? `Ve la actividad de ${sigue.length} persona${sigue.length > 1 ? 's' : ''}` : 'No ve la actividad de nadie');
   };
 
   const campoClave = { nombre: 'clave', etiqueta: 'Contraseña (mínimo 10 caracteres)', tipo: 'text', requerido: true, autocomplete: 'new-password',
