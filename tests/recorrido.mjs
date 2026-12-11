@@ -148,6 +148,36 @@ async function correr(viewport) {
   await page.selectOption('.doc[data-item=titulo] [data-doc=estado]', 'listo');
   await page.setInputFiles('.doc[data-item=f08] [data-subir]', { name: 'formulario 08.pdf', mimeType: 'application/pdf', buffer: PDF });
   await page.waitForSelector('.doc[data-item=f08] .adjunto:has-text("formulario 08.pdf")');
+  // Escanear con la camara: detecta la hoja, se corrige una esquina y queda un PDF en el papel
+  const fotoHoja = Buffer.from(await page.evaluate(() => {
+    const c = document.createElement('canvas'); c.width = 800; c.height = 600;
+    const g = c.getContext('2d');
+    g.fillStyle = '#3a2e25'; g.fillRect(0, 0, 800, 600);
+    g.fillStyle = '#f4f1ea'; g.beginPath(); g.moveTo(170, 90); g.lineTo(640, 130); g.lineTo(610, 540); g.lineTo(120, 480); g.closePath(); g.fill();
+    g.fillStyle = '#222'; g.font = '28px sans-serif'; g.fillText('TITULO DEL AUTOMOTOR', 220, 220);
+    return c.toDataURL('image/png').split(',')[1];
+  }), 'base64');
+  await page.click('.doc[data-item=titulo] [data-escanear]');
+  await page.waitForSelector('dialog[open].dialogo-escaner');
+  await page.setInputFiles('#esc-camara', { name: 'foto1.png', mimeType: 'image/png', buffer: fotoHoja });
+  await page.waitForSelector('#esc-ajuste:not([hidden]) #esc-lienzo');
+  // Arrastrar la esquina de arriba a la izquierda un poco
+  const lz = await page.locator('#esc-lienzo').boundingBox();
+  await page.mouse.move(lz.x + lz.width * 170 / 800, lz.y + lz.height * 90 / 600);
+  await page.mouse.down();
+  await page.mouse.move(lz.x + lz.width * 180 / 800, lz.y + lz.height * 100 / 600, { steps: 3 });
+  await page.mouse.up();
+  await page.click('#esc-ok');
+  await page.waitForSelector('#esc-lista:not([hidden]) .escaner-pag');
+  await page.setInputFiles('#esc-galeria', [{ name: 'foto2.png', mimeType: 'image/png', buffer: fotoHoja }]);
+  await page.waitForSelector('#esc-ajuste:not([hidden])');
+  await page.click('#esc-entera');
+  await page.waitForSelector('.escaner-pag[data-i="1"]');
+  await page.click('.escaner-pag[data-i="1"] [data-girar]');
+  assert.equal(await page.textContent('#esc-guardar'), 'Guardar PDF (2 páginas)');
+  assert.equal(await page.locator('.escaner-pag img.giro-90').count(), 1);
+  await page.click('#esc-guardar');
+  await page.waitForSelector('.doc[data-item=titulo] .adjunto:has-text("Título escaneado")');
   // PDF de multas en el papel "Multas": se lee y ofrece cargarlas en Infracciones
   await page.setInputFiles('.doc[data-item=multas] [data-subir]', { name: 'informe multas.pdf', mimeType: 'application/pdf', buffer: pdfConTexto([
     [50, 750, 'Gobierno de la Ciudad Autonoma de Buenos Aires'],

@@ -23,4 +23,5 @@ jobs:
       - run: node tests/coincidencias.mjs
       - run: node tests/aviso-ml.mjs
       - run: node tests/multas-pdf.mjs
+      - run: node tests/escaner.mjs
       - run: node tests/recorrido.mjs
