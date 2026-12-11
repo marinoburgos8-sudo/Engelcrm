@@ -666,3 +666,6 @@ main > h1 + p.chico, .cabecera + p.chico { margin-top: -8px; margin-bottom: 20px
 .fila-ml { display: flex; gap: 1rem; align-items: end; flex-wrap: wrap; margin-top: .8rem; }
 .fila-ml .campo { flex: 1 1 260px; }
 .tabla-ml td small { display: block; }
+.tabla-multas-pdf input:not([type=checkbox]) { min-width: 7rem; width: 100%; }
+.lista-multas-pdf { margin: .2rem 0 1rem; padding-left: 1.2rem; }
+.lista-multas-pdf li { margin: .3rem 0; }

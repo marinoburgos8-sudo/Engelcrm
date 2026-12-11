@@ -64,6 +64,22 @@ const BASE = `http://localhost:${servidor.address().port}`;
 // Imagen PNG chica y un PDF minimo para probar subidas
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==', 'base64');
 const PDF = Buffer.from('%PDF-1.1\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF');
+// PDF de verdad con texto (para el lector de multas): renglones [x, y, texto]
+function pdfConTexto(renglones) {
+  const escTxt = t => t.replace(/[\\()]/g, c => `\\${c}`);
+  const flujo = renglones.map(([x, y, t]) => `BT /F1 10 Tf ${x} ${y} Td (${escTxt(t)}) Tj ET`).join('\n');
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
+    `<< /Length ${Buffer.byteLength(flujo, 'latin1')} >>\nstream\n${flujo}\nendstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'];
+  let out = '%PDF-1.4\n';
+  const pos = [];
+  objs.forEach((o, i) => { pos.push(Buffer.byteLength(out, 'latin1')); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = Buffer.byteLength(out, 'latin1');
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${pos.map(p => `${String(p).padStart(10, '0')} 00000 n \n`).join('')}`;
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return Buffer.from(out, 'latin1');
+}
+const filaPdf = (y, ...celdas) => celdas.map(([x, t]) => [x, y, t]);
 
 const navegador = await chromium.launch();
 const errores = [];
@@ -132,7 +148,20 @@ async function correr(viewport) {
   await page.selectOption('.doc[data-item=titulo] [data-doc=estado]', 'listo');
   await page.setInputFiles('.doc[data-item=f08] [data-subir]', { name: 'formulario 08.pdf', mimeType: 'application/pdf', buffer: PDF });
   await page.waitForSelector('.doc[data-item=f08] .adjunto:has-text("formulario 08.pdf")');
+  // PDF de multas en el papel "Multas": se lee y ofrece cargarlas en Infracciones
+  await page.setInputFiles('.doc[data-item=multas] [data-subir]', { name: 'informe multas.pdf', mimeType: 'application/pdf', buffer: pdfConTexto([
+    [50, 750, 'Gobierno de la Ciudad Autonoma de Buenos Aires'],
+    ...filaPdf(700, [50, 'Acta Q1234567'], [160, '12/03/2026'], [240, 'Av. General Paz y Libertador'], [450, '$ 45.000,00']),
+    ...filaPdf(680, [50, 'Acta Q1234568'], [160, '13/03/2026'], [240, 'Av. Rivadavia 5000'], [450, '$ 90.000,00']),
+  ]) });
+  await page.waitForSelector('dialog[open]:has-text("Multas encontradas en el PDF")');
+  assert.match(await page.textContent('dialog[open] .lista-multas-pdf'), /AB123CD · Ciudad de Buenos Aires:\s+2 actas/);
+  await page.click('dialog[open] button[value=ok]');
+  await page.waitForSelector('.aviso:has-text("Multas cargadas en Infracciones")');
   await guardado();
+  const multaPapel = await page.evaluate(() => JSON.parse(localStorage.getItem('engel-demo-db')).infracciones.find(i => i.dominio === 'AB123CD'));
+  assert.deepEqual([multaPapel.municipio, multaPapel.cantidad, multaPapel.estado], ['Ciudad de Buenos Aires', 2, 'impaga']);
+  assert.match(multaPapel.detalles, /^Leído del PDF "informe multas.pdf" el .*: 2 actas, total \$ 135\.000\.\n- Acta Q1234567 · 12\/03\/2026 · \$45\.000,00/);
 
   paso = 'publicar';
   await page.click('.pestanas a:has-text("Catálogo")');
@@ -342,11 +371,31 @@ async function correr(viewport) {
   await page.fill('#n-cant', '2');
   await page.click('#form-nueva button');
   await page.waitForSelector('.grupo-multas:has-text("ABC123")');
-  await page.waitForFunction(() => document.querySelector('#cont-multas').textContent === '1');
+  await page.waitForFunction(() => document.querySelector('#cont-multas').textContent === '2', null, { timeout: 5000 }); // ABC123 y AB123CD (la del PDF del papel)
   await page.click('[data-detalles]');
   await page.fill('.detalles textarea', 'Acta 123');
   await page.click('main h1');
   await guardado();
+  // Lector de PDF: dos jurisdicciones; la de Ciudad ya estaba (se actualiza), una sin jurisdiccion se completa a mano
+  await page.setInputFiles('#pdf-multas', { name: 'AB123CD - multas.pdf', mimeType: 'application/pdf', buffer: pdfConTexto([
+    [50, 750, 'Consulta de infracciones'],
+    ...filaPdf(720, [50, 'Nro de Acta'], [160, 'Fecha'], [240, 'Jurisdiccion'], [400, 'Importe']),
+    ...filaPdf(700, [50, '0012345678'], [160, '03/05/2025'], [240, 'Pilar'], [400, '$ 85.400,00']),
+    ...filaPdf(680, [50, '0012345679'], [160, '04/06/2025'], [240, 'Pilar'], [400, '$ 85.400,00']),
+    ...filaPdf(660, [50, '0012345680'], [160, '05/06/2025'], [240, 'Ciudad de Buenos Aires'], [400, '$ 10.000,00']),
+  ]) });
+  await page.waitForSelector('.tabla-multas-pdf');
+  assert.equal(await page.locator('.tabla-multas-pdf tbody tr').count(), 2);
+  assert.equal(await page.inputValue('.tabla-multas-pdf tr:has(input[value="Pilar"]) [data-k=cantidad]'), '2');
+  assert.equal(await page.locator('.tabla-multas-pdf .insignia:has-text("Actualiza (tenía 2)")').count(), 1, 'la de Ciudad ya estaba');
+  await page.click('#cargar-pdf');
+  await page.waitForSelector('.aviso:has-text("2 filas cargadas")');
+  await guardado();
+  const multasAB = await page.evaluate(() => JSON.parse(localStorage.getItem('engel-demo-db')).infracciones.filter(i => i.dominio === 'AB123CD'));
+  assert.deepEqual(multasAB.map(i => `${i.municipio}:${i.cantidad}`).sort(), ['Ciudad de Buenos Aires:1', 'Pilar:2']);
+  // Un PDF escaneado (sin texto) avisa que hay que cargarlo a mano
+  await page.setInputFiles('#pdf-multas', { name: 'escaneo.pdf', mimeType: 'application/pdf', buffer: pdfConTexto([]) });
+  await page.waitForSelector('#vista-pdf .nota:has-text("es una imagen")');
   await sinScroll('infracciones');
 
   paso = 'historial y recarga';

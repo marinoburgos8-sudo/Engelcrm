@@ -17,6 +17,9 @@ const revisar = (ok, msg) => { if (!ok) errores.push(msg); };
 const HUELLAS = {
   'vendor/supabase-2.58.0.js': '51dc8d065e49983ffb7bd0ccc771df501bc4daec5ce7fe1ec4c4b8ec410350a9',
   'vendor/jszip-3.10.1.min.js': 'acc7e41455a80765b5fd9c7ee1b8078a6d160bbbca455aeae854de65c947d59e',
+  // pdf.js de Mozilla (pdfjs-dist 4.10.38, build/pdf.min.mjs y build/pdf.worker.min.mjs): lee los PDF de multas en el navegador
+  'vendor/pdfjs-4.10.38.min.js': '27fc2a057a00f92a4334ad06e17dbd7259912954e9fb7f76400bcca5fd190a9c',
+  'vendor/pdfjs-worker-4.10.38.min.js': '1baa1844c89c80a5b2797c916e75ab29254be46d8e9cb53cb6364d7aad84be36',
   'fonts/inter-400.woff2': 'dd05e326cf8eac3b55acecf29c842ed73e6e6dd06491cf47f7e8800680ab3e33',
   'fonts/inter-500.woff2': 'b0e7558f4710a1e255b93e3deefe3aebb19f3bb41c150f685a74d3b1a1c79e87',
   'fonts/inter-600.woff2': '62553d159189834af73c9a6264704be5b2bee9a08da66a14768d8e5c6ffd2cdb',

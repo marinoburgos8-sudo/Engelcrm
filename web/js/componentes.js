@@ -357,6 +357,12 @@ async function subirDocumentos(vehiculoId, item, files) {
       aviso(`${f.name} subido`);
     } catch (e) {
       aviso(`No se pudo subir ${f.name}: ${explicarError(e)}`, 'error', 7000);
+      continue;
+    }
+    // Informe de multas en PDF: se lee y se ofrece cargarlo en Infracciones
+    if (item === 'multas' && /\.pdf$/i.test(f.name)) {
+      const { ofrecerMultasDelPapel } = await import('./multas-carga.js');
+      await ofrecerMultasDelPapel(f, porId('vehiculos', vehiculoId)?.dominio || '');
     }
   }
 }

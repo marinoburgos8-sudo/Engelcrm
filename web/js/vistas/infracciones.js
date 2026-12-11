@@ -4,6 +4,8 @@ import { esc, normDominio, uuid, copiar, aviso, confirmar, $$, urlSegura } from 
 import { INFRACCION_ESTADOS } from '../constantes.js';
 import { dominioHTML, vehiculoPorDominio, nombreVehiculo } from '../negocio.js';
 import { camposHTML, enlazar, buscadorDominio, redibujarSiLibre, insignia } from '../componentes.js';
+import { analizarArchivo, aplicarPlan, explicarLectura, esPDF } from '../multas-carga.js';
+import { planCarga } from '../multas-pdf.js';
 
 const filtro = { estado: 'pendientes', texto: '' };
 const abiertos = new Set();
@@ -20,7 +22,17 @@ export default function infracciones(cont, [dominioIni = '']) {
       <div class="botonera" id="municipios"></div>
     </section>
     <section class="tarjeta">
-      <h2>Cargar infracciones</h2>
+      <h2>Leer multas desde un PDF</h2>
+      <p class="chico">Elegí uno o varios PDF de multas (los que descargás de la página de consulta o te manda el gestor). Se leen acá mismo, sin mandarlos a ningún lado,
+        y te muestra lo que encontró para que lo revises antes de cargarlo. Si el PDF no dice la patente, se usa la del nombre del archivo (ej. <code>AB123CD - multas.pdf</code>) o la que pongas acá.</p>
+      <div class="fila-ml">
+        <div class="campo"><label for="pdf-dom">Dominio (si el PDF no lo dice)</label><input id="pdf-dom" value="${esc(dIni)}" placeholder="AB123CD"></div>
+        <label class="btn btn-primario">${icono('adjunto')} Elegir PDF<input type="file" id="pdf-multas" accept="application/pdf,.pdf" multiple hidden></label>
+      </div>
+      <div id="vista-pdf"></div>
+    </section>
+    <section class="tarjeta">
+      <h2>Cargar infracciones a mano</h2>
       <form id="form-nueva" class="grilla">
         <div class="campo"><label for="n-dom">Dominio</label><input id="n-dom" value="${esc(dIni)}" required></div>
         <div class="campo"><label for="n-mun">Municipio / jurisdicción</label><input id="n-mun" list="lista-mun"><datalist id="lista-mun"></datalist></div>
@@ -69,6 +81,64 @@ export default function infracciones(cont, [dominioIni = '']) {
     cont.querySelector('#n-cant').value = '1';
     aviso('Infracciones cargadas');
   };
+
+  // ---- Lectura de PDF ----
+  const vistaPdf = cont.querySelector('#vista-pdf');
+  let leidas = [];
+  cont.querySelector('#pdf-multas').addEventListener('change', async e => {
+    const files = [...e.target.files].filter(esPDF);
+    e.target.value = '';
+    if (!files.length) { aviso('Elegí archivos PDF', 'error'); return; }
+    vistaPdf.innerHTML = '<p class="chico">Leyendo…</p>';
+    const dom = normDominio(cont.querySelector('#pdf-dom').value);
+    const res = [];
+    for (const f of files) res.push(await analizarArchivo(f, dom));
+    leidas = res.flatMap(r => r.grupos.map(g => ({ ...g, jurisdiccion: g.jurisdiccion === 'Sin jurisdicción' ? '' : g.jurisdiccion, archivo: r.archivo, incluir: true })));
+    const problemas = res.map(r => [r.archivo, explicarLectura(r)]).filter(([, m]) => m);
+    dibujarPdf(problemas);
+  });
+  const dibujarPdf = (problemas = []) => {
+    const plan = planCarga(leidas.map(g => ({ ...g, dominio: normDominio(g.dominio) })), filas('infracciones'), '');
+    const n = leidas.filter((g, i) => g.incluir && normDominio(g.dominio) && g.jurisdiccion.trim() && g.cantidad > 0 && plan[i]).length;
+    vistaPdf.innerHTML = `${problemas.map(([a, m]) => `<p class="nota"><b>${esc(a)}:</b> ${esc(m)}</p>`).join('')}
+      ${leidas.length ? `<p class="chico">Revisá y corregí lo que haga falta. Si ya hay una sin resolver del mismo dominio y jurisdicción, se actualiza (no se duplica).</p>
+      <div class="tabla-cont"><table class="tabla tabla-ml tabla-multas-pdf">
+        <thead><tr><th>Cargar</th><th>Dominio</th><th>Jurisdicción</th><th>Cantidad</th><th>Actas</th><th></th></tr></thead>
+        <tbody>${leidas.map((g, i) => `<tr data-i="${i}">
+          <td data-e="Cargar"><input type="checkbox" data-k="incluir" ${g.incluir ? 'checked' : ''} aria-label="Cargar esta fila"></td>
+          <td data-e="Dominio"><input data-k="dominio" value="${esc(g.dominio)}" placeholder="Falta" aria-label="Dominio"></td>
+          <td data-e="Jurisdicción"><input data-k="jurisdiccion" value="${esc(g.jurisdiccion)}" list="lista-mun" placeholder="Falta" aria-label="Jurisdicción"></td>
+          <td data-e="Cantidad"><input data-k="cantidad" type="number" min="1" value="${g.cantidad}" aria-label="Cantidad"></td>
+          <td data-e="Actas"><small class="chico">${esc(g.actas.slice(0, 4).map(a => [a.nro && `Acta ${a.nro}`, a.fecha, a.monto].filter(Boolean).join(' · ')).join(' / '))}${g.actas.length > 4 ? ' …' : ''}</small>
+            <small class="chico">${esc(g.archivo)}</small></td>
+          <td>${!normDominio(g.dominio) || !g.jurisdiccion.trim() ? insignia('Completá', 'impaga')
+            : plan[i].nuevo ? insignia('Nueva', 'bueno') : insignia(`Actualiza (tenía ${plan[i].antes})`, 'gris')}</td>
+        </tr>`).join('')}</tbody></table></div>
+      <div class="acciones">${n ? `<button type="button" class="btn btn-primario" id="cargar-pdf">Cargar ${n} fila${n === 1 ? '' : 's'}</button>` : ''}
+        <button type="button" class="btn" id="descartar-pdf">Descartar</button></div>` : ''}`;
+  };
+  vistaPdf.addEventListener('change', e => {
+    const tr = e.target.closest('tr[data-i]');
+    if (!tr) return;
+    const g = leidas[tr.dataset.i];
+    const k = e.target.dataset.k;
+    g[k] = k === 'incluir' ? e.target.checked : k === 'cantidad' ? Math.max(1, Number(e.target.value) || 1) : k === 'dominio' ? normDominio(e.target.value) : e.target.value.trim();
+    dibujarPdf();
+  });
+  vistaPdf.addEventListener('click', e => {
+    if (e.target.closest('#descartar-pdf')) { leidas = []; vistaPdf.innerHTML = ''; return; }
+    if (!e.target.closest('#cargar-pdf')) return;
+    const elegidas = leidas.filter(g => g.incluir && normDominio(g.dominio) && g.jurisdiccion.trim() && g.cantidad > 0)
+      .map(g => ({ ...g, dominio: normDominio(g.dominio), jurisdiccion: g.jurisdiccion.trim() }));
+    // Cada archivo deja su nombre en los detalles
+    for (const archivo of new Set(elegidas.map(g => g.archivo))) {
+      aplicarPlan(planCarga(elegidas.filter(g => g.archivo === archivo), filas('infracciones'), archivo));
+    }
+    aviso(`Listo: ${elegidas.length} fila${elegidas.length === 1 ? '' : 's'} cargada${elegidas.length === 1 ? '' : 's'} en Infracciones`);
+    leidas = [];
+    vistaPdf.innerHTML = '';
+  });
+  buscadorDominio(cont.querySelector('#pdf-dom'));
 
   const lista = cont.querySelector('#lista');
   const dibujar = () => {
