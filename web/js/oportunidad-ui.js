@@ -107,13 +107,17 @@ export function enlazarOportunidades(cont) {
     demoras.get(clave)(el.value);
   });
   // Cuando se escribio a todos los de una oportunidad nueva, pasa sola a "Contacté a ambos"
+  // (se recuerda fuera de la pantalla: la lista se puede redibujar entre un WhatsApp y el otro)
+  const usados = new Map();
   cont.addEventListener('click', e => {
     const wa = e.target.closest('[data-wa]');
     if (!wa) return;
-    wa.dataset.usado = '1';
     const card = wa.closest('[data-clave]');
+    if (!usados.has(card.dataset.clave)) usados.set(card.dataset.clave, new Set());
+    const hechos = usados.get(card.dataset.clave);
+    hechos.add(wa.textContent.trim());
     const sel = card.querySelector('[data-op=estado]');
-    if (sel.value === 'nueva' && $$('[data-wa]', card).every(b => b.dataset.usado)) {
+    if (sel.value === 'nueva' && $$('[data-wa]', card).every(b => hechos.has(b.textContent.trim()))) {
       sel.value = 'contactado';
       guardarOportunidad(card.dataset.clave, { estado: 'contactado' });
       aviso('Marcada como "Contacté a ambos"');
