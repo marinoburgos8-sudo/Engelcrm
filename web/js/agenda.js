@@ -41,6 +41,7 @@ export function agendaDe(userId, { diasAdelante = 7, todos = false } = {}) {
     }
   }
   return [...filas_.values()].filter(f => f.fecha)
+    .map(f => { f.autos.sort((x, y) => y.nueva - x.nueva); return f; })
     .map(f => ({ ...f, ultimo: ultimoContacto(f.persona.id), mensaje: mensajePara(f) }))
     .sort((a, b) => a.fecha.localeCompare(b.fecha) || b.nuevas - a.nuevas || (a.persona.nombre || '').localeCompare(b.persona.nombre || ''));
 }

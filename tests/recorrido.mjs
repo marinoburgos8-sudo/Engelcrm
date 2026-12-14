@@ -327,8 +327,9 @@ async function correr(viewport) {
   // A quien contactar: la persona, el auto enlazado y el WhatsApp listo
   await page.waitForSelector('#agenda .agenda-fila:has-text("Carlos Pérez")');
   const filaCarlos = page.locator('#agenda .agenda-fila:has-text("Carlos Pérez")');
-  assert.equal((await filaCarlos.locator('.agenda-cuando').textContent()).trim(), 'Hoy', 'una oportunidad nueva se contacta hoy');
-  assert.match(await filaCarlos.locator('.agenda-autos').textContent(), /Corolla/, 'muestra con qué auto está enlazado');
+  assert.equal(await filaCarlos.getAttribute('data-cuando'), 'hoy', 'una oportunidad nueva se contacta hoy');
+  assert.match(await filaCarlos.locator('.agenda-porque').textContent(), /Tenemos en stock un auto que le sirve/, 'dice por qué hay que escribirle');
+  assert.match(await filaCarlos.locator('.agenda-auto').textContent(), /Corolla/, 'muestra con qué auto está enlazado');
   assert.match(await filaCarlos.locator('a.btn-wa').getAttribute('href'), /wa\.me\/5491167890123/);
   assert.match(await filaCarlos.locator('.agenda-nombre').getAttribute('href'), /^#\/interesado\/[^/]+$/, 'lleva al perfil del cliente');
   // Orden por cercanía: un contacto vencido va arriba de los de hoy y los de mañana al final
@@ -343,8 +344,10 @@ async function correr(viewport) {
   await page.waitForSelector('#agenda .agenda-fila:has-text("Abel Mañana")');
   const orden = (await page.locator('#agenda .agenda-nombre').allTextContents()).map(t => t.trim());
   assert.deepEqual(orden.filter(n => ['Zulema Vencida', 'Carlos Pérez', 'Abel Mañana'].includes(n)), ['Zulema Vencida', 'Carlos Pérez', 'Abel Mañana'], `orden: ${orden.join(', ')}`);
-  assert.match(await page.locator('#agenda .agenda-fila:has-text("Zulema") .agenda-cuando').textContent(), /^Vencido/);
-  assert.equal((await page.locator('#agenda .agenda-fila:has-text("Abel") .agenda-cuando').textContent()).trim(), 'Mañana');
+  assert.equal(await page.locator('#agenda .agenda-fila:has-text("Zulema")').getAttribute('data-cuando'), 'vencido');
+  assert.match(await page.locator('#agenda .agenda-fila:has-text("Zulema") .agenda-porque').textContent(), /Había que escribirle el/);
+  assert.deepEqual((await page.locator('#agenda .agenda-grupo').allTextContents()).map(t => t.trim()), ['Atrasados', 'Hoy', 'Mañana'], 'agrupado por día');
+  assert.equal(await page.locator('#agenda .agenda-fila:has-text("Abel")').getAttribute('data-cuando'), 'manana');
   await page.goto(`${BASE}/index.html?demo#/interesados`);
   await page.waitForSelector('#lista a:has-text("Zulema Vencida")');
   const ordenI = (await page.locator('#lista a:has-text("Zulema Vencida"), #lista a:has-text("Abel Mañana")').allTextContents()).map(t => t.trim());

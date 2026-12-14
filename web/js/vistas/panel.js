@@ -25,37 +25,65 @@ function saludo() {
 
 let verTodos = false;
 
-// Cuando: vencido / hoy / mañana / dia de la semana
-function cuando(fecha) {
+// En que grupo cae cada fecha: atrasados, hoy, mañana o el dia
+function grupo(fecha) {
   const d = diasHasta(fecha);
-  if (d < 0) return { texto: `Vencido · ${fmtFecha(fecha).slice(0, 5)}`, clase: 'vencido' };
-  if (d === 0) return { texto: 'Hoy', clase: 'hoy' };
-  if (d === 1) return { texto: 'Mañana', clase: '' };
+  if (d < 0) return { clave: 'vencido', texto: 'Atrasados' };
+  if (d === 0) return { clave: 'hoy', texto: 'Hoy' };
+  if (d === 1) return { clave: 'manana', texto: 'Mañana' };
   const [a, m, dd] = fecha.split('-').map(Number);
   const dia = DIAS_SEMANA[new Date(a, m - 1, dd).getDay()];
-  return { texto: `${dia.charAt(0).toUpperCase()}${dia.slice(1, 3)} ${fmtFecha(fecha).slice(0, 5)}`, clase: '' };
+  return { clave: 'futuro', texto: `${dia.charAt(0).toUpperCase()}${dia.slice(1)} ${fmtFecha(fecha).slice(0, 5)}` };
+}
+
+// La razon, en una frase: por que hay que escribirle
+function porQue(f) {
+  const a = f.autos[0];
+  const atrasado = diasHasta(f.fecha) < 0 ? ` Había que escribirle el ${fmtFecha(f.fecha).slice(0, 5)}.` : '';
+  if (a?.nueva && a.comoVende) return `Hay un cliente que busca un auto como el que vende.${atrasado}`;
+  if (a?.nueva && a.vehiculo) return `Tenemos en stock un auto que le sirve.${atrasado}`;
+  if (a?.nueva) return `Un particular vende un auto que le sirve.${atrasado}`;
+  if (a) return `Quedaron en volver a hablar por este auto.${atrasado}`;
+  return `Quedaron en volver a hablar.${atrasado}`;
+}
+
+function autoHTML(a) {
+  const nombre = a.vehiculo ? `<a href="#/vehiculo/${esc(a.vehiculo.id)}">${etiquetaHTML(a.vehiculo)}</a>` : `<b>${esc(nombreVehiculo(a.auto))}</b>`;
+  return `<span class="agenda-auto-nombre">${a.comoVende ? 'Su auto: ' : ''}${nombre}</span>${a.nueva ? ' <span class="etiqueta etiqueta-verde">oportunidad nueva</span>' : ''}`;
 }
 
 function filaAgenda(f) {
   const i = f.persona;
-  const c = cuando(f.fecha);
-  const autos = f.autos.slice(0, 3).map(a => {
-    const nombre = a.vehiculo ? etiquetaHTML(a.vehiculo) : esc(nombreVehiculo(a.auto));
-    return `${a.vehiculo ? `<a href="#/vehiculo/${esc(a.vehiculo.id)}">${nombre}</a>` : nombre}${a.nueva ? ' <span class="etiqueta etiqueta-verde">nueva</span>' : ''}`;
-  });
-  const enlace = autos.length ? `${f.autos[0].comoVende ? 'Hay un comprador para su' : 'Con'} ${autos.join(', ')}${f.autos.length > 3 ? ` y ${f.autos.length - 3} más` : ''}`
-    : esc(queBusca(i));
-  const sobre = f.autos[0] ? (f.autos[0].comoVende ? `Comprador para su ${nombreVehiculo(f.autos[0].auto)}` : nombreVehiculo(f.autos[0].auto)) : '';
-  return `<li class="agenda-fila">
-    <span class="agenda-cuando ${c.clase}">${esc(c.texto)}</span>
+  const a = f.autos[0];
+  const sobre = a ? (a.comoVende ? `Comprador para su ${nombreVehiculo(a.auto)}` : nombreVehiculo(a.auto)) : '';
+  const ultimo = f.ultimo
+    ? `Última charla: ${esc(fmtFecha(f.ultimo.fecha).slice(0, 5))} por ${esc(MEDIOS[f.ultimo.medio] || f.ultimo.medio)}${f.ultimo.nota ? ` — “${esc(f.ultimo.nota)}”` : ''}`
+    : 'Todavía no le escribió nadie.';
+  return `<li class="agenda-fila" data-cuando="${grupo(f.fecha).clave}">
     <div class="agenda-info">
-      <a class="agenda-nombre" href="#/interesado/${esc(i.id)}">${esc(i.nombre || 'Sin nombre')}</a>
-      <div class="agenda-autos">${enlace}</div>
-      <div class="agenda-nota">${f.ultimo ? `Último contacto ${esc(fmtFecha(f.ultimo.fecha).slice(0, 5))} por ${esc(MEDIOS[f.ultimo.medio] || f.ultimo.medio)}${f.ultimo.nota ? `: ${esc(f.ultimo.nota)}` : ''}` : 'Todavía no lo contactaron'}</div>
+      <div class="agenda-quien">
+        <a class="agenda-nombre" href="#/interesado/${esc(i.id)}">${esc(i.nombre || 'Sin nombre')}</a>
+        ${i.telefono ? `<span class="agenda-tel">${esc(i.telefono)}</span>` : '<span class="naranja chico">sin teléfono</span>'}
+      </div>
+      <p class="agenda-porque">${esc(porQue(f))}</p>
+      <div class="agenda-auto">${a ? `${autoHTML(a)}${f.autos.length > 1 ? ` <span class="chico">y ${f.autos.length - 1} auto${f.autos.length > 2 ? 's' : ''} más</span>` : ''}`
+        : `<span class="chico">${esc(queBusca(i))}</span>`}</div>
+      <p class="agenda-nota">${ultimo}</p>
     </div>
     ${i.telefono ? `<a class="btn btn-wa btn-chico" data-contacto="${esc(i.id)}" data-sobre="${esc(sobre)}" target="_blank" rel="noopener"
-      href="${esc(linkWhatsApp(i.telefono, f.mensaje))}">WhatsApp</a>` : '<small class="naranja">sin teléfono</small>'}
+      href="${esc(linkWhatsApp(i.telefono, f.mensaje))}">Escribir por WhatsApp</a>` : ''}
   </li>`;
+}
+
+// Agrupada por dia, lo mas cercano primero
+function listaAgenda(filasAg) {
+  let previo = '';
+  return filasAg.map(f => {
+    const g = grupo(f.fecha);
+    const cab = g.texto !== previo ? `<li class="agenda-grupo ${g.clave}">${esc(g.texto)}</li>` : '';
+    previo = g.texto;
+    return cab + filaAgenda(f);
+  }).join('');
 }
 
 export default function panel(cont) {
@@ -116,7 +144,7 @@ export default function panel(cont) {
                 <option value="mios">Míos y sin asignar</option><option value="todos" ${verTodos ? 'selected' : ''}>De todo el equipo</option></select>` : ''}
             </div>
           </div>
-          ${agenda.length ? `<ul class="agenda">${agenda.slice(0, 15).map(filaAgenda).join('')}</ul>
+          ${agenda.length ? `<ul class="agenda">${listaAgenda(agenda.slice(0, 15))}</ul>
             ${agenda.length > 15 ? `<p class="chico pie-lista">y ${agenda.length - 15} más · <a href="#/interesados/hoy">ver en Interesados</a></p>` : ''}`
             : `<div class="vacio-ok">${icono('ok')}<p><b>Nadie para contactar</b><br><span class="chico">Ni hoy ni en los próximos 7 días.</span></p></div>`}
         </section>
