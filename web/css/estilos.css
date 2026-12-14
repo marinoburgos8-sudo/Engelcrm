@@ -330,6 +330,24 @@ a .dominio { text-decoration: none; }
 @media (max-width: 1100px) { .panel-grilla { grid-template-columns: minmax(0, 1fr); } }
 .panel-lateral .tarjeta { margin-bottom: 20px; }
 .tarjeta-lista { padding-bottom: 8px; }
+.panel-principal { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.agenda-cab { align-items: center; flex-wrap: wrap; }
+.agenda-cab .acciones { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.agenda-cab select { width: auto; min-height: 34px; padding-top: .2rem; padding-bottom: .2rem; }
+.agenda { list-style: none; margin: 0 -22px; padding: 0; }
+.agenda-fila { display: grid; grid-template-columns: 116px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 22px; border-top: 1px solid var(--borde); }
+.agenda-cuando { justify-self: start; font-size: .8rem; font-weight: 600; padding: .15rem .55rem; border-radius: 999px; background: var(--superficie-2); color: var(--texto-2); white-space: nowrap; }
+.agenda-cuando.hoy { background: var(--naranja-fondo); color: var(--naranja); }
+.agenda-cuando.vencido { background: var(--rojo-fondo); color: var(--rojo); }
+.agenda-info { min-width: 0; display: flex; flex-direction: column; gap: .15rem; }
+.agenda-nombre { font-weight: 600; color: var(--texto); }
+.agenda-autos { font-size: .9rem; }
+.agenda-nota { font-size: .82rem; color: var(--texto-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) {
+  .agenda-fila { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; }
+  .agenda-cuando { grid-column: 1 / -1; }
+  .agenda-nota { white-space: normal; }
+}
 .tareas { list-style: none; margin: 0 -22px; padding: 0; }
 .tarea { display: grid; grid-template-columns: 132px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 22px;
   border-top: 1px solid var(--borde); text-decoration: none; color: var(--texto); }

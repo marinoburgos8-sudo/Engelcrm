@@ -73,7 +73,8 @@ export default function interesados(cont, [estado] = []) {
         }
       })
       .filter(i => !t || normTexto(`${i.nombre} ${i.telefono} ${i.email} ${textoBusqueda(i)} ${textoOferta(i)} ${i.notas}`).includes(t))
-      .sort((a, b) => (a.creado < b.creado ? 1 : -1));
+      // Por cercania: primero la fecha de contacto mas proxima (las vencidas arriba); sin fecha, al final
+      .sort((a, b) => (a.proximo_contacto || '9999').localeCompare(b.proximo_contacto || '9999') || (a.creado < b.creado ? 1 : -1));
     if (!is.length) {
       lista.innerHTML = `<p class="vacio">${filas('interesados').length ? 'No hay interesados con ese filtro.' : 'Todavía no hay interesados. Tocá "+ Nuevo interesado".'}</p>`;
       return;

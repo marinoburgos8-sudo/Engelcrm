@@ -324,12 +324,43 @@ async function correr(viewport) {
   const db = await page.evaluate(() => JSON.parse(localStorage.getItem('engel-demo-db')).oportunidades);
   assert.ok(db.length === 2 && db.every(o => o.avisado && o.avisado_a), 'queda guardado cuándo se le mostró al vendedor');
   await enMenu('Panel');
-  await page.waitForSelector('.tarea:has-text("Oportunidad")');
-  assert.match(await page.locator('.tarea:has-text("Oportunidad")').first().getAttribute('href'), /^#\/interesado\/[^/]+$/, 'la oportunidad lleva al perfil del cliente');
+  // A quien contactar: la persona, el auto enlazado y el WhatsApp listo
+  await page.waitForSelector('#agenda .agenda-fila:has-text("Carlos Pérez")');
+  const filaCarlos = page.locator('#agenda .agenda-fila:has-text("Carlos Pérez")');
+  assert.equal((await filaCarlos.locator('.agenda-cuando').textContent()).trim(), 'Hoy', 'una oportunidad nueva se contacta hoy');
+  assert.match(await filaCarlos.locator('.agenda-autos').textContent(), /Corolla/, 'muestra con qué auto está enlazado');
+  assert.match(await filaCarlos.locator('a.btn-wa').getAttribute('href'), /wa\.me\/5491167890123/);
+  assert.match(await filaCarlos.locator('.agenda-nombre').getAttribute('href'), /^#\/interesado\/[^/]+$/, 'lleva al perfil del cliente');
+  // Orden por cercanía: un contacto vencido va arriba de los de hoy y los de mañana al final
+  await page.evaluate(([ayer, manana]) => {
+    const d = JSON.parse(localStorage.getItem('engel-demo-db'));
+    const base = { tipo: 'compra', estado: 'nuevo', creado: new Date().toISOString(), vendedor_id: null, telefono: '1144445555' };
+    d.interesados.push({ ...base, id: 'ag-1', nombre: 'Zulema Vencida', proximo_contacto: ayer },
+      { ...base, id: 'ag-2', nombre: 'Abel Mañana', proximo_contacto: manana });
+    localStorage.setItem('engel-demo-db', JSON.stringify(d));
+  }, [iso(enDias(-1)), iso(enDias(1))]);
+  await page.reload();
+  await page.waitForSelector('#agenda .agenda-fila:has-text("Abel Mañana")');
+  const orden = (await page.locator('#agenda .agenda-nombre').allTextContents()).map(t => t.trim());
+  assert.deepEqual(orden.filter(n => ['Zulema Vencida', 'Carlos Pérez', 'Abel Mañana'].includes(n)), ['Zulema Vencida', 'Carlos Pérez', 'Abel Mañana'], `orden: ${orden.join(', ')}`);
+  assert.match(await page.locator('#agenda .agenda-fila:has-text("Zulema") .agenda-cuando').textContent(), /^Vencido/);
+  assert.equal((await page.locator('#agenda .agenda-fila:has-text("Abel") .agenda-cuando').textContent()).trim(), 'Mañana');
+  await page.goto(`${BASE}/index.html?demo#/interesados`);
+  await page.waitForSelector('#lista a:has-text("Zulema Vencida")');
+  const ordenI = (await page.locator('#lista a:has-text("Zulema Vencida"), #lista a:has-text("Abel Mañana")').allTextContents()).map(t => t.trim());
+  assert.deepEqual(ordenI, ['Zulema Vencida', 'Abel Mañana'], 'Interesados: la fecha más cercana primero');
+  await page.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('engel-demo-db'));
+    d.interesados = d.interesados.filter(i => !i.id.startsWith('ag-'));
+    localStorage.setItem('engel-demo-db', JSON.stringify(d));
+  });
+  await page.reload();
+  await enMenu('Panel');
+  await page.waitForSelector('#agenda .agenda-fila:has-text("Carlos Pérez")');
   for (const href of ['#/ventas/activas', '#/oportunidades/nueva/mias', '#/vehiculos/stock', '#/interesados/activos']) {
     assert.equal(await page.locator(`.stats a[href="${href}"]`).count(), 1, `el resumen tiene ${href}`);
   }
-  await page.click('.tarea:has-text("Oportunidad")');
+  await page.click('#agenda .agenda-fila:has-text("Carlos Pérez") .agenda-nombre');
   await page.waitForURL(/#\/interesado\//);
   await page.waitForSelector('#app a.volver[href="#/interesados"]');
   await enMenu('Panel');
