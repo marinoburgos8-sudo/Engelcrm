@@ -758,6 +758,7 @@ function itemDeArchivo(nombre) {
   if (/cedula|tarjeta verde|tarjeta azul/.test(n)) return 'cedula';
   if (/\bvtv\b|\brto\b|revision tecnica|verificacion tecnica/.test(n)) return 'vtv';
   if (/verificac|policial|formulario 12|\bf ?12\b|grabado/.test(n)) return 'verificacion';
+  if (/peritaje|pericia|pericial|perito/.test(n)) return 'peritaje';
   if (/multa|infracc|\bsuat\b/.test(n)) return 'multas';
   if (/informe|certificado de dominio|historial de dominio|dominio historico/.test(n)) return 'informe_dominio';
   if (/patente|rentas|arba|agip|impuesto automotor|libre deuda/.test(n)) return 'patentes';

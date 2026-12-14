@@ -39,6 +39,7 @@ export const DOC_ITEMS = {
   cedula: 'Cédula',
   verificacion: 'Verificación policial',
   vtv: 'VTV',
+  peritaje: 'Peritaje',
 };
 export const DOC_ESTADOS = {
   faltante: 'Faltante', pedido: 'Pedido', en_proceso: 'En proceso', listo: 'Listo', no_aplica: 'No aplica',

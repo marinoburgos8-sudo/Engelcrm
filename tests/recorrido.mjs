@@ -146,6 +146,9 @@ async function correr(viewport) {
   paso = 'papeles';
   await page.click('.pestanas a:has-text("Papeles")');
   await page.selectOption('.doc[data-item=titulo] [data-doc=estado]', 'listo');
+  // Peritaje: papel propio, con su archivo nombrado "Peritaje DOMINIO"
+  await page.setInputFiles('.doc[data-item=peritaje] [data-subir]', { name: 'informe del perito.pdf', mimeType: 'application/pdf', buffer: PDF });
+  await page.waitForSelector('.doc[data-item=peritaje] .adjunto:has-text("Peritaje AB123CD.pdf")', { timeout: 5000 });
   await page.setInputFiles('.doc[data-item=f08] [data-subir]', { name: 'formulario 08.pdf', mimeType: 'application/pdf', buffer: PDF });
   await page.waitForSelector('.doc[data-item=f08] .adjunto:has-text("Formulario 08 AB123CD.pdf")', { timeout: 5000 });
   // Escanear con la camara: detecta la hoja, se corrige una esquina y queda un PDF en el papel
