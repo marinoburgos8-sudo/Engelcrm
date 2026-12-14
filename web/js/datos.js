@@ -36,7 +36,10 @@ export const config = clave => tablas.config.find(c => c.clave === clave)?.valor
 
 export function alCambiar(fn) { oyentes.add(fn); return () => oyentes.delete(fn); }
 export function alEstado(fn) { estadoOyentes.add(fn); fn(estado()); return () => estadoOyentes.delete(fn); }
-function emitir(t, origen) { for (const fn of oyentes) fn(t, origen); }
+// Sube con cada cambio de datos: sirve para no recalcular lo que no cambio
+let version = 0;
+export const versionDatos = () => version;
+function emitir(t, origen) { version++; for (const fn of oyentes) fn(t, origen); }
 function emitirEstado(extra) { const e = { ...estado(), ...extra }; for (const fn of estadoOyentes) fn(e); }
 export function estado() { return { pendientes: cola.length, sinConexion: espera > 0 }; }
 export const hayPendientes = () => cola.length > 0;

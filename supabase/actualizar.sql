@@ -282,10 +282,11 @@ language plpgsql as $$
 begin
   if tg_op = 'UPDATE' then
     new.avisado := coalesce(old.avisado, case when new.avisado is not null then now() end);
-    new.avisado_a := case when old.avisado is not null then old.avisado_a else new.avisado_a end;
+    new.avisado_a := case when old.avisado is not null then old.avisado_a else coalesce(auth.uid(), new.avisado_a) end;
     new.contactado := coalesce(old.contactado, case when new.estado <> 'nueva' then now() end);
   else
     new.avisado := case when new.avisado is not null then now() end;
+    if new.avisado is not null then new.avisado_a := coalesce(auth.uid(), new.avisado_a); end if;
     new.contactado := case when new.estado <> 'nueva' then now() end;
   end if;
   if new.avisado is null then new.avisado_a := null; end if;
@@ -475,6 +476,31 @@ begin
   foreach t in array array['miembros','vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','config','oportunidades','proveedores','contactos'] loop
     execute format('drop trigger if exists auditar on public.%I', t);
     execute format('create trigger auditar after insert or update or delete on public.%I for each row execute function public.auditar()', t);
+  end loop;
+end $$;
+
+-- v13: "quien lo hizo" lo pone siempre la base (la sesion que guarda), y despues
+-- no se cambia. Asi la actividad de cada persona (Equipo, historial) no se puede
+-- atribuir a otro.
+create or replace function public.fijar_autor() returns trigger
+language plpgsql as $$
+begin
+  if tg_op = 'INSERT' then
+    if auth.uid() is not null then new.creado_por := auth.uid(); end if;
+  else
+    new.creado_por := old.creado_por;
+  end if;
+  return new;
+end $$;
+
+do $$
+declare t text;
+begin
+  for t in select c.table_name from information_schema.columns c
+           join information_schema.tables x on x.table_schema = c.table_schema and x.table_name = c.table_name and x.table_type = 'BASE TABLE'
+           where c.table_schema = 'public' and c.column_name = 'creado_por' loop
+    execute format('drop trigger if exists autor on public.%I', t);
+    execute format('create trigger autor before insert or update on public.%I for each row execute function public.fijar_autor()', t);
   end loop;
 end $$;
 
@@ -793,7 +819,7 @@ begin
 end $$;
 
 create or replace function public.version_esquema() returns int
-language sql immutable as $$ select 12 $$;
+language sql immutable as $$ select 13 $$;
 
 revoke all on function public.catalogo_publico() from public;
 revoke all on function public.catalogo_config() from public;

@@ -722,3 +722,30 @@ main > h1 + p.chico, .cabecera + p.chico { margin-top: -8px; margin-bottom: 20px
 .op-pie .fecha-larga { display: none; } /* la fecha ya se lee en la cabecera de la tarjeta */
 .tabla [data-campo=nombre] { min-width: 150px; }
 .tabla select[data-campo=rol] { min-width: 140px; }
+
+/* Equipo: actividad de cada persona */
+.tabla-equipo tbody tr { cursor: pointer; }
+.tabla-equipo tbody tr:hover td, .tabla-equipo tr.elegida td { background: var(--superficie-2); }
+.act-cab { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+.act-cab h2 { margin: 0; }
+.act-cab small { color: var(--texto-3); }
+.act-avatar { flex: 0 0 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-weight: 600;
+  background: var(--azul-fondo); color: var(--azul); border: 1px solid var(--azul-borde); }
+.act-dia h4 { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--texto-3); margin: 1rem 0 .4rem; }
+.act-lista { list-style: none; margin: 0; padding: 0; border-left: 2px solid var(--borde); }
+.act-evento { display: grid; grid-template-columns: 3.2rem auto 1fr; gap: .6rem; align-items: start; padding: .45rem 0 .45rem .8rem; font-size: .92rem; }
+.act-hora { color: var(--texto-3); font-variant-numeric: tabular-nums; font-size: .82rem; padding-top: .1rem; }
+.act-texto { min-width: 0; overflow-wrap: anywhere; }
+.act-texto small { color: var(--texto-3); }
+.act-nota { margin-top: .2rem; color: var(--texto-2, var(--texto)); font-style: italic; }
+.act-nota.vacia { color: var(--naranja); font-style: normal; font-size: .85rem; }
+.act-pendiente { margin-top: 1rem; border-top: 1px solid var(--borde); padding-top: .8rem; }
+.act-pendiente summary { cursor: pointer; font-weight: 600; font-size: .92rem; }
+.act-pendiente .lista-sup { margin-top: .6rem; }
+@media (max-width: 600px) {
+  .act-evento { grid-template-columns: auto 1fr; }
+  .act-hora { grid-column: 1 / -1; padding: 0; }
+}
+.tabla-equipo { margin-bottom: 0; }
+.tabla-cont:has(.tabla-equipo) { margin-bottom: 20px; }
+.act-persona + .act-persona { margin-top: 20px; }

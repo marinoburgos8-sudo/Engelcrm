@@ -107,10 +107,11 @@ begin
   assert (select avisado = a and contactado = c and avisado_a = '00000000-0000-0000-0000-00000000000b' from oportunidades),
     'el aviso y el contacto no se pueden borrar ni cambiar';
 end $$;
--- v10: historial de contactos
-insert into contactos (interesado_id, nota) values ('30000000-0000-0000-0000-000000000002', 'Lo viene a ver el sábado');
+-- v10: historial de contactos (v13: el autor lo pone la base, no se puede falsear)
+insert into contactos (interesado_id, nota, creado_por) values ('30000000-0000-0000-0000-000000000002', 'Lo viene a ver el sábado', '00000000-0000-0000-0000-00000000000a');
+update contactos set creado_por = '00000000-0000-0000-0000-00000000000a';
 do $$ begin
-  assert (select creado_por from contactos) = '00000000-0000-0000-0000-00000000000b', 'queda quién lo anotó';
+  assert (select creado_por from contactos) = '00000000-0000-0000-0000-00000000000b', 'queda quién lo anotó, aunque se mande otro';
   assert (select medio from contactos) = 'whatsapp';
   begin
     insert into contactos (interesado_id, medio) values ('30000000-0000-0000-0000-000000000002', 'paloma');
@@ -238,7 +239,7 @@ do $$ begin
   end;
   assert jsonb_array_length(catalogo_publico()) = 2, 'anon ve el catalogo';
   assert catalogo_config()->>'nombre' is not null, 'anon ve el nombre de la concesionaria';
-  assert version_esquema() = 12;
+  assert version_esquema() = 13;
 end $$;
 
 -- Tarea diaria (salud.yml, conexion directa como dueño de la base): fecha de entrega pasada -> entregado; la de hoy sigue igual

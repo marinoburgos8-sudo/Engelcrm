@@ -865,9 +865,10 @@ async function correr(viewport) {
   assert.deepEqual((await leerDb()).miembros.find(m => m.email === 'demo@engel.local').sigue, ['00000000-0000-4000-8000-0000000000b2']);
   await page.waitForFunction(() => !document.querySelector('#menu-equipo').hidden);
   await page.goto(`${BASE}/index.html?demo#/equipo`);
-  await page.waitForSelector('.sup-persona:has-text("Juan Vendedor")');
-  const textoEquipo = await page.textContent('.sup-persona');
-  assert.match(textoEquipo, /Para hacer\s*Contactar \(del \d\d\/\d\d\/\d{4}\)\s*Cliente de Juan/);
+  await page.waitForSelector('.act-persona:has-text("Juan Vendedor")');
+  const textoEquipo = await page.textContent('.act-persona');
+  assert.match(textoEquipo, /No hay actividad en este período/);
+  assert.match(textoEquipo, /Lo que tiene para hacer \(1 para hoy\)\s*Del \d\d\/\d\d\/\d{4}\s*Contactar a Cliente de Juan/);
   assert.doesNotMatch(textoEquipo, /hizo su trabajo|atrasad|supervis/i, 'sin lenguaje de control');
   // Juan anota un contacto: llega el aviso y aparece en "Lo que hizo"
   await page.evaluate(async () => {
@@ -876,7 +877,13 @@ async function correr(viewport) {
       medio: 'llamada', sobre: '', nota: 'Pasa el lunes', creado_por: '00000000-0000-4000-8000-0000000000b2', creado: new Date().toISOString() });
   });
   await page.waitForSelector('.aviso:has-text("Juan Vendedor contactó a Cliente de Juan (Llamada)")');
-  await page.waitForSelector('.sup-persona .lista-sup li:has-text("Pasa el lunes")');
+  await page.waitForSelector('.act-persona .act-evento:has-text("Contactó a Cliente de Juan por Llamada"):has-text("Pasa el lunes")');
+  assert.match(await page.textContent('.act-persona .act-dia h4'), /^Hoy$/);
+  assert.deepEqual((await page.locator('.tabla-equipo tr:has-text("Juan Vendedor") td').allTextContents()).map(t => t.trim()), ['Juan Vendedor', '1', '0', '0', '0']);
+  // Tocar a una persona en el resumen muestra solo a esa persona
+  await page.click('.tabla-equipo tr:has-text("Juan Vendedor")');
+  await page.waitForSelector('.tabla-equipo tr.elegida');
+  assert.equal(await page.inputValue('#eq-quien'), '00000000-0000-4000-8000-0000000000b2');
 
   paso = 'mi cuenta: seguridad';
   await page.goto(`${BASE}/index.html?demo#/cuenta`);

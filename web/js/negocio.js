@@ -1,5 +1,5 @@
 // Reglas del negocio que usan varias pantallas.
-import { filas, porId, config, guardar } from './datos.js';
+import { filas, porId, config, guardar, versionDatos } from './datos.js';
 import { DOC_ITEMS, INTERESADO_ACTIVOS, TIPOS, compararTipo, familiaTipo } from './constantes.js';
 import { fmtDominio, fmtKm, fmtPlata, normTexto, normDominio, esc, hoy, diaLocal, diasEntre } from './util.js';
 import { clave, marcaCanonica, marcaEnTexto, separarModelo, esFamilia, marcaPorModelo, tipoPorModelo } from './marcas.js';
@@ -247,7 +247,14 @@ export function armarOportunidad(c, { vehiculo, oferente }) {
   return { clave, comprador: c, vehiculo, oferente, estado: fila?.estado || 'nueva', notas: fila?.notas || '', fila, ev };
 }
 // de: 'propios' (stock propio y consigna + particulares que venden), 'proveedores' (solo autos de proveedores) o 'todas'
+// Se recalcula solo si cambiaron los datos (la usan el menu, el panel, las listas y los avisos)
+const memoOps = { version: -1, porDe: {} };
 export function oportunidades({ de = 'propios' } = {}) {
+  if (memoOps.version !== versionDatos()) { memoOps.version = versionDatos(); memoOps.porDe = {}; }
+  memoOps.porDe[de] ||= calcularOportunidades(de);
+  return [...memoOps.porDe[de]];
+}
+function calcularOportunidades(de) {
   const lista = [];
   const stock = filas('vehiculos').filter(v => enStock(v) && (de === 'todas' || (de === 'proveedores') === esDeProveedor(v)));
   const oferentes = de === 'proveedores' ? [] : filas('interesados').filter(oferenteActivo);

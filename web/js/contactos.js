@@ -2,6 +2,7 @@
 import { filas, guardar, porId } from './datos.js';
 import { oportunidades, guardarOportunidad, interesadoActivo } from './negocio.js';
 import { hoy, uuid, aviso } from './util.js';
+import { app } from './estado-app.js';
 
 export const MEDIOS = { whatsapp: 'WhatsApp', llamada: 'Llamada', visita: 'Visita al salón', email: 'Email', otro: 'Otro', descarte: 'Descartado' };
 
@@ -16,7 +17,7 @@ export const yaContactadoPor = (interesadoId, sobre) => filas('contactos').some(
 
 export function registrarContacto({ interesadoId, medio = 'whatsapp', sobre = '', nota = '', fecha = hoy() }) {
   const id = uuid();
-  guardar('contactos', { id, interesado_id: interesadoId, fecha, medio, sobre, nota, creado: new Date().toISOString() });
+  guardar('contactos', { id, interesado_id: interesadoId, fecha, medio, sobre, nota, creado: new Date().toISOString(), creado_por: app.usuario?.userId });
   const i = porId('interesados', interesadoId);
   const cambios = {};
   if (i?.estado === 'nuevo') cambios.estado = 'contactado';
@@ -43,7 +44,7 @@ const opsDe = id => oportunidades({ de: 'todas' }).filter(op => op.comprador.id 
 export function descartarInteresado(id, motivo = '') {
   for (const op of opsDe(id)) if (op.estado !== 'concretada' && op.estado !== 'descartada') guardarOportunidad(op.clave, { estado: 'descartada' });
   guardar('interesados', { id, descartado: new Date().toISOString() });
-  guardar('contactos', { id: uuid(), interesado_id: id, fecha: hoy(), medio: 'descarte', sobre: '', nota: motivo, creado: new Date().toISOString() });
+  guardar('contactos', { id: uuid(), interesado_id: id, fecha: hoy(), medio: 'descarte', sobre: '', nota: motivo, creado: new Date().toISOString(), creado_por: app.usuario?.userId });
 }
 export const reactivarInteresado = id => guardar('interesados', { id, descartado: null });
 
