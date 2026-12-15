@@ -366,7 +366,9 @@ a .dominio { text-decoration: none; }
 .agenda-nota { margin: 0; font-size: .82rem; color: var(--texto-3); }
 @media (max-width: 640px) {
   .agenda-fila { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .agenda-fila .btn-wa { justify-self: start; }
+  .agenda-fila .btn-wa { justify-self: stretch; min-height: 40px; }
+  .agenda-cab select { flex: 1 1 auto; }
+  .agenda-cab .acciones { width: 100%; }
 }
 .tareas { list-style: none; margin: 0 -22px; padding: 0; }
 .tarea { display: grid; grid-template-columns: 132px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 22px;
@@ -624,19 +626,33 @@ main > h1 + p.chico, .cabecera + p.chico { margin-top: -8px; margin-bottom: 20px
 .btn-wa-suave:hover { background: var(--verde-fondo); border-color: var(--wa); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .btn-wa-suave { color: var(--verde); } }
 /* Lista de interesados */
-.fila-persona { align-items: flex-start !important; }
+.lista-filas li.fila-persona { display: grid; grid-template-columns: minmax(0, 1fr) 236px; gap: 10px 20px; align-items: start; }
+.persona-info { min-width: 0; }
 .persona-cab { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .persona-nombre { font-size: .98rem; }
 .persona-busca { margin-top: .2rem; color: var(--texto-2); font-size: .92rem; }
-.persona-meta { margin-top: .15rem; color: var(--texto-3); font-size: .84rem; }
-.persona-acc { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; justify-content: flex-end; }
-/* Fecha para volver a contactar: bien visible en la lista */
+.persona-meta { margin-top: .2rem; color: var(--texto-3); font-size: .84rem; }
+.persona-lado { display: flex; flex-direction: column; gap: 8px; }
+.persona-lado .chip-contacto { width: 100%; }
+.persona-acc { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.persona-coinc { font-size: .84rem; font-weight: 600; color: var(--verde); text-decoration: none; }
+.persona-coinc:hover { text-decoration: underline; }
+.persona-coinc.sin { color: var(--texto-3); font-weight: 500; }
+@media (max-width: 640px) {
+  .lista-filas li.fila-persona { grid-template-columns: minmax(0, 1fr); }
+  .persona-lado { flex-direction: row; align-items: center; flex-wrap: wrap; padding-top: 2px; }
+  .persona-lado .chip-contacto { width: auto; flex: 1 1 150px; }
+  .persona-acc { flex: 1 1 150px; }
+}
 .chip-contacto { display: inline-flex; align-items: center; gap: .5rem; padding: .35rem .75rem .35rem .6rem; border-radius: var(--radio-sm);
   border: 1px solid var(--azul-borde); background: var(--azul-fondo); color: var(--azul); font-weight: 600; font-size: .98rem; line-height: 1.15; white-space: nowrap; }
 .chip-contacto .ic { width: 18px; height: 18px; flex: none; }
 .chip-contacto small { display: block; font-size: .7rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: inherit; opacity: .8; }
 .chip-contacto.hoy { border-color: var(--naranja-borde); background: var(--naranja-fondo); color: var(--naranja); }
 .chip-contacto.vencido { border-color: var(--rojo-borde); background: var(--rojo-fondo); color: var(--rojo); }
+.chip-contacto.sin-fecha { border-style: dashed; border-color: var(--borde-fuerte); background: transparent; color: var(--texto-3); font-weight: 500; }
+a.chip-contacto { text-decoration: none; }
+a.chip-contacto:hover { filter: brightness(.97); }
 .insignia.violeta, .etiqueta-violeta { background: #f4f0ff; color: #5925dc; border-color: #d9d6fe; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .insignia.violeta { background: #2c2a45; color: #c4b8ff; border-color: #4c4277; } }
 /* Infracciones */

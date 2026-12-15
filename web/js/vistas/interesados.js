@@ -88,18 +88,24 @@ export default function interesados(cont, [estado] = []) {
       const cuando = fecha ? cuandoContactar(fecha) : null;
       const meta = [i.descartado && !volvio(i) ? `Descartado el ${fmtFecha(i.descartado.slice(0, 10))}` : estadoInteresado(i), ORIGENES[i.origen] || i.origen].filter(Boolean);
       const u = ultimoContacto(i.id);
+      const ultimo = u ? `Último contacto ${fmtFecha(u.fecha).slice(0, 5)}${u.nota ? `: “${u.nota}”` : ` por ${MEDIOS[u.medio] || u.medio}`}` : '';
+      // Fecha para contactar: siempre en el mismo lugar; si no tiene, se ofrece agendarla
+      const chipFecha = cuando
+        ? `<a class="chip-contacto ${cuando.clave}" href="#/interesado/${esc(i.id)}" title="Fecha para volver a contactar">${icono('calendario')}<span><small>Contactar</small>${esc(cuando.texto)}</span></a>`
+        : interesadoActivo(i) ? `<a class="chip-contacto sin-fecha" href="#/interesado/${esc(i.id)}">${icono('calendario')}<span><small>Sin fecha</small>Agendar</span></a>` : '';
       return `<li class="fila-persona">
-        <div class="crece">
+        <div class="persona-info">
           <div class="persona-cab"><a class="persona-nombre" href="#/interesado/${i.id}">${esc(i.nombre || 'Sin nombre')}</a>
             ${insignia(vende ? 'Vende' : 'Compra', vende ? 'violeta' : 'stock')}${volvio(i) ? insignia('Volvió: coincidencia nueva', 'pendiente') : ''}</div>
           <div class="persona-busca">${vende ? `Ofrece: ${esc(textoOferta(i))}` : `Busca: ${esc(textoBusqueda(i))}`}</div>
-          <div class="persona-meta">${meta.map(esc).join(' · ')}</div>
-          ${u ? `<div class="persona-meta">Último contacto: ${esc(fmtFecha(u.fecha))} · ${esc(u.nota || MEDIOS[u.medio] || '')}</div>` : ''}
+          <div class="persona-meta">${[...meta, ultimo].filter(Boolean).map(esc).join(' · ')}</div>
         </div>
-        <div class="persona-acc">
-          ${cuando ? `<span class="chip-contacto ${cuando.clave}" title="Fecha para volver a contactar">${icono('calendario')}<span><small>Contactar</small>${esc(cuando.texto)}</span></span>` : ''}
-          ${n ? insignia(`${n} coincidencia${n > 1 ? 's' : ''}`, 'bueno') : ''}
-          ${i.telefono ? `<a class="btn btn-chico btn-wa-suave" data-contacto="${esc(i.id)}" href="${esc(linkWhatsApp(i.telefono))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+        <div class="persona-lado">
+          ${chipFecha}
+          <div class="persona-acc">
+            ${n ? `<a class="persona-coinc" href="#/interesado/${esc(i.id)}">${n} coincidencia${n > 1 ? 's' : ''}</a>` : '<span class="persona-coinc sin">Sin coincidencias</span>'}
+            ${i.telefono ? `<a class="btn btn-chico btn-wa-suave" data-contacto="${esc(i.id)}" href="${esc(linkWhatsApp(i.telefono))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+          </div>
         </div>
       </li>`;
     }).join('')}</ul></div>`;
