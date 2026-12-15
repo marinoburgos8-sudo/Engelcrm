@@ -4,7 +4,34 @@ import { filas } from './datos.js';
 import { oportunidades, autoDeOportunidad, nombreVehiculo, textoParaInteresado, textoSeguimiento, textoParaQuienVende,
   textoSeguimientoQuienVende, textoBusqueda, textoOferta, esOferente } from './negocio.js';
 import { filtroVisibles, ultimoContacto, yaContactadoPor } from './contactos.js';
-import { hoy, sumarDias } from './util.js';
+import { hoy, sumarDias, diasHasta, fmtFecha, DIAS_SEMANA } from './util.js';
+
+// Fecha mas cercana para volver a contactar a cada persona: la de su ficha o la de alguna
+// de sus combinaciones pendientes (Map id -> 'aaaa-mm-dd')
+export function fechasDeContacto() {
+  const m = new Map();
+  const poner = (id, f) => { if (f && (!m.has(id) || f < m.get(id))) m.set(id, f); };
+  for (const i of filas('interesados')) poner(i.id, i.proximo_contacto);
+  for (const op of oportunidades({ de: 'todas' })) {
+    if (!['nueva', 'contactado', 'negociando'].includes(op.estado) || !op.fila?.proximo_contacto) continue;
+    poner(op.comprador.id, op.fila.proximo_contacto);
+    if (op.oferente) poner(op.oferente.id, op.fila.proximo_contacto);
+  }
+  return m;
+}
+
+// Como se dice la fecha: atrasado, hoy, mañana o el dia
+export function cuandoContactar(fecha) {
+  const d = diasHasta(fecha);
+  // Otro año: se aclara (15/02/27)
+  const corta = fecha.slice(0, 4) === hoy().slice(0, 4) ? fmtFecha(fecha).slice(0, 5) : `${fmtFecha(fecha).slice(0, 6)}${fecha.slice(2, 4)}`;
+  if (d < 0) return { clave: 'vencido', texto: `Atrasado · ${corta}` };
+  if (d === 0) return { clave: 'hoy', texto: 'Hoy' };
+  if (d === 1) return { clave: 'manana', texto: 'Mañana' };
+  const [a, mm, dd] = fecha.split('-').map(Number);
+  const dia = DIAS_SEMANA[new Date(a, mm - 1, dd).getDay()];
+  return { clave: 'futuro', texto: `${dia.charAt(0).toUpperCase()}${dia.slice(1, 3)} ${corta}` };
+}
 
 // diasAdelante: cuantos dias para adelante se muestran (los vencidos se muestran siempre)
 export function agendaDe(userId, { diasAdelante = 7, todos = false } = {}) {
@@ -24,24 +51,26 @@ export function agendaDe(userId, { diasAdelante = 7, todos = false } = {}) {
     f.fecha = i.proximo_contacto;
     f.motivo = 'agendado';
   }
-  // 2) Combinaciones pendientes: dicen con que auto esta enlazado; las nuevas hay que contactarlas hoy
+  // 2) Combinaciones pendientes: dicen con que auto esta enlazado. Las nuevas se contactan hoy;
+  //    las que tienen su propia fecha ("volver a contactar por esta combinacion"), ese dia.
   for (const op of oportunidades({ de: 'todas' })) {
     if (!['nueva', 'contactado', 'negociando'].includes(op.estado)) continue;
     const auto = autoDeOportunidad(op);
+    const nueva = op.estado === 'nueva';
+    const fechaOp = op.fila?.proximo_contacto && op.fila.proximo_contacto <= hasta ? op.fila.proximo_contacto : null;
     for (const [p, comoVende] of [[op.comprador, false], [op.oferente, true]]) {
       if (!p || !visible(p) || !mio(p)) continue;
-      const nueva = op.estado === 'nueva';
-      if (!nueva && !filas_.has(p.id)) continue; // ya contactada y sin fecha agendada: no hace falta mostrarla
+      if (!nueva && !fechaOp && !filas_.has(p.id)) continue; // ya contactada y sin fecha: no hace falta mostrarla
       const f = fila(p);
-      f.autos.push({ auto, vehiculo: op.vehiculo, nueva, comoVende });
-      if (nueva) {
-        f.nuevas++;
-        if (!f.fecha || f.fecha > hoyIso) { f.fecha = hoyIso; f.motivo = 'oportunidad'; }
-      }
+      const cuando = nueva ? hoyIso : fechaOp;
+      f.autos.push({ auto, vehiculo: op.vehiculo, nueva, comoVende, clave: op.clave, fecha: cuando, notas: op.notas });
+      if (nueva) f.nuevas++;
+      if (cuando && (!f.fecha || cuando < f.fecha)) { f.fecha = cuando; f.motivo = nueva ? 'oportunidad' : 'combinacion'; }
     }
   }
   return [...filas_.values()].filter(f => f.fecha)
-    .map(f => { f.autos.sort((x, y) => y.nueva - x.nueva); return f; })
+    // Primero el auto que marca la fecha de la fila, despues las oportunidades nuevas
+    .map(f => { const peso = x => (x.fecha === f.fecha ? 0 : x.nueva ? 1 : 2); f.autos.sort((x, y) => peso(x) - peso(y)); return f; })
     .map(f => ({ ...f, ultimo: ultimoContacto(f.persona.id), mensaje: mensajePara(f) }))
     .sort((a, b) => a.fecha.localeCompare(b.fecha) || b.nuevas - a.nuevas || (a.persona.nombre || '').localeCompare(b.persona.nombre || ''));
 }

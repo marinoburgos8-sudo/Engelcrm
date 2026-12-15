@@ -5,7 +5,7 @@ import { iniciarDatos, cargarTodo, alCambiar, alEstado, cambioRemoto, filas, hay
 import { app } from './estado-app.js';
 import { ESQUEMA_REQUERIDO } from './config.js';
 import { $, $$, esc } from './util.js';
-import { ventasParaEntregar, oportunidades as calcularOportunidades, esMia } from './negocio.js';
+import { ventasParaEntregar, oportunidades as calcularOportunidades, esMia, cumplirFechaOportunidad } from './negocio.js';
 import { hoy } from './util.js';
 import { crearAvisador } from './avisos-oportunidades.js';
 import { anotarWhatsApp, filtroVisibles } from './contactos.js';
@@ -58,7 +58,10 @@ document.addEventListener('click', e => { if (e.target.closest('[data-recargar]'
 // Todo WhatsApp a un interesado queda anotado en su historial de contactos
 document.addEventListener('click', e => {
   const a = e.target.closest('[data-contacto]');
-  if (a) anotarWhatsApp(a.dataset.contacto, a.dataset.sobre || '');
+  if (!a) return;
+  anotarWhatsApp(a.dataset.contacto, a.dataset.sobre || '');
+  const clave = a.dataset.opClave || a.closest('.oportunidad[data-clave]')?.dataset.clave;
+  if (clave) cumplirFechaOportunidad(clave);
 });
 
 async function arrancar() {

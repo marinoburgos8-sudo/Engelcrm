@@ -3,7 +3,6 @@ import { buscar } from './datos.js';
 import { etiquetaHTML } from './negocio.js';
 import { icono } from './iconos.js';
 import { esc, linkWhatsApp, debounce, fmtKm, fmtPlata, fmtFecha, diasHasta, aviso, $$ } from './util.js';
-import { guardar } from './datos.js';
 import { ultimoContacto, yaContactadoPor, contactosDe, MEDIOS } from './contactos.js';
 import { OPORTUNIDAD_ESTADOS } from './constantes.js';
 import {
@@ -25,11 +24,11 @@ function botonWA(tel, texto, etiqueta, contacto = null) {
   return `<a class="btn btn-wa btn-chico" data-wa${anotar} target="_blank" rel="noopener" href="${esc(linkWhatsApp(tel, texto))}">${esc(etiqueta)}</a>`;
 }
 
-// Cuando hay que volver a contactar al comprador (se ve sin entrar a su ficha)
-function chipProximo(c) {
-  if (!c.proximo_contacto) return '';
-  const d = diasHasta(c.proximo_contacto);
-  const texto = d < 0 ? `Contactar: vencido desde el ${fmtFecha(c.proximo_contacto)}` : d === 0 ? 'Contactar: hoy' : `Contactar el ${fmtFecha(c.proximo_contacto)}`;
+// Cuando hay que volver a contactar por esta combinacion (se ve sin entrar a ninguna ficha)
+function chipProximo(fecha) {
+  if (!fecha) return '';
+  const d = diasHasta(fecha);
+  const texto = d < 0 ? `Contactar: atrasado desde el ${fmtFecha(fecha)}` : d === 0 ? 'Contactar: hoy' : `Contactar el ${fmtFecha(fecha)}`;
   return insignia(texto, d < 0 ? 'impaga' : d === 0 ? 'pendiente' : 'contactado');
 }
 
@@ -111,7 +110,7 @@ export function tarjetaOportunidad(op) {
         ${insignia(op.estado === 'nueva' ? 'Nueva' : OPORTUNIDAD_ESTADOS[op.estado], `op-e-${op.estado}`)}
         ${resumenCoincidencia(op.ev)}
       </div>
-      <div class="op-cab-der">${chipProximo(c)}
+      <div class="op-cab-der">${chipProximo(op.fila?.proximo_contacto)}
         ${resp.length ? `<small>Responsable: ${esc(resp.join(' y '))}</small>` : '<small>Sin responsable asignado</small>'}</div>
     </div>
     <div class="op-cuerpo" title="${esc(historialTitulo(op))}">
@@ -122,7 +121,7 @@ export function tarjetaOportunidad(op) {
     <div class="op-pie">
       <div class="campo"><label>Estado</label><select data-op="estado">${Object.entries(OPORTUNIDAD_ESTADOS).map(([k, t]) =>
         `<option value="${k}" ${k === op.estado ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-      ${campoHTML(c, { c: 'proximo_contacto', e: 'Volver a contactar al comprador', tipo: 'date' })}
+      ${campoHTML({ proximo_contacto: op.fila?.proximo_contacto || null }, { c: 'proximo_contacto', e: 'Volver a contactar por esta combinación', tipo: 'date' })}
       <div class="campo crece"><label>Notas</label><input data-op="notas" value="${esc(op.notas)}" placeholder="Ej: el comprador lo viene a ver el sábado"></div>
     </div>
   </article>`;
@@ -131,11 +130,11 @@ export function tarjetaOportunidad(op) {
 // Escucha los cambios de estado/notas de todas las tarjetas dentro de "cont"
 export function enlazarOportunidades(cont) {
   cont.addEventListener('change', e => {
-    // Fecha de volver a contactar: se guarda en el comprador, sin entrar a su ficha
+    // Fecha de volver a contactar: es de esta combinacion (cada auto con su fecha)
     const prox = e.target.closest('[data-c=proximo_contacto]');
     if (prox && prox.closest('.oportunidad')) {
-      guardar('interesados', { id: prox.closest('[data-comprador]').dataset.comprador, proximo_contacto: prox.value || null });
-      aviso('Fecha para volver a contactar guardada');
+      guardarOportunidad(prox.closest('[data-clave]').dataset.clave, { proximo_contacto: prox.value || null });
+      aviso(prox.value ? 'Fecha para volver a contactar guardada' : 'Fecha borrada');
       return;
     }
     const sel = e.target.closest('[data-op=estado]');

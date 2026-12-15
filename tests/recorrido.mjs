@@ -346,7 +346,13 @@ async function correr(viewport) {
   assert.deepEqual(orden.filter(n => ['Zulema Vencida', 'Carlos Pérez', 'Abel Mañana'].includes(n)), ['Zulema Vencida', 'Carlos Pérez', 'Abel Mañana'], `orden: ${orden.join(', ')}`);
   assert.equal(await page.locator('#agenda .agenda-fila:has-text("Zulema")').getAttribute('data-cuando'), 'vencido');
   assert.match(await page.locator('#agenda .agenda-fila:has-text("Zulema") .agenda-porque').textContent(), /Había que escribirle el/);
-  assert.deepEqual((await page.locator('#agenda .agenda-grupo').allTextContents()).map(t => t.trim()), ['Atrasados', 'Hoy', 'Mañana'], 'agrupado por día');
+  assert.deepEqual((await page.locator('#agenda .agenda-grupo').allTextContents()).map(t => t.replace(/\d+$/, '').trim()), ['Atrasados', 'Hoy', 'Mañana'], 'agrupado por día');
+  // Los grupos se cierran y se abren (y se recuerda)
+  await page.click('#agenda summary.agenda-grupo.vencido');
+  await page.waitForFunction(() => !document.querySelector('#agenda details.vencido').open);
+  assert.equal(await page.locator('#agenda .agenda-fila:has-text("Zulema")').isVisible(), false, 'cerrado no se ve');
+  await page.click('#agenda summary.agenda-grupo.vencido');
+  await page.waitForFunction(() => document.querySelector('#agenda details.vencido').open);
   assert.equal(await page.locator('#agenda .agenda-fila:has-text("Abel")').getAttribute('data-cuando'), 'manana');
   await page.goto(`${BASE}/index.html?demo#/interesados`);
   await page.waitForSelector('#lista a:has-text("Zulema Vencida")');
@@ -831,7 +837,17 @@ async function correr(viewport) {
   await page.fill('#coinciden .oportunidad .fecha-texto', ddmm(enDias(3)));
   await page.keyboard.press('Tab');
   await page.waitForSelector(`#coinciden .op-cab .insignia:has-text("Contactar el ${ddmm(enDias(3))}")`);
-  assert.equal((await leerDb()).interesados.find(i => i.nombre === 'Lucía Gómez').proximo_contacto, iso(enDias(3)));
+  await page.waitForFunction(f => JSON.parse(localStorage.getItem('engel-demo-db')).oportunidades.some(o => o.proximo_contacto === f), iso(enDias(3)));
+  d = await leerDb();
+  const opLucia = d.oportunidades.find(o => o.proximo_contacto === iso(enDias(3)));
+  assert.equal(opLucia.comprador_id, lucia.id, 'la fecha queda en la combinación');
+  assert.equal(d.interesados.find(i => i.id === lucia.id).proximo_contacto ?? null, null, 'no pisa la fecha de la ficha del cliente');
+  // En Interesados se ve la fecha de la combinación, grande
+  await page.goto(`${BASE}/index.html?demo#/interesados`);
+  await page.waitForSelector('.fila-persona:has-text("Lucía Gómez") .chip-contacto');
+  assert.match(await page.textContent('.fila-persona:has-text("Lucía Gómez") .chip-contacto'), new RegExp(ddmm(enDias(3)).slice(0, 5)));
+  await page.goBack();
+  await page.waitForSelector('#coinciden .oportunidad:has-text("Lucía Gómez")');
 
   await page.click('#coinciden a:has-text("Lucía Gómez")');
   await page.waitForSelector('#contactos li');

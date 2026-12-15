@@ -300,6 +300,12 @@ export function guardarOportunidad(clave, cambios) {
   });
 }
 
+// Al escribirle por una combinacion con fecha cumplida (hoy o antes), la fecha queda hecha
+export function cumplirFechaOportunidad(clave) {
+  const f = filas('oportunidades').find(o => o.clave === clave);
+  if (f?.proximo_contacto && f.proximo_contacto <= hoy()) guardar('oportunidades', { clave, proximo_contacto: null });
+}
+
 // Control para los administradores: ¿el vendedor la vio y la atendio el mismo dia que se cargo?
 // "Cargada" = cuando se cargo el ultimo de los dos (comprador, o auto / quien vende).
 export function controlOportunidad(op) {

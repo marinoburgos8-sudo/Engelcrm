@@ -107,6 +107,9 @@ begin
   assert (select avisado = a and contactado = c and avisado_a = '00000000-0000-0000-0000-00000000000b' from oportunidades),
     'el aviso y el contacto no se pueden borrar ni cambiar';
 end $$;
+-- v14: fecha para volver a contactar en cada combinacion
+update oportunidades set proximo_contacto = '2030-01-02';
+do $$ begin assert (select proximo_contacto = '2030-01-02' from oportunidades), 'la combinacion guarda su fecha'; end $$;
 -- v10: historial de contactos (v13: el autor lo pone la base, no se puede falsear)
 insert into contactos (interesado_id, nota, creado_por) values ('30000000-0000-0000-0000-000000000002', 'Lo viene a ver el sábado', '00000000-0000-0000-0000-00000000000a');
 update contactos set creado_por = '00000000-0000-0000-0000-00000000000a';
@@ -239,7 +242,7 @@ do $$ begin
   end;
   assert jsonb_array_length(catalogo_publico()) = 2, 'anon ve el catalogo';
   assert catalogo_config()->>'nombre' is not null, 'anon ve el nombre de la concesionaria';
-  assert version_esquema() = 13;
+  assert version_esquema() = 14;
 end $$;
 
 -- Tarea diaria (salud.yml, conexion directa como dueño de la base): fecha de entrega pasada -> entregado; la de hoy sigue igual

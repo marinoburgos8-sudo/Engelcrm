@@ -276,6 +276,8 @@ exception when duplicate_object then null; end $$;
 alter table public.oportunidades add column if not exists avisado timestamptz;
 alter table public.oportunidades add column if not exists avisado_a uuid references auth.users(id) on delete set null;
 alter table public.oportunidades add column if not exists contactado timestamptz;
+-- v14: cada combinacion tiene su propia fecha para volver a contactar
+alter table public.oportunidades add column if not exists proximo_contacto date;
 
 create or replace function public.oportunidad_control() returns trigger
 language plpgsql as $$
@@ -819,7 +821,7 @@ begin
 end $$;
 
 create or replace function public.version_esquema() returns int
-language sql immutable as $$ select 13 $$;
+language sql immutable as $$ select 14 $$;
 
 revoke all on function public.catalogo_publico() from public;
 revoke all on function public.catalogo_config() from public;

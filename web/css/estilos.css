@@ -3,6 +3,9 @@
 @font-face { font-family: "Inter"; font-style: normal; font-weight: 500; font-display: swap; src: url("../fonts/inter-500.woff2") format("woff2"); }
 @font-face { font-family: "Inter"; font-style: normal; font-weight: 600; font-display: swap; src: url("../fonts/inter-600.woff2") format("woff2"); }
 @font-face { font-family: "Inter"; font-style: normal; font-weight: 700; font-display: swap; src: url("../fonts/inter-700.woff2") format("woff2"); }
+/* Mientras carga Inter se usa Arial ajustada a las mismas medidas: el texto no cambia de tamaño ni se corre */
+@font-face { font-family: "Inter Respaldo"; src: local("Arial"), local("Helvetica"), local("Liberation Sans");
+  ascent-override: 90.44%; descent-override: 22.52%; line-gap-override: 0%; size-adjust: 107.12%; }
 
 /* =====================================================================
    Engel CRM — sistema visual v3
@@ -58,28 +61,30 @@
 /* Modo oscuro (automatico) */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --fondo: #0e1116; --barra-fondo: rgba(14, 17, 22, .88); --superficie: #161a21; --superficie-2: #1b2028; --borde: #262c35; --borde-fuerte: #353c47;
-    --texto: #e8eaed; --texto-2: #b9c0ca; --texto-3: #98a2b3;
-    --primario: #5563a6; --primario-hover: #6370b4; --enfasis: #c9cdea; --enfasis-fondo: #232842; --link: #86cfdb;
-    --rojo: #fda29b; --rojo-fondo: #2d1513; --rojo-borde: #5a2420;
-    --naranja: #fec84b; --naranja-fondo: #2b2110; --naranja-borde: #5b4313;
-    --verde: #75e0a7; --verde-fondo: #0f2a1d; --verde-borde: #1f5137;
-    --azul: #a4bcfd; --azul-fondo: #151f38; --azul-borde: #2b3b69;
-    --neutro: #b9c0ca; --neutro-fondo: #1f242c; --neutro-borde: #2e3540;
-    --sombra-sm: none; --sombra-md: 0 8px 24px rgba(0, 0, 0, .4); --anillo: 0 0 0 3px rgba(134, 207, 219, .2); --foco: #86cfdb; --scroll: rgba(255, 255, 255, .14); --scroll-hover: rgba(255, 255, 255, .28);
+    --fondo: #10131b; --barra-fondo: rgba(16, 19, 27, .86); --superficie: #181c27; --superficie-2: #1e2330; --borde: #282e3d; --borde-fuerte: #384052;
+    --texto: #eceef3; --texto-2: #c3c8d4; --texto-3: #9aa2b5;
+    --primario: #5a64c8; --primario-texto: #ffffff; --primario-hover: #6b75d4; --enfasis: #d6daf7; --enfasis-fondo: #2a2f46; --link: #7fcbd8;
+    --rojo: #f9a7a0; --rojo-fondo: #342129; --rojo-borde: #6a2b2d;
+    --naranja: #f6c565; --naranja-fondo: #332c27; --naranja-borde: #684d26;
+    --verde: #72dba6; --verde-fondo: #1b3030; --verde-borde: #205742;
+    --azul: #a7bdfc; --azul-fondo: #212c43; --azul-borde: #344b7b;
+    --neutro: #c3c8d4; --neutro-fondo: #242732; --neutro-borde: #343741;
+    --wa: #1f8a50;
+    --sombra-sm: 0 1px 2px rgba(0, 0, 0, .35); --sombra-md: 0 10px 28px rgba(0, 0, 0, .5); --anillo: 0 0 0 3px rgba(127, 203, 216, .22); --foco: #7fcbd8; --scroll: rgba(255, 255, 255, .14); --scroll-hover: rgba(255, 255, 255, .28);
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --fondo: #0e1116; --barra-fondo: rgba(14, 17, 22, .88); --superficie: #161a21; --superficie-2: #1b2028; --borde: #262c35; --borde-fuerte: #353c47;
-  --texto: #e8eaed; --texto-2: #b9c0ca; --texto-3: #98a2b3;
-  --primario: #5563a6; --primario-hover: #6370b4; --enfasis: #c9cdea; --enfasis-fondo: #232842; --link: #86cfdb;
-  --rojo: #fda29b; --rojo-fondo: #2d1513; --rojo-borde: #5a2420;
-  --naranja: #fec84b; --naranja-fondo: #2b2110; --naranja-borde: #5b4313;
-  --verde: #75e0a7; --verde-fondo: #0f2a1d; --verde-borde: #1f5137;
-  --azul: #a4bcfd; --azul-fondo: #151f38; --azul-borde: #2b3b69;
-  --neutro: #b9c0ca; --neutro-fondo: #1f242c; --neutro-borde: #2e3540;
-  --sombra-sm: none; --sombra-md: 0 8px 24px rgba(0, 0, 0, .4); --anillo: 0 0 0 3px rgba(134, 207, 219, .2); --foco: #86cfdb; --scroll: rgba(255, 255, 255, .14); --scroll-hover: rgba(255, 255, 255, .28);
+  --fondo: #10131b; --barra-fondo: rgba(16, 19, 27, .86); --superficie: #181c27; --superficie-2: #1e2330; --borde: #282e3d; --borde-fuerte: #384052;
+  --texto: #eceef3; --texto-2: #c3c8d4; --texto-3: #9aa2b5;
+  --primario: #5a64c8; --primario-texto: #ffffff; --primario-hover: #6b75d4; --enfasis: #d6daf7; --enfasis-fondo: #2a2f46; --link: #7fcbd8;
+  --rojo: #f9a7a0; --rojo-fondo: #342129; --rojo-borde: #6a2b2d;
+  --naranja: #f6c565; --naranja-fondo: #332c27; --naranja-borde: #684d26;
+  --verde: #72dba6; --verde-fondo: #1b3030; --verde-borde: #205742;
+  --azul: #a7bdfc; --azul-fondo: #212c43; --azul-borde: #344b7b;
+  --neutro: #c3c8d4; --neutro-fondo: #242732; --neutro-borde: #343741;
+  --wa: #1f8a50;
+  --sombra-sm: 0 1px 2px rgba(0, 0, 0, .35); --sombra-md: 0 10px 28px rgba(0, 0, 0, .5); --anillo: 0 0 0 3px rgba(127, 203, 216, .22); --foco: #7fcbd8; --scroll: rgba(255, 255, 255, .14); --scroll-hover: rgba(255, 255, 255, .28);
   color-scheme: dark;
 }
 
@@ -98,9 +103,11 @@
 /* Foco: solo con teclado, con el celeste de la marca en vez del recuadro negro */
 :focus:not(:focus-visible) { outline: none; }
 a:focus-visible, button:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; border-radius: var(--radio-sm); }
+/* Lugar fijo para la barra de desplazamiento: la pagina no se corre al cambiar de pantalla */
 html { -webkit-text-size-adjust: 100%; }
+@media (min-width: 861px) { html { scrollbar-gutter: stable; } }
 body {
-  margin: 0; font: 14.5px/1.55 "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  margin: 0; font: 14.5px/1.55 "Inter", "Inter Respaldo", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-feature-settings: "cv11", "ss01"; color: var(--texto); background: var(--fondo); overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
 }
@@ -205,7 +212,7 @@ input[type=checkbox] { width: 18px; height: 18px; min-height: 0; box-shadow: non
 }
 .lateral-nav a .ic { width: 18px; height: 18px; color: var(--texto-3); }
 .lateral-nav a:hover { background: var(--superficie-2); color: var(--texto); }
-.lateral-nav a.activo { background: var(--enfasis-fondo); color: var(--enfasis); font-weight: 600; }
+.lateral-nav a.activo { background: var(--enfasis-fondo); color: var(--enfasis); }
 .lateral-nav a.activo .ic { color: var(--enfasis); }
 .lateral-nav a.activo::before { content: ""; position: absolute; left: -12px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: var(--marca-acento); }
 .lateral-nav .contador { margin-left: auto; }
@@ -237,7 +244,7 @@ input[type=checkbox] { width: 18px; height: 18px; min-height: 0; box-shadow: non
 .barra-marca { display: none; align-items: center; gap: .5rem; text-decoration: none; color: var(--texto); font-weight: 650; }
 .barra-espacio { flex: 1; }
 .menu-movil { display: none; }
-.pastilla-prueba { font-size: .78rem; font-weight: 500; color: var(--naranja); background: var(--naranja-fondo); border: 1px solid var(--naranja-borde); padding: .15rem .6rem; border-radius: 99px; }
+.pastilla-prueba { font-size: .78rem; font-weight: 500; color: var(--naranja); background: var(--naranja-fondo); border: 1px solid var(--naranja-borde); padding: .15rem .6rem; border-radius: 99px; white-space: nowrap; }
 .guardado { display: inline-flex; align-items: center; gap: .35rem; font-size: .82rem; color: var(--texto-3); white-space: nowrap; }
 .guardado .ic { width: 15px; height: 15px; }
 .guardado.ok .ic { color: var(--verde); }
@@ -265,7 +272,9 @@ main { padding: 28px 32px 64px; max-width: 1240px; outline: none; }
 /* ---------------------------------------------------------------------
    Encabezados de pagina, tarjetas y pestañas
    --------------------------------------------------------------------- */
-.cabecera, .encabezado-pagina { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px 16px; margin-bottom: 24px; }
+.cabecera, .encabezado-pagina { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px 16px; margin-bottom: 24px; }
+/* El titulo de cada pantalla ocupa siempre lo mismo (la altura de un boton): no salta al cambiar de menu */
+#vista > h1, .cabecera h1, .encabezado-pagina h1 { min-height: 38px; display: flex; align-items: center; flex-wrap: wrap; column-gap: .45rem; }
 .cabecera h1 { margin: 0; }
 .cabecera .acciones { margin-top: 0; }
 .sobretitulo { font-size: .85rem; color: var(--texto-3); margin: 0 0 .2rem; }
@@ -303,7 +312,7 @@ main { padding: 28px 32px 64px; max-width: 1240px; outline: none; }
 .insignia.impaga, .insignia.cancelado, .insignia.vendido, .insignia.op-e-nueva, .etiqueta-rojo { background: var(--rojo-fondo); color: var(--rojo); border-color: var(--rojo-borde); }
 .insignia.stock, .insignia.lista, .insignia.nuevo, .insignia.contactado, .insignia.compra, .etiqueta-azul { background: var(--azul-fondo); color: var(--azul); border-color: var(--azul-borde); }
 .insignia.vende { background: #f4f0ff; color: #5925dc; border-color: #d9d6fe; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .insignia.vende { background: #1f1638; color: #bdb4fe; border-color: #3e2e75; } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .insignia.vende { background: #2c2a45; color: #c4b8ff; border-color: #4c4277; } }
 .insignias { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .5rem; }
 .contador:not(:empty) { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; display: inline-flex; align-items: center; justify-content: center;
   background: var(--marca-acento); color: #2a1a00; font-size: .72rem; font-weight: 700; }
@@ -334,11 +343,19 @@ a .dominio { text-decoration: none; }
 .agenda-cab { align-items: center; flex-wrap: wrap; }
 .agenda-cab .acciones { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .agenda-cab select { width: auto; min-height: 34px; padding-top: .2rem; padding-bottom: .2rem; }
-.agenda { list-style: none; margin: 0 -22px; padding: 0; }
-.agenda-grupo { padding: 8px 22px; font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
-  color: var(--texto-3); background: var(--superficie-2); border-top: 1px solid var(--borde); }
+.agenda { margin: 0 -22px; }
+.agenda-lista { list-style: none; margin: 0; padding: 0; }
+.agenda-grupo { display: flex; align-items: center; gap: .5rem; padding: 9px 22px; font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+  color: var(--texto-3); background: var(--superficie-2); border-top: 1px solid var(--borde); cursor: pointer; list-style: none; user-select: none; }
+.agenda-grupo::-webkit-details-marker { display: none; }
+.agenda-grupo:hover { filter: brightness(.98); }
 .agenda-grupo.vencido { color: var(--rojo); background: var(--rojo-fondo); }
 .agenda-grupo.hoy { color: var(--naranja); background: var(--naranja-fondo); }
+.agenda-flecha { width: 0; height: 0; border-left: 5px solid currentColor; border-top: 4px solid transparent; border-bottom: 4px solid transparent; transition: transform .15s; }
+.agenda-bloque[open] .agenda-flecha { transform: rotate(90deg); }
+.agenda-cuenta { margin-left: auto; min-width: 24px; padding: .05rem .5rem; border-radius: 99px; background: var(--superficie); border: 1px solid currentColor;
+  text-align: center; font-size: .76rem; letter-spacing: 0; opacity: .9; }
+.agenda-mas { margin: 10px 22px 14px; }
 .agenda-fila { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 14px 22px; border-top: 1px solid var(--borde); }
 .agenda-info { min-width: 0; display: flex; flex-direction: column; gap: .3rem; }
 .agenda-quien { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; }
@@ -613,8 +630,15 @@ main > h1 + p.chico, .cabecera + p.chico { margin-top: -8px; margin-bottom: 20px
 .persona-busca { margin-top: .2rem; color: var(--texto-2); font-size: .92rem; }
 .persona-meta { margin-top: .15rem; color: var(--texto-3); font-size: .84rem; }
 .persona-acc { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; justify-content: flex-end; }
+/* Fecha para volver a contactar: bien visible en la lista */
+.chip-contacto { display: inline-flex; align-items: center; gap: .5rem; padding: .35rem .75rem .35rem .6rem; border-radius: var(--radio-sm);
+  border: 1px solid var(--azul-borde); background: var(--azul-fondo); color: var(--azul); font-weight: 600; font-size: .98rem; line-height: 1.15; white-space: nowrap; }
+.chip-contacto .ic { width: 18px; height: 18px; flex: none; }
+.chip-contacto small { display: block; font-size: .7rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: inherit; opacity: .8; }
+.chip-contacto.hoy { border-color: var(--naranja-borde); background: var(--naranja-fondo); color: var(--naranja); }
+.chip-contacto.vencido { border-color: var(--rojo-borde); background: var(--rojo-fondo); color: var(--rojo); }
 .insignia.violeta, .etiqueta-violeta { background: #f4f0ff; color: #5925dc; border-color: #d9d6fe; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .insignia.violeta { background: #1f1638; color: #bdb4fe; border-color: #3e2e75; } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .insignia.violeta { background: #2c2a45; color: #c4b8ff; border-color: #4c4277; } }
 /* Infracciones */
 #dom-consulta { max-width: 360px; }
 .muted { color: var(--texto-3); }

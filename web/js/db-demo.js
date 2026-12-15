@@ -44,7 +44,7 @@ const DEFAULTS = {
     v_anio: null, v_km: null, v_color: '', v_combustible: '', v_transmision: '', v_precio: null, v_moneda: 'ARS',
   }),
   contactos: () => ({ fecha: hoy(), medio: 'whatsapp', sobre: '', nota: '', creado_por: USUARIO.userId }),
-  oportunidades: () => ({ vehiculo_id: null, oferente_id: null, estado: 'nueva', notas: '', actualizado_por: USUARIO.userId }),
+  oportunidades: () => ({ vehiculo_id: null, oferente_id: null, estado: 'nueva', notas: '', proximo_contacto: null, actualizado_por: USUARIO.userId }),
   ventas: () => ({
     vendedor_id: null, interesado_id: null, cliente_nombre: '', cliente_contacto: '',
     fecha_venta: new Date().toISOString().slice(0, 10), fecha_entrega: null, estado: 'en_proceso', notas: '', creado_por: USUARIO.userId,
@@ -219,7 +219,7 @@ export function crearMotor() {
     },
 
     async rpc(nombre) {
-      if (nombre === 'version_esquema') return 13;
+      if (nombre === 'version_esquema') return 14;
       if (nombre === 'admin_cambiar_clave') return null;
       if (nombre === 'catalogo_config') {
         return Object.fromEntries(db.config.filter(c => ['nombre', 'whatsapp', 'direccion', 'instagram', 'texto_catalogo'].includes(c.clave)).map(c => [c.clave, c.valor]));

@@ -68,21 +68,47 @@ function filaAgenda(f) {
       <p class="agenda-porque">${esc(porQue(f))}</p>
       <div class="agenda-auto">${a ? `${autoHTML(a)}${f.autos.length > 1 ? ` <span class="chico">y ${f.autos.length - 1} auto${f.autos.length > 2 ? 's' : ''} más</span>` : ''}`
         : `<span class="chico">${esc(queBusca(i))}</span>`}</div>
+      ${a?.notas ? `<p class="agenda-nota">Nota de la combinación: “${esc(a.notas)}”</p>` : ''}
       <p class="agenda-nota">${ultimo}</p>
     </div>
-    ${i.telefono ? `<a class="btn btn-wa btn-chico" data-contacto="${esc(i.id)}" data-sobre="${esc(sobre)}" target="_blank" rel="noopener"
+    ${i.telefono ? `<a class="btn btn-wa btn-chico" data-contacto="${esc(i.id)}" data-sobre="${esc(sobre)}"${a?.clave ? ` data-op-clave="${esc(a.clave)}"` : ''} target="_blank" rel="noopener"
       href="${esc(linkWhatsApp(i.telefono, f.mensaje))}">Escribir por WhatsApp</a>` : ''}
   </li>`;
 }
 
 // Agrupada por dia, lo mas cercano primero
+const POR_GRUPO = 10;
+const expandidos = new Set(); // grupos con "mostrar todos"
+// Que grupos quedan abiertos o cerrados (lo elige cada uno; se recuerda en este navegador)
+function gruposGuardados() {
+  try { return JSON.parse(localStorage.getItem('engel-agenda-grupos')) || {}; } catch { return {}; }
+}
+function guardarGrupo(clave, abierto) {
+  const g = gruposGuardados();
+  g[clave] = abierto;
+  try { localStorage.setItem('engel-agenda-grupos', JSON.stringify(g)); } catch { /* sin almacenamiento */ }
+}
+
+// Agrupada por dia, lo mas cercano primero. Cada grupo se abre y se cierra; si hay muchos
+// atrasados ese grupo arranca cerrado, para que se vea enseguida a quien contactar hoy.
 function listaAgenda(filasAg) {
-  let previo = '';
-  return filasAg.map(f => {
+  const grupos = [];
+  for (const f of filasAg) {
     const g = grupo(f.fecha);
-    const cab = g.texto !== previo ? `<li class="agenda-grupo ${g.clave}">${esc(g.texto)}</li>` : '';
-    previo = g.texto;
-    return cab + filaAgenda(f);
+    const id = g.clave === 'futuro' ? `dia-${f.fecha}` : g.clave;
+    if (grupos.at(-1)?.id !== id) grupos.push({ ...g, id, filas: [] });
+    grupos.at(-1).filas.push(f);
+  }
+  const guardados = gruposGuardados();
+  return grupos.map(g => {
+    const abierto = guardados[g.id] ?? !(g.clave === 'vencido' && g.filas.length > 3);
+    const visibles = expandidos.has(g.id) ? g.filas : g.filas.slice(0, POR_GRUPO);
+    const resto = g.filas.length - visibles.length;
+    return `<details class="agenda-bloque ${g.clave}" data-grupo="${esc(g.id)}" ${abierto ? 'open' : ''}>
+      <summary class="agenda-grupo ${g.clave}"><span class="agenda-flecha" aria-hidden="true"></span>${esc(g.texto)}<span class="agenda-cuenta">${g.filas.length}</span></summary>
+      <ul class="agenda-lista">${visibles.map(filaAgenda).join('')}</ul>
+      ${resto ? `<button class="btn btn-chico agenda-mas" data-mas="${esc(g.id)}">Mostrar ${resto} más</button>` : ''}
+    </details>`;
   }).join('');
 }
 
@@ -144,8 +170,7 @@ export default function panel(cont) {
                 <option value="mios">Míos y sin asignar</option><option value="todos" ${verTodos ? 'selected' : ''}>De todo el equipo</option></select>` : ''}
             </div>
           </div>
-          ${agenda.length ? `<ul class="agenda">${listaAgenda(agenda.slice(0, 15))}</ul>
-            ${agenda.length > 15 ? `<p class="chico pie-lista">y ${agenda.length - 15} más · <a href="#/interesados/hoy">ver en Interesados</a></p>` : ''}`
+          ${agenda.length ? `<div class="agenda">${listaAgenda(agenda)}</div>`
             : `<div class="vacio-ok">${icono('ok')}<p><b>Nadie para contactar</b><br><span class="chico">Ni hoy ni en los próximos 7 días.</span></p></div>`}
         </section>
         <section class="tarjeta tarjeta-lista">
@@ -187,6 +212,13 @@ export default function panel(cont) {
     cont.querySelector('#copiar-cat').onclick = async () => {
       if (await copiar(linkCatalogo())) aviso('Link copiado. Pegalo en WhatsApp para mandarlo.');
     };
+    cont.querySelector('#agenda')?.addEventListener('toggle', e => {
+      if (e.target.matches('details[data-grupo]')) guardarGrupo(e.target.dataset.grupo, e.target.open);
+    }, true);
+    cont.querySelector('#agenda')?.addEventListener('click', e => {
+      const mas = e.target.closest('[data-mas]');
+      if (mas) { expandidos.add(mas.dataset.mas); dibujar(); }
+    });
     cont.querySelector('#agenda-quien')?.addEventListener('change', e => { verTodos = e.target.value === 'todos'; dibujar(); });
     cont.querySelector('#r-auto').onclick = () => nuevoVehiculo();
     cont.querySelector('#r-interesado').onclick = () => nuevoInteresado();
