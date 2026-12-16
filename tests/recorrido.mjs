@@ -372,7 +372,13 @@ async function correr(viewport) {
   await page.click('#agenda .agenda-fila:has-text("Carlos Pérez") .agenda-nombre');
   await page.waitForURL(/#\/interesado\//);
   await page.waitForSelector('#app a.volver[href="#/interesados"]');
+  // Una vez que se le escribio, deja de aparecer para contactar hoy
   await enMenu('Panel');
+  await page.click('#agenda .agenda-fila:has-text("Carlos Pérez") a.btn-wa');
+  await guardado();
+  await page.reload();
+  await page.waitForSelector('#agenda');
+  assert.equal(await page.locator('#agenda .agenda-fila:has-text("Carlos Pérez")').count(), 0, 'ya contactado: sale del panel');
   await page.click('.stats a[href="#/ventas/activas"]');
   await page.waitForSelector('#lista');
   assert.equal(await page.inputValue('#estado'), 'activas', 'el resumen abre las ventas en curso');

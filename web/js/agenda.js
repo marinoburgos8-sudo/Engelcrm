@@ -2,9 +2,32 @@
 // los autos con los que esta enlazada, la ultima charla y el WhatsApp listo.
 import { filas } from './datos.js';
 import { oportunidades, autoDeOportunidad, nombreVehiculo, textoParaInteresado, textoSeguimiento, textoParaQuienVende,
-  textoSeguimientoQuienVende, textoBusqueda, textoOferta, esOferente } from './negocio.js';
+  textoSeguimientoQuienVende, textoBusqueda, textoOferta, esOferente, controlOportunidad } from './negocio.js';
 import { filtroVisibles, ultimoContacto, yaContactadoPor } from './contactos.js';
-import { hoy, sumarDias, diasHasta, fmtFecha, DIAS_SEMANA } from './util.js';
+import { hoy, sumarDias, diasHasta, fmtFecha, DIAS_SEMANA, diaLocal } from './util.js';
+
+// ¿Ya se hablo con esta persona por esta combinacion desde "desde" (aaaa-mm-dd)?
+// Vale un contacto por ese auto o uno general (sin auto, ej. cargado a mano en la ficha).
+function hablaronDesde(personaId, sobre, desde) {
+  return filas('contactos').some(c => c.interesado_id === personaId && c.medio !== 'descarte'
+    && (c.fecha || '') >= desde && (!c.sobre || c.sobre === sobre));
+}
+// Que tema queda anotado al escribirle a cada parte de una combinacion
+const sobreDe = (op, comoVende) => (comoVende ? `Comprador para su ${nombreVehiculo(autoDeOportunidad(op))}` : nombreVehiculo(autoDeOportunidad(op)));
+
+// La fecha propia de una combinacion, salvo que ya se haya hablado con esa persona ese dia o despues
+const fechaPendiente = (op, p, comoVende) => {
+  const f = op.fila?.proximo_contacto;
+  return f && !(f <= hoy() && hablaronDesde(p.id, sobreDe(op, comoVende), f)) ? f : null;
+};
+// Una combinacion nueva se contacta hoy, salvo que ya se haya hablado por ella desde que aparecio
+// o que a la combinacion se le haya puesto una fecha para mas adelante
+const nuevaPendiente = (op, p, comoVende) => {
+  if (op.estado !== 'nueva') return false;
+  if (op.fila?.proximo_contacto && op.fila.proximo_contacto > hoy()) return false;
+  const cargada = controlOportunidad(op).cargada;
+  return !hablaronDesde(p.id, sobreDe(op, comoVende), cargada ? diaLocal(cargada) : '0000-00-00');
+};
 
 // Fecha mas cercana para volver a contactar a cada persona: la de su ficha o la de alguna
 // de sus combinaciones pendientes (Map id -> 'aaaa-mm-dd')
@@ -14,8 +37,8 @@ export function fechasDeContacto() {
   for (const i of filas('interesados')) poner(i.id, i.proximo_contacto);
   for (const op of oportunidades({ de: 'todas' })) {
     if (!['nueva', 'contactado', 'negociando'].includes(op.estado) || !op.fila?.proximo_contacto) continue;
-    poner(op.comprador.id, op.fila.proximo_contacto);
-    if (op.oferente) poner(op.oferente.id, op.fila.proximo_contacto);
+    poner(op.comprador.id, fechaPendiente(op, op.comprador, false));
+    if (op.oferente) poner(op.oferente.id, fechaPendiente(op, op.oferente, true));
   }
   return m;
 }
@@ -56,10 +79,12 @@ export function agendaDe(userId, { diasAdelante = 7, todos = false } = {}) {
   for (const op of oportunidades({ de: 'todas' })) {
     if (!['nueva', 'contactado', 'negociando'].includes(op.estado)) continue;
     const auto = autoDeOportunidad(op);
-    const nueva = op.estado === 'nueva';
-    const fechaOp = op.fila?.proximo_contacto && op.fila.proximo_contacto <= hasta ? op.fila.proximo_contacto : null;
     for (const [p, comoVende] of [[op.comprador, false], [op.oferente, true]]) {
       if (!p || !visible(p) || !mio(p)) continue;
+      // Si ya se la contacto (o se la agendo para despues), no vuelve a aparecer para hoy
+      const nueva = nuevaPendiente(op, p, comoVende);
+      const fp = fechaPendiente(op, p, comoVende);
+      const fechaOp = fp && fp <= hasta ? fp : null;
       if (!nueva && !fechaOp && !filas_.has(p.id)) continue; // ya contactada y sin fecha: no hace falta mostrarla
       const f = fila(p);
       const cuando = nueva ? hoyIso : fechaOp;
