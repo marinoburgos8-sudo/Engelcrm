@@ -1,5 +1,5 @@
 import { filas, porId } from '../datos.js';
-import { esc, fmtFecha, diasHasta, hoy, copiar, aviso, linkWhatsApp, DIAS_SEMANA } from '../util.js';
+import { esc, fmtFecha, diasHasta, hoy, copiar, aviso, linkWhatsApp, DIAS_SEMANA, diaSemana, horaArgentina, ZONA } from '../util.js';
 import { agendaDe, queBusca } from '../agenda.js';
 import {
   etiquetaHTML, enStockPropio, ventaActivaDe, resumenDocs, linkCatalogo, nombreVehiculo,
@@ -19,7 +19,7 @@ const TIPOS_TAREA = {
 };
 
 function saludo() {
-  const h = new Date().getHours();
+  const h = horaArgentina();
   return h < 13 ? 'Buen día' : h < 20 ? 'Buenas tardes' : 'Buenas noches';
 }
 
@@ -31,8 +31,7 @@ function grupo(fecha) {
   if (d < 0) return { clave: 'vencido', texto: 'Atrasados' };
   if (d === 0) return { clave: 'hoy', texto: 'Hoy' };
   if (d === 1) return { clave: 'manana', texto: 'Mañana' };
-  const [a, m, dd] = fecha.split('-').map(Number);
-  const dia = DIAS_SEMANA[new Date(a, m - 1, dd).getDay()];
+  const dia = DIAS_SEMANA[diaSemana(fecha)];
   return { clave: 'futuro', texto: `${dia.charAt(0).toUpperCase()}${dia.slice(1)} ${fmtFecha(fecha).slice(0, 5)}` };
 }
 
@@ -140,7 +139,7 @@ export default function panel(cont) {
         detalle: `${x.r.ok} de ${x.r.total} papeles listos · ${esc(x.s.cliente_nombre || 'Sin cliente')}` })),
     ];
 
-    const fecha = new Date().toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
+    const fecha = new Date().toLocaleDateString('es-AR', { timeZone: ZONA, weekday: 'long', day: 'numeric', month: 'long' });
     const stat = (href, n, etiqueta, ayuda) => `<a class="stat" href="${href}"><span class="stat-etiqueta">${etiqueta}</span>
       <span class="stat-numero">${n}</span><span class="stat-ayuda">${ayuda}</span></a>`;
 

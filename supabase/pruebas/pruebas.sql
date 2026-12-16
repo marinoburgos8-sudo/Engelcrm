@@ -243,6 +243,8 @@ do $$ begin
   assert jsonb_array_length(catalogo_publico()) = 2, 'anon ve el catalogo';
   assert catalogo_config()->>'nombre' is not null, 'anon ve el nombre de la concesionaria';
   assert version_esquema() = 14;
+  assert pg_get_expr((select adbin from pg_attrdef d join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum
+    where d.adrelid = 'public.ventas'::regclass and a.attname = 'fecha_venta'), 'public.ventas'::regclass) like '%Buenos_Aires%', 'la fecha de venta es la de Argentina';
 end $$;
 
 -- Tarea diaria (salud.yml, conexion directa como dueño de la base): fecha de entrega pasada -> entregado; la de hoy sigue igual

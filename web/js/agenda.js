@@ -4,7 +4,7 @@ import { filas } from './datos.js';
 import { oportunidades, autoDeOportunidad, nombreVehiculo, textoParaInteresado, textoSeguimiento, textoParaQuienVende,
   textoSeguimientoQuienVende, textoBusqueda, textoOferta, esOferente, controlOportunidad } from './negocio.js';
 import { filtroVisibles, ultimoContacto, yaContactadoPor } from './contactos.js';
-import { hoy, sumarDias, diasHasta, fmtFecha, DIAS_SEMANA, diaLocal } from './util.js';
+import { hoy, sumarDias, diasHasta, fmtFecha, DIAS_SEMANA, diaLocal, diaSemana } from './util.js';
 
 // ¿Ya se hablo con esta persona por esta combinacion desde "desde" (aaaa-mm-dd)?
 // Vale un contacto por ese auto o uno general (sin auto, ej. cargado a mano en la ficha).
@@ -51,8 +51,7 @@ export function cuandoContactar(fecha) {
   if (d < 0) return { clave: 'vencido', texto: `Atrasado · ${corta}` };
   if (d === 0) return { clave: 'hoy', texto: 'Hoy' };
   if (d === 1) return { clave: 'manana', texto: 'Mañana' };
-  const [a, mm, dd] = fecha.split('-').map(Number);
-  const dia = DIAS_SEMANA[new Date(a, mm - 1, dd).getDay()];
+  const dia = DIAS_SEMANA[diaSemana(fecha)];
   return { clave: 'futuro', texto: `${dia.charAt(0).toUpperCase()}${dia.slice(1, 3)} ${corta}` };
 }
 

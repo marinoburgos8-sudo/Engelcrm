@@ -47,7 +47,7 @@ const DEFAULTS = {
   oportunidades: () => ({ vehiculo_id: null, oferente_id: null, estado: 'nueva', notas: '', proximo_contacto: null, actualizado_por: USUARIO.userId }),
   ventas: () => ({
     vendedor_id: null, interesado_id: null, cliente_nombre: '', cliente_contacto: '',
-    fecha_venta: new Date().toISOString().slice(0, 10), fecha_entrega: null, estado: 'en_proceso', notas: '', creado_por: USUARIO.userId,
+    fecha_venta: hoy(), fecha_entrega: null, estado: 'en_proceso', notas: '', creado_por: USUARIO.userId,
   }),
   documentos: () => ({ estado: 'faltante', observaciones: '' }),
   infracciones: () => ({ dominio: '', municipio: '', cantidad: 1, estado: 'impaga', responsable: '', detalles: '' }),

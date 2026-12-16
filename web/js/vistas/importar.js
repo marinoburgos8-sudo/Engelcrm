@@ -9,7 +9,7 @@ import { CODIGO_EXPORTAR } from '../exportar-viejo.js';
 import { app } from '../estado-app.js';
 import { ordenarMarcaModelo, fotosDe, nombreDocumento } from '../componentes.js';
 import { explicarError } from '../db.js';
-import { copiar } from '../util.js';
+import { copiar, ZONA } from '../util.js';
 
 // Campo del CRM nuevo -> nombres de columna que suele tener (normalizados)
 const CAMPOS = [
@@ -657,7 +657,7 @@ export default function importar(cont) {
     const cargas = cargasRecientes();
     $('#cargas').innerHTML = cargas.length ? cargas.map((c, n) => {
       const quien = filas('miembros').find(m => m.user_id === c.por);
-      const fecha = new Date(c.desde).toLocaleString('es-AR', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const fecha = new Date(c.desde).toLocaleString('es-AR', { timeZone: ZONA, day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
       return `<div class="carga">
         <div class="carga-cab">
           <div><b>${fecha}</b> · ${c.autos.length} vehículo${c.autos.length === 1 ? '' : 's'}${quien ? ` · cargó ${esc(quien.nombre || quien.email)}` : ''}

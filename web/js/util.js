@@ -39,32 +39,31 @@ export function debounce(fn, ms) {
   return d;
 }
 
-// Fechas: la base guarda 'aaaa-mm-dd'; se muestra dd/mm/aaaa
-export function hoy() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+// Fechas: la base guarda 'aaaa-mm-dd'; se muestra dd/mm/aaaa.
+// Todo se calcula con la hora de Argentina, aunque el equipo tenga otra zona horaria configurada.
+export const ZONA = 'America/Argentina/Buenos_Aires';
+const fmtDiaAR = new Intl.DateTimeFormat('en-US', { timeZone: ZONA, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' });
+const partesAR = ts => Object.fromEntries(fmtDiaAR.formatToParts(new Date(ts)).map(p => [p.type, p.value]));
+// Dia (aaaa-mm-dd) en Argentina de un momento (fecha con hora de la base, o ahora)
+export function diaLocal(ts = Date.now()) {
+  const p = partesAR(ts);
+  return `${p.year}-${p.month}-${p.day}`;
 }
-export function sumarDias(iso, n) {
-  const [a, m, d] = iso.split('-').map(Number);
-  const f = new Date(a, m - 1, d + n);
-  return `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
-}
+export const hoy = () => diaLocal();
+// Hora (0 a 23) en Argentina
+export const horaArgentina = (ts = Date.now()) => Number(partesAR(ts).hour) % 24;
+// Las cuentas de dias se hacen sobre el calendario (sin horas), asi no las afectan los cambios de horario
+const enUTC = iso => { const [a, m, d] = String(iso).slice(0, 10).split('-').map(Number); return Date.UTC(a, m - 1, d); };
+const isoDeUTC = ms => new Date(ms).toISOString().slice(0, 10);
+export const sumarDias = (iso, n) => isoDeUTC(enUTC(iso) + n * 86400000);
+// Dias de "a" a "b" (aaaa-mm-dd)
+export const diasEntre = (a, b) => Math.round((enUTC(b) - enUTC(a)) / 86400000);
 export function diasHasta(iso) {
   if (!iso) return null;
-  const [a, m, d] = iso.split('-').map(Number);
-  const [ha, hm, hd] = hoy().split('-').map(Number);
-  return Math.round((new Date(a, m - 1, d) - new Date(ha, hm - 1, hd)) / 86400000);
+  return diasEntre(hoy(), iso);
 }
-// Dia (aaaa-mm-dd, hora de este equipo) de una fecha con hora de la base
-export function diaLocal(ts) {
-  const d = new Date(ts);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-// Dias de "a" a "b" (aaaa-mm-dd)
-export function diasEntre(a, b) {
-  const f = iso => { const [x, m, d] = iso.split('-').map(Number); return new Date(x, m - 1, d); };
-  return Math.round((f(b) - f(a)) / 86400000);
-}
+// 0 = domingo ... 6 = sabado
+export const diaSemana = iso => new Date(enUTC(iso)).getUTCDay();
 export function fmtFecha(iso) {
   if (!iso) return '';
   const [a, m, d] = String(iso).slice(0, 10).split('-');
@@ -76,8 +75,7 @@ export const DIAS_SEMANA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves'
 export function fechaLarga(iso, conDistancia = true) {
   if (!iso) return '';
   const [a, m, d] = String(iso).slice(0, 10).split('-').map(Number);
-  const f = new Date(a, m - 1, d);
-  let t = `${DIAS_SEMANA[f.getDay()]} ${d} de ${MESES[m - 1]} de ${a}`;
+  let t = `${DIAS_SEMANA[diaSemana(iso)]} ${d} de ${MESES[m - 1]} de ${a}`;
   if (conDistancia) {
     const n = diasHasta(iso);
     t += ' · ' + (n === 0 ? 'hoy' : n === 1 ? 'mañana' : n === -1 ? 'ayer' : n > 0 ? `en ${n} días` : `hace ${-n} días`);
@@ -95,14 +93,14 @@ export function leerFecha(texto) {
   else if (/^\d{4}-\d{2}-\d{2}$/.test(s)) [a, m, d] = s.split('-');
   else return undefined;
   d = Number(d); m = Number(m);
-  a = a === undefined ? new Date().getFullYear() : Number(a) < 100 ? 2000 + Number(a) : Number(a);
-  const f = new Date(a, m - 1, d);
-  if (f.getFullYear() !== a || f.getMonth() !== m - 1 || f.getDate() !== d || a < 1950 || a > 2100) return undefined;
+  a = a === undefined ? Number(hoy().slice(0, 4)) : Number(a) < 100 ? 2000 + Number(a) : Number(a);
+  const f = new Date(Date.UTC(a, m - 1, d));
+  if (f.getUTCFullYear() !== a || f.getUTCMonth() !== m - 1 || f.getUTCDate() !== d || a < 1950 || a > 2100) return undefined;
   return `${a}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 export function fmtFechaHora(ts) {
   if (!ts) return '';
-  return new Date(ts).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return new Date(ts).toLocaleString('es-AR', { timeZone: ZONA, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 }
 
 export function fmtNum(n) {

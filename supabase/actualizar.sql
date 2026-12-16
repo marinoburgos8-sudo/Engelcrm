@@ -222,7 +222,7 @@ create table if not exists public.ventas (
   interesado_id uuid references public.interesados(id) on delete set null,
   cliente_nombre   text not null default '',
   cliente_contacto text not null default '',
-  fecha_venta   date not null default current_date,
+  fecha_venta   date not null default (now() at time zone 'America/Argentina/Buenos_Aires')::date,
   fecha_entrega date,
   estado        text not null default 'en_proceso',
   notas         text not null default '',
@@ -230,6 +230,8 @@ create table if not exists public.ventas (
   actualizado timestamptz not null default now(),
   creado_por  uuid default auth.uid()
 );
+-- El dia de la venta es el de Argentina (el servidor esta en hora UTC: despues de las 21 ya seria "mañana")
+alter table public.ventas alter column fecha_venta set default (now() at time zone 'America/Argentina/Buenos_Aires')::date;
 
 do $$ begin
   alter table public.ventas add constraint ventas_estado_ck

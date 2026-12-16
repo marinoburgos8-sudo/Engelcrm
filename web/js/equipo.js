@@ -4,7 +4,7 @@
 import { filas, porId } from './datos.js';
 import { oportunidades, responsablesDe, etiquetaVehiculo, esOferente, textoBusqueda, textoOferta } from './negocio.js';
 import { filtroVisibles, MEDIOS } from './contactos.js';
-import { hoy, sumarDias, diaLocal, aviso } from './util.js';
+import { hoy, sumarDias, diaLocal, aviso, ZONA } from './util.js';
 import { notificar } from './avisos-oportunidades.js';
 
 const miembro = id => filas('miembros').find(x => x.user_id === id);
@@ -19,7 +19,7 @@ export function seguidosPor(userId) {
 
 // Primer dia del periodo: 1 = hoy, 7 = ultimos 7 dias...
 export const desdeDias = n => sumarDias(hoy(), -(n - 1));
-const hora = ts => (ts ? new Date(ts).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '');
+const hora = ts => (ts ? new Date(ts).toLocaleTimeString('es-AR', { timeZone: ZONA, hour: '2-digit', minute: '2-digit', hour12: false }) : '');
 
 // Todo lo que hizo una persona desde "desde" (aaaa-mm-dd), del mas nuevo al mas viejo
 export function hechoPor(userId, desde) {

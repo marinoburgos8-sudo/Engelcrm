@@ -24,4 +24,5 @@ jobs:
       - run: node tests/aviso-ml.mjs
       - run: node tests/multas-pdf.mjs
       - run: node tests/escaner.mjs
+      - run: for tz in UTC Asia/Tokyo America/New_York Europe/London America/Argentina/Buenos_Aires; do TZ=$tz node tests/fechas.mjs; done
       - run: node tests/recorrido.mjs

@@ -20,7 +20,7 @@ assert.deepEqual(resumen(r), ['AB123CD|La Matanza|1', 'AB123CD|Pilar|2']);
 const pilar = r.grupos.find(g => g.jurisdiccion === 'Pilar');
 assert.equal(pilar.total, 170800);
 assert.deepEqual([pilar.actas[0].nro, pilar.actas[0].fecha, pilar.actas[0].monto], ['0012345678', '03/05/2025', '$ 85.400,00']);
-assert.match(detallesDe(pilar, 'multas.pdf', new Date(2026, 11, 10)), /^Leído del PDF "multas.pdf" el 10\/12\/2026: 2 actas, total \$ 170\.800,00\.\n- Acta 0012345678 · 03\/05\/2025 · \$ 85\.400,00/);
+assert.match(detallesDe(pilar, 'multas.pdf', new Date('2026-12-10T15:00:00Z')), /^Leído del PDF "multas.pdf" el 10\/12\/2026: 2 actas, total \$ 170\.800,00\.\n- Acta 0012345678 · 03\/05\/2025 · \$ 85\.400,00/);
 
 // 2) Informe de la Ciudad: sin jurisdiccion en cada renglon, vale la del encabezado. "Av. General Paz" no es el partido
 r = leerMultas([
@@ -80,7 +80,7 @@ const g = { dominio: 'AB123CD', jurisdiccion: 'Pilar', cantidad: 2, actas: [{ nr
 const plan = planCarga([g, { ...g, jurisdiccion: 'Tigre', cantidad: 1 }], [
   { id: 'x', dominio: 'AB123CD', municipio: 'pilar', cantidad: 1, estado: 'impaga', detalles: 'Leído del PDF "viejo.pdf" el 1/1/2026: 1 acta.\n- Acta 1\n\nLlamó el gestor' },
   { id: 'y', dominio: 'AB123CD', municipio: 'Tigre', cantidad: 4, estado: 'pagada', detalles: '' },
-], 'nuevo.pdf', new Date(2026, 11, 10));
+], 'nuevo.pdf', new Date('2026-12-10T15:00:00Z'));
 assert.equal(plan[0].nuevo, false);
 assert.equal(plan[0].fila.id, 'x');
 assert.equal(plan[0].fila.cantidad, 2);
@@ -140,6 +140,6 @@ assert.deepEqual([salda.salda, salda.fila.estado], [true, 'pagada'], 'si figurab
 r = leerMultas(arbaLineas(true));
 assert.deepEqual([r.arba.total, r.arba.multas, r.arba.conceptos.map(c => c.letra).join('')], [45000.5, 5000.5, 'AC']);
 assert.deepEqual(resumen(r), ['AB111CD|ARBA (patentes)|1']);
-assert.match(detallesDe(r.grupos[0], 'a.pdf', new Date(2026, 10, 13)), /total adeudado \$ 45\.000,50\.\n- Períodos adeudados: \$ 40\.000,00\n- Multas adeudadas: \$ 5\.000,50$/);
+assert.match(detallesDe(r.grupos[0], 'a.pdf', new Date('2026-11-13T15:00:00Z')), /total adeudado \$ 45\.000,50\.\n- Períodos adeudados: \$ 40\.000,00\n- Multas adeudadas: \$ 5\.000,50$/);
 
 console.log('MULTAS EN PDF OK');

@@ -2,7 +2,7 @@
 // foto -> se buscan las 4 esquinas del papel (se pueden corregir con el dedo)
 // -> se endereza -> blanco y negro con buen contraste -> todas las paginas en un PDF.
 // Todo pasa en el celular; despues se sube como cualquier archivo.
-import { esc } from './util.js';
+import { esc, fmtFecha, hoy } from './util.js';
 import { icono } from './iconos.js';
 
 const MAX_FOTO = 2400;   // lado mas largo con el que se trabaja la foto
@@ -385,7 +385,7 @@ export function escanear(nombre) {
           hojas.push({ jpeg: await aJpeg(c), ancho: c.width, alto: c.height });
           c.width = 0;
         }
-        const fecha = new Date().toLocaleDateString('es-AR').replace(/\//g, '-');
+        const fecha = fmtFecha(hoy()).replace(/\//g, '-');
         listo = true;
         resolve(new File([pdfDeJpegs(hojas)], `${nombre} escaneado ${fecha}.pdf`, { type: 'application/pdf' }));
         d.close();

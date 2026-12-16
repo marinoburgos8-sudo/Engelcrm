@@ -139,8 +139,8 @@ function cerrarCalendarios() {
 function dibujarCalendario(cal, campo) {
   const elegida = campo.querySelector('[data-c]').value;
   const [a, m] = cal.dataset.mes.split('-').map(Number);
-  const vacios = (new Date(a, m - 1, 1).getDay() + 6) % 7; // la semana empieza el lunes
-  const diasMes = new Date(a, m, 0).getDate();
+  const vacios = (new Date(Date.UTC(a, m - 1, 1)).getUTCDay() + 6) % 7; // la semana empieza el lunes
+  const diasMes = new Date(Date.UTC(a, m, 0)).getUTCDate();
   const hoyIso = hoy();
   const celdas = [];
   for (let i = 0; i < vacios; i++) celdas.push('<span></span>');
@@ -186,8 +186,8 @@ if (typeof document !== 'undefined') {
     const mover = e.target.closest('[data-mover]');
     if (mover) {
       const [a, m] = cal.dataset.mes.split('-').map(Number);
-      const f = new Date(a, m - 1 + Number(mover.dataset.mover), 1);
-      cal.dataset.mes = `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}`;
+      const f = new Date(Date.UTC(a, m - 1 + Number(mover.dataset.mover), 1));
+      cal.dataset.mes = `${f.getUTCFullYear()}-${String(f.getUTCMonth() + 1).padStart(2, '0')}`;
       dibujarCalendario(cal, campo);
       return;
     }

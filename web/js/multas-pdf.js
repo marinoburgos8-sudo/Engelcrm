@@ -1,7 +1,7 @@
 // Lectura de informes de multas en PDF.
 // El PDF se lee en el navegador (biblioteca pdf.js copiada en web/vendor):
 // no se manda a ningun lado. Despues se buscan dominios, jurisdicciones y actas.
-import { normDominio, dominioValido, normTexto } from './util.js';
+import { normDominio, dominioValido, normTexto, ZONA } from './util.js';
 
 // ---------------------------------------------------------------------
 // 1) Texto del PDF, renglon por renglon (con las celdas de cada renglon)
@@ -304,11 +304,11 @@ const sumar = actas => actas.reduce((a, x) => a + (x.importe || 0), 0);
 // Texto para el campo "Detalles" de la infraccion
 export function detallesDe(g, archivo, hoy = new Date()) {
   if (g.arba) {
-    return [`Leído del PDF "${archivo}" el ${hoy.toLocaleDateString('es-AR')}: ${textoARBA(g.arba)}`,
+    return [`Leído del PDF "${archivo}" el ${hoy.toLocaleDateString('es-AR', { timeZone: ZONA })}: ${textoARBA(g.arba)}`,
       ...g.arba.conceptos.map(c => `- ${c.nombre}: ${fmtPesos(c.monto)}`)].join('\n');
   }
   const renglones = g.actas.map(a => `- ${[a.nro && `Acta ${a.nro}`, a.fecha, a.monto, a.detalle].filter(Boolean).join(' · ') || a.texto}`);
-  return [`Leído del PDF "${archivo}" el ${hoy.toLocaleDateString('es-AR')}: ${g.cantidad} acta${g.cantidad === 1 ? '' : 's'}${g.total ? `, total ${fmtPesos(g.total)}` : ''}.`, ...renglones].join('\n');
+  return [`Leído del PDF "${archivo}" el ${hoy.toLocaleDateString('es-AR', { timeZone: ZONA })}: ${g.cantidad} acta${g.cantidad === 1 ? '' : 's'}${g.total ? `, total ${fmtPesos(g.total)}` : ''}.`, ...renglones].join('\n');
 }
 
 // Junta lo leido con lo que ya estaba: si hay una sin resolver del mismo dominio y jurisdiccion, se actualiza

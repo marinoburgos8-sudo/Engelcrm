@@ -1,6 +1,6 @@
 import { filas, guardar, porId } from '../datos.js';
 import { icono } from '../iconos.js';
-import { esc, fmtKm, fmtPlata, normDominio, dominioValido, dialogo, uuid, aCSV, descargarBlob, hoy, normTexto, aviso, linkWhatsApp } from '../util.js';
+import { esc, fmtKm, fmtPlata, normDominio, dominioValido, dialogo, uuid, aCSV, descargarBlob, hoy, normTexto, aviso, linkWhatsApp, diasEntre, diaLocal } from '../util.js';
 import { TIPOS, opcionesTipo } from '../constantes.js';
 import { estadoVehiculo, nombreVehiculo, resumenDocs, vehiculoPorDominio, interesadosPara, dominioHTML, linkCatalogo, esDeProveedor } from '../negocio.js';
 import { borrarVehiculo } from './vehiculo.js';
@@ -12,7 +12,7 @@ const filtro = { texto: '', estado: 'stock', orden: 'recientes' };
 // Dias desde que entro el vehiculo
 export function diasEnStock(v) {
   if (!v.creado) return null;
-  return Math.max(0, Math.floor((Date.now() - new Date(v.creado).getTime()) / 86400000));
+  return Math.max(0, diasEntre(diaLocal(v.creado), hoy()));
 }
 const textoDias = d => (d === null ? '' : d === 0 ? 'Hoy' : d === 1 ? '1 día' : `${d} días`);
 const precioDe = v => (v.precio_consultar ? 'Consultar' : v.precio == null ? 'Sin definir' : fmtPlata(v.precio, v.moneda));
