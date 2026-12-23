@@ -783,8 +783,28 @@ async function correr(viewport) {
   assert.match(decodeURIComponent(waProv), /^https:\/\/wa\.me\/5491144445555\?text=.*Peugeot 208.*Sigue disponible/s);
   await page.selectOption('#ops [data-op=estado]', 'contactado');
   await guardado();
-  // El proveedor lo vendio: sale de los disponibles y de las oportunidades
+  // Los autos con más interesados van arriba, aunque se hayan cargado antes
+  const ordenAutos = () => page.locator('.tabla-prov .auto-nombre').allTextContents();
+  await page.click('#provs .prov-tarjeta:has-text("Autos del Sur")');
+  await page.click('#autos tr:has-text("Volkswagen Polo") [data-volvio]');
+  await page.waitForSelector('#autos tr:has-text("Volkswagen Polo") [data-ya-no]');
+  await guardado();
+  assert.match((await ordenAutos())[0], /208 Allure/, 'en la ficha del proveedor, primero el que tiene interesados');
+  await enMenu('Proveedores');
+  await page.waitForSelector('#lista .tabla-prov');
+  assert.deepEqual((await ordenAutos()).map(t => /208|Polo/.exec(t)[0]), ['208', 'Polo'], 'en la lista, primero el que tiene interesados');
+  assert.ok(await page.isVisible('.tabla-prov tr:has-text("208 Allure") .insignia:has-text("1 interesado")'), 'se ve cuántos interesados tiene');
+  // Una combinación descartada no cuenta: vuelve a quedar primero el más nuevo
+  await page.click('a:has-text("Oportunidades con interesados")');
+  await page.selectOption('#ops article:has-text("Marta Ruiz") [data-op=estado]', 'descartada');
+  await guardado();
   await page.click('a:has-text("Autos de proveedores")');
+  await page.waitForSelector('#lista .tabla-prov');
+  assert.deepEqual((await ordenAutos()).map(t => /208|Polo/.exec(t)[0]), ['Polo', '208'], 'lo descartado no cuenta');
+  await page.click('.tabla-prov tr:has-text("Polo") [data-ya-no]');
+  await page.waitForSelector('.tabla-prov tr:has-text("Polo")', { state: 'detached' });
+  await guardado();
+  // El proveedor lo vendio: sale de los disponibles y de las oportunidades
   await page.click('[data-ya-no]');
   await page.waitForSelector('.vacio:has-text("No hay autos con ese filtro")');
   await page.selectOption('#f-estado', 'no_estan');
@@ -956,8 +976,9 @@ async function correr(viewport) {
 }
 
 try {
-  await correr({ width: 1280, height: 860 });
-  await correr({ width: 375, height: 740 });
+  // Sin nada corre los dos tamaños; "node tests/recorrido.mjs 375" corre uno solo
+  const solo = Number(process.argv[2]) || 0;
+  for (const v of [{ width: 1280, height: 860 }, { width: 375, height: 740 }]) if (!solo || v.width === solo) await correr(v);
   assert.deepEqual(errores, [], `Errores en la página:\n${errores.join('\n')}`);
   console.log('RECORRIDO OK');
 } catch (e) {

@@ -6,7 +6,7 @@ import { icono } from '../iconos.js';
 import { esc, fmtKm, fmtPlata, leerNum, normTexto, normDominio, dialogo, uuid, aviso, confirmar, linkWhatsApp, copiar } from '../util.js';
 import { leerListaML, PEDIDO_CLAUDE, superaTope, TOPE_USD } from '../aviso-ml.js';
 import { MONEDAS, OPORTUNIDAD_ESTADOS, OPORTUNIDAD_PENDIENTES } from '../constantes.js';
-import { estadoVehiculo, nombreVehiculo, interesadosPara, dominioHTML, esDeProveedor, proveedorDe, oportunidades } from '../negocio.js';
+import { estadoVehiculo, nombreVehiculo, dominioHTML, esDeProveedor, proveedorDe, oportunidades } from '../negocio.js';
 import { camposHTML, enlazar, refrescarCampos, redibujarSiLibre, insignia, fotosDe, ordenarMarcaModelo, autocompletarMarcaModelo } from '../componentes.js';
 import { tarjetaOportunidad, enlazarOportunidades } from '../oportunidad-ui.js';
 import { tipoPorModelo } from '../marcas.js';
@@ -26,26 +26,46 @@ const ESTADOS = {
   todos: ['Todos', () => true],
 };
 
+// Coincidencias de cada auto disponible con los interesados, sin contar las descartadas ni las concretadas
+function coincidenciasPorAuto() {
+  const m = new Map();
+  for (const op of oportunidades({ de: 'proveedores' })) {
+    if (!OPORTUNIDAD_PENDIENTES.includes(op.estado)) continue;
+    const c = m.get(op.vehiculo.id) || { n: 0, puntaje: 0 };
+    m.set(op.vehiculo.id, { n: c.n + 1, puntaje: Math.max(c.puntaje, op.ev.puntaje) });
+  }
+  return m;
+}
+// Primero los disponibles que más interesados tienen; a igual cantidad, el que mejor coincide y después el más nuevo
+function porCoincidencias(vs) {
+  const m = coincidenciasPorAuto();
+  const c = v => m.get(v.id) || { n: 0, puntaje: 0 };
+  const fuera = v => Number(estadoVehiculo(v).clave !== 'stock');
+  return [...vs].sort((a, b) => fuera(a) - fuera(b) || c(b).n - c(a).n || c(b).puntaje - c(a).puntaje
+    || String(b.creado || '').localeCompare(String(a.creado || '')));
+}
+
 // Tabla de autos de proveedores (la usan la lista general y la ficha de cada proveedor)
 function tablaAutos(vs, { conProveedor = true } = {}) {
   if (!vs.length) return '';
+  const coinciden = coincidenciasPorAuto();
   return `<div class="tabla-cont"><table class="tabla tabla-autos tabla-prov">
-    <thead><tr><th></th><th>Vehículo</th>${conProveedor ? '<th>Proveedor</th>' : ''}<th>Precio</th><th class="col-int">Interesados</th><th></th></tr></thead>
-    <tbody>${vs.map(v => {
+    <thead><tr><th></th><th>Vehículo</th>${conProveedor ? '<th>Proveedor</th>' : ''}<th>Precio</th><th></th></tr></thead>
+    <tbody>${porCoincidencias(vs).map(v => {
       const e = estadoVehiculo(v);
       const foto = fotosDe(v.id)[0];
-      const nInt = e.clave === 'stock' ? interesadosPara(v).length : 0;
+      const nInt = coinciden.get(v.id)?.n || 0;
       const detalle = [fmtKm(v.km), v.color].filter(Boolean).map(esc).join(' · ');
       return `<tr data-href="#/vehiculo/${v.id}">
         <td class="col-foto"><div class="mini-foto">${foto ? `<img src="${esc(app.motor.urlPublica('fotos', foto.path))}" alt="" loading="lazy">` : icono('foto', 'ic-vacio')}</div></td>
         <td class="col-auto" data-e="Vehículo">
           <a href="#/vehiculo/${v.id}" class="auto-nombre">${esc(nombreVehiculo(v))}</a>
           <div class="auto-sub">${v.dominio ? dominioHTML(v.dominio) : ''} ${detalle ? `<span class="chico">${detalle}</span>` : ''}
+            ${nInt ? `<a href="#/vehiculo/${v.id}/interesados" title="Ver quiénes lo buscan">${insignia(`${nInt} interesado${nInt > 1 ? 's' : ''}`, 'bueno')}</a>` : ''}
             ${e.clave !== 'stock' ? insignia(e.clave === 'vendido' ? 'Vendido' : 'Ya no está', e.clave === 'vendido' ? 'vendido' : 'gris') : ''}</div>
         </td>
         ${conProveedor ? `<td data-e="Proveedor">${v.proveedor_id ? `<a href="#/proveedor/${esc(v.proveedor_id)}">${esc(proveedorDe(v)?.nombre || '—')}</a>` : '<span class="naranja">Sin proveedor</span>'}</td>` : ''}
         <td data-e="Precio" class="col-precio">${esc(precioDe(v))}</td>
-        <td data-e="Interesados" class="col-int">${nInt ? `<a href="#/vehiculo/${v.id}/interesados">${insignia(`${nInt} interesado${nInt > 1 ? 's' : ''}`, 'bueno')}</a>` : '<span class="chico">—</span>'}</td>
         <td class="col-acc"><div class="acc-fila">
           <a class="btn-icono btn-borde" href="#/vehiculo/${v.id}" title="Editar" aria-label="Editar ${esc(nombreVehiculo(v))}">${icono('editar')}</a>
           <button class="btn-icono btn-borde" data-borrar="${v.id}" title="Borrar" aria-label="Borrar ${esc(nombreVehiculo(v))}">${icono('basura')}</button>
@@ -137,8 +157,7 @@ export default function proveedores(cont, [pestana] = []) {
     const vs = autosDeProveedores()
       .filter(v => !filtro.proveedor || v.proveedor_id === filtro.proveedor)
       .filter(ESTADOS[filtro.estado][1])
-      .filter(v => !t || (d && normDominio(v.dominio).includes(d)) || normTexto(`${v.marca} ${v.modelo} ${v.version} ${v.anio || ''} ${v.color} ${proveedorDe(v)?.nombre || ''}`).includes(t))
-      .sort((a, b) => (a.creado < b.creado ? 1 : -1));
+      .filter(v => !t || (d && normDominio(v.dominio).includes(d)) || normTexto(`${v.marca} ${v.modelo} ${v.version} ${v.anio || ''} ${v.color} ${proveedorDe(v)?.nombre || ''}`).includes(t));
     cuerpo.querySelector('#lista').innerHTML = tablaAutos(vs) || `<p class="vacio">${autosDeProveedores().length
       ? 'No hay autos con ese filtro.' : 'Todavía no hay autos de proveedores. Entrá a un proveedor y cargá sus autos.'}</p>`;
   };
@@ -156,7 +175,9 @@ export default function proveedores(cont, [pestana] = []) {
           <input type="search" id="buscar" placeholder="Buscar marca, modelo, año o proveedor" value="${esc(filtro.texto)}" aria-label="Buscar">
           <select id="f-prov" aria-label="Proveedor"></select>
           <select id="f-estado" aria-label="Mostrar">${Object.entries(ESTADOS).map(([k, [txt]]) => `<option value="${k}">${txt}</option>`).join('')}</select>
-        </div><div id="lista"></div>`;
+        </div>
+        <p class="chico">Arriba, los autos que más interesados tienen: son los que conviene pedirle al proveedor.</p>
+        <div id="lista"></div>`;
       cuerpo.querySelector('#f-estado').value = filtro.estado;
       cuerpo.querySelector('#buscar').addEventListener('input', e => { filtro.texto = e.target.value; dibujarAutos(); });
       cuerpo.querySelector('#f-prov').addEventListener('change', e => { filtro.proveedor = e.target.value; dibujarAutos(); });
@@ -255,7 +276,7 @@ export function proveedor(cont, [id] = []) {
       <button class="btn btn-peligro" id="borrar-menu">${icono('basura')} Borrar</button>`;
   };
   const autos = () => {
-    const vs = suyos().sort((a, b) => Number(estadoVehiculo(a).clave !== 'stock') - Number(estadoVehiculo(b).clave !== 'stock') || (a.creado < b.creado ? 1 : -1));
+    const vs = suyos();
     const disp = vs.filter(v => estadoVehiculo(v).clave === 'stock').length;
     cont.querySelector('#n-autos').textContent = vs.length ? `${disp} disponible${disp === 1 ? '' : 's'}${vs.length > disp ? ` · ${vs.length - disp} más` : ''}` : '';
     cont.querySelector('#autos').innerHTML = tablaAutos(vs, { conProveedor: false }) || '<p class="vacio">Todavía no hay autos de este proveedor. Cargalos arriba.</p>';

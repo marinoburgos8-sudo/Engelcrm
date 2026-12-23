@@ -720,7 +720,6 @@ a.chip-contacto:hover { filter: brightness(.97); }
 /* La tabla de proveedores tiene otras columnas: no se ocultan por posicion como en Vehículos */
 @media (max-width: 1280px) and (min-width: 701px) {
   .tabla-prov th:nth-child(n), .tabla-prov td:nth-child(n) { display: table-cell; }
-  .tabla-prov th.col-int, .tabla-prov td.col-int { display: none; }
 }
 .pasos-ml { margin: 0 0 .8rem; padding-left: 1.2rem; color: var(--texto-2); font-size: .92rem; }
 .pasos-ml li { margin-bottom: .3rem; }
