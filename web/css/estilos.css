@@ -725,7 +725,9 @@ a.chip-contacto:hover { filter: brightness(.97); }
 .pasos-ml li { margin-bottom: .3rem; }
 .fila-ml { display: flex; gap: 1rem; align-items: end; flex-wrap: wrap; margin-top: .8rem; }
 .fila-ml .campo { flex: 1 1 260px; }
+.acciones-ml { margin: .8rem 0 1rem; }
 .tabla-ml td small { display: block; }
+#vista-ml { margin-top: .8rem; scroll-margin-top: 80px; }
 .tabla-multas-pdf input:not([type=checkbox]) { min-width: 7rem; width: 100%; }
 .lista-multas-pdf { margin: .2rem 0 1rem; padding-left: 1.2rem; }
 .lista-multas-pdf li { margin: .3rem 0; }

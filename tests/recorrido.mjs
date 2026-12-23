@@ -744,7 +744,7 @@ async function correr(viewport) {
   await page.waitForSelector('.tabla-ml td:has-text("US$ 19.500")');
   assert.equal(await page.locator('.tabla-ml .insignia:has-text("Ya cargado")').count(), 1, 'el 208 ya estaba cargado');
   assert.equal(await page.locator('.tabla-ml .insignia:has-text("o más: no se carga")').count(), 1, 'la Hilux de US$ 52.000 no se carga');
-  assert.equal(await page.textContent('#cargar-ml'), 'Cargar 1 auto');
+  assert.equal(await page.textContent('#cargar-ml'), 'Solo agregar 1 auto nuevo');
   await page.click('#cargar-ml');
   await page.waitForSelector('#autos .auto-nombre:has-text("Volkswagen Polo 1.0 MSI 110 CV 2021")');
   await guardado();
@@ -811,9 +811,26 @@ async function correr(viewport) {
   await page.waitForSelector('.tabla-prov .auto-nombre:has-text("Allure 1.6")');
   await guardado();
   assert.equal(await page.locator('#provs .prov-tarjeta:has-text("0 autos disponibles")').count(), 1);
-  // Borrar un auto desde la lista, y después el proveedor con todos sus autos
+  // Reemplazar todos sus autos con un archivo: actualiza el que sigue, agrega el nuevo, saca repetidos y borra el resto
   await page.click('#provs .prov-tarjeta:has-text("Autos del Sur")');
   await page.waitForSelector('#titulo:has-text("Autos del Sur")');
+  await page.setInputFiles('#archivo-ml', { name: 'autos.csv', mimeType: 'text/csv', buffer: Buffer.from(`Marca,Modelo,Versión,Año,Km,Precio,Moneda,Combustible,Transmisión,Color,Carrocería,Link
+Volkswagen,Polo,1.0 MSI 110 CV,2021,45000,18900,USD,Nafta,Manual,Gris,Hatchback,https://auto.mercadolibre.com.ar/MLA-1
+Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automática,Gris,Hatchback,https://auto.mercadolibre.com.ar/MLA-2
+Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automática,Gris,Hatchback,https://auto.mercadolibre.com.ar/MLA-3
+`) });
+  await page.waitForSelector('#vista-ml .nota:has-text("3 avisos leídos"):has-text("1 aviso repetido que no se carga"):has-text("1 cargado que no está en la lista")');
+  assert.equal(await page.locator('.tabla-ml .insignia:has-text("Repetido: no se carga")').count(), 1);
+  await sinScroll('lista de autos del proveedor');
+  await page.click('#reemplazar-ml');
+  await page.waitForSelector('dialog[open]:has-text("Se agregan: 1. Ya estaban y se actualizan: 1. No están en la lista y se borran, con sus fotos y seguimiento: 1.")');
+  await page.click('dialog[open] button[value=ok]');
+  await page.waitForFunction(() => document.querySelectorAll('#autos tbody tr').length === 2);
+  await guardado();
+  const tras = await page.evaluate(() => JSON.parse(localStorage.getItem('engel-demo-db')).vehiculos.filter(v => v.tenencia === 'proveedor'));
+  assert.deepEqual(tras.map(v => [v.modelo, v.precio, v.dominio, v.tipo, v.archivado]).sort(), [['GLA', 33900, '', 'suv', false], ['Polo', 18900, '', 'hatchback', false]]);
+  assert.equal(tras.find(v => v.modelo === 'Polo').id, polo.id, 'el que sigue publicado se actualiza, no se borra');
+  // Borrar un auto desde la lista, y después el proveedor con todos sus autos
   const nAutos = await page.locator('#autos tbody tr').count();
   await page.click('#autos tr:has-text("Volkswagen Polo") [data-borrar]');
   await page.click('dialog button[value=ok]');

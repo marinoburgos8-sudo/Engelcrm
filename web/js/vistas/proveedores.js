@@ -5,6 +5,7 @@ import { filas, guardar, porId, borrar } from '../datos.js';
 import { icono } from '../iconos.js';
 import { esc, fmtKm, fmtPlata, leerNum, normTexto, normDominio, dialogo, uuid, aviso, confirmar, linkWhatsApp, copiar } from '../util.js';
 import { leerListaML, PEDIDO_CLAUDE, superaTope, TOPE_USD } from '../aviso-ml.js';
+import { compararLista } from '../lista-proveedor.js';
 import { MONEDAS, OPORTUNIDAD_ESTADOS, OPORTUNIDAD_PENDIENTES } from '../constantes.js';
 import { estadoVehiculo, nombreVehiculo, dominioHTML, esDeProveedor, proveedorDe, oportunidades } from '../negocio.js';
 import { camposHTML, enlazar, refrescarCampos, redibujarSiLibre, insignia, fotosDe, ordenarMarcaModelo, autocompletarMarcaModelo } from '../componentes.js';
@@ -222,10 +223,14 @@ export function proveedor(cont, [id] = []) {
       <h2>Cargar sus autos desde MercadoLibre</h2>
       <ol class="pasos-ml">
         <li>Tocá <b>Copiar pedido para Claude</b> y pegalo en la conversación de Claude que saca los datos de MercadoLibre, con los links de los avisos del proveedor.</li>
-        <li>Copiá la tabla que te devuelve y pegala acá abajo. También sirve el texto de un aviso copiado de la página.</li>
-        <li>Revisá la lista y tocá <b>Cargar</b>. Solo se cargan los de menos de US$ 35.000, y el dominio queda vacío (no lo sabemos).</li>
+        <li>Tocá <b>Elegir archivo</b> y buscá el CSV que te dio, o pegá la tabla acá abajo y tocá <b>Ver autos</b>.</li>
+        <li>Revisá la lista. <b>Reemplazar</b> deja al proveedor solo con esos autos; <b>Solo agregar</b> suma los nuevos.</li>
       </ol>
-      <div class="acciones"><button type="button" class="btn" id="copiar-pedido">${icono('adjunto')} Copiar pedido para Claude</button></div>
+      <p class="chico">Los avisos repetidos y los de US$ 35.000 o más no se cargan. El dominio queda vacío (no lo sabemos).</p>
+      <div class="acciones acciones-ml">
+        <button type="button" class="btn" id="copiar-pedido">${icono('adjunto')} Copiar pedido para Claude</button>
+        <label class="btn">${icono('subir')} Elegir archivo<input type="file" id="archivo-ml" accept=".csv,.tsv,.txt,text/csv" hidden></label>
+      </div>
       <div class="campo"><label for="pegar-ml">Tabla de autos</label>
         <textarea id="pegar-ml" rows="5" placeholder="Marca | Modelo | Versión | Año | Km | Precio | Moneda | …"></textarea></div>
       <div class="fila-ml">
@@ -311,51 +316,120 @@ export function proveedor(cont, [id] = []) {
     form.elements.marca.focus();
   });
 
-  // ---- Carga desde MercadoLibre (tabla que arma Claude) ----
+  const enVenta = v => filas('ventas').some(x => x.vehiculo_id === v.id) || filas('permutas').some(x => x.vehiculo_id === v.id);
+  // Borra autos con sus fotos y papeles
+  const borrarAutos = vs => {
+    const docs = [];
+    const fotos = [];
+    for (const v of vs) {
+      docs.push(...filas('archivos').filter(a => a.vehiculo_id === v.id).map(a => a.path));
+      fotos.push(...fotosDe(v.id).map(f => f.path));
+      borrar('vehiculos', v);
+    }
+    app.motor.borrarArchivos('documentos', docs).catch(() => {});
+    app.motor.borrarArchivos('fotos', fotos).catch(() => {});
+  };
+
+  // ---- Carga desde MercadoLibre (archivo CSV o tabla que arma Claude) ----
   let leidos = [];
   const vistaMl = cont.querySelector('#vista-ml');
-  const claveAuto = a => normTexto(`${a.marca} ${a.modelo} ${a.anio || ''} ${a.km ?? ''}`);
-  const yaCargado = a => suyos().some(v => (a.link && (v.notas || '').includes(a.link)) || claveAuto({ ...v, modelo: `${v.modelo} ${v.version}`.trim() }) === claveAuto(a));
-  const verMl = () => {
-    leidos = leerListaML(cont.querySelector('#pegar-ml').value);
+  const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+  // Primero los que ya tienen seguimiento con clientes: si uno estaba cargado dos veces, queda ese
+  const comparar = () => {
+    const seguidos = new Set(filas('oportunidades').map(o => o.vehiculo_id));
+    const cargados = suyos().sort((a, b) => seguidos.has(b.id) - seguidos.has(a.id));
+    return compararLista(leidos.filter(a => !superaTope(a)), cargados, enVenta);
+  };
+  const crearAuto = campos => guardar('vehiculos', {
+    id: uuid(), dominio: '', tipo: 'auto', anio: null, km: null, color: '', combustible: '', transmision: '', moneda: 'USD', precio: null, precio_proveedor: null,
+    notas: '', ...campos, tenencia: 'proveedor', proveedor_id: id,
+    creado: new Date().toISOString(), publicado: false, archivado: false, ml_estado: 'no', mp_estado: 'no', precio_consultar: false,
+  });
+  const terminarMl = texto => {
+    aviso(texto, 'ok', 8000);
+    cont.querySelector('#pegar-ml').value = '';
+    vistaMl.innerHTML = '';
+    leidos = [];
+  };
+  const reemplazar = async () => {
+    const p = comparar();
+    const nombre = porId('proveedores', id).nombre || 'este proveedor';
+    const partes = [
+      p.crear.length && `Se agregan: ${p.crear.length}.`,
+      p.actualizar.length && `Ya estaban y se actualizan: ${p.actualizar.length}.`,
+      p.borrar.length && `No están en la lista y se borran, con sus fotos y seguimiento: ${p.borrar.length}.`,
+    ].filter(Boolean).join(' ');
+    if (!(await confirmar(`¿Dejar a ${nombre} solo con los autos de esta lista? ${partes} No se puede deshacer.`, 'Sí, reemplazar'))) return;
+    borrarAutos(p.borrar);
+    for (const u of p.actualizar) {
+      const cambios = Object.entries({ ...u.campos, archivado: false }).filter(([c, v]) => u.actual[c] !== v);
+      if (cambios.length) guardar('vehiculos', { id: u.actual.id, ...Object.fromEntries(cambios) });
+    }
+    for (const u of p.crear) crearAuto(u.campos);
+    terminarMl(`Listo: ${nombre} quedó con ${plural(p.crear.length + p.actualizar.length, 'auto', 'autos')}. Esperá a que arriba diga "Guardado".`);
+  };
+  const verMl = texto => {
+    leidos = leerListaML(texto);
     if (!leidos.length) {
-      vistaMl.innerHTML = '<p class="error">No encontré autos en lo que pegaste. Tiene que ser una tabla con al menos las columnas Marca y Modelo (usá "Copiar pedido para Claude").</p>';
+      vistaMl.innerHTML = '<p class="error">No encontré autos. Tiene que ser una tabla con al menos las columnas Marca y Modelo (usá "Copiar pedido para Claude").</p>';
       return;
     }
-    const nuevos = leidos.filter(a => !yaCargado(a) && !superaTope(a));
-    const nCaros = leidos.filter(superaTope).length;
-    vistaMl.innerHTML = `<div class="tabla-cont"><table class="tabla tabla-ml">
+    const p = comparar();
+    const entran = leidos.filter(a => !superaTope(a));
+    const caros = leidos.length - entran.length;
+    const repetidos = entran.length - p.unicos.length;
+    const marca = a => {
+      if (superaTope(a)) return insignia(`${fmtPlata(TOPE_USD, 'USD')} o más: no se carga`, 'impaga');
+      const i = entran.indexOf(a);
+      const u = p.unicos.find(x => x.indices.includes(i));
+      if (u.elegido !== i) return insignia('Repetido: no se carga', 'gris');
+      if (!u.actual) return insignia('Nuevo', 'bueno');
+      return enVenta(u.actual) ? insignia('Vendido: no se toca', 'vendido') : insignia('Ya cargado', 'gris');
+    };
+    const hayAutos = suyos().length > 0;
+    const resumen = [
+      plural(p.crear.length, 'nuevo', 'nuevos'),
+      p.actualizar.length && `${p.actualizar.length} ya cargado${p.actualizar.length > 1 ? 's' : ''}`,
+      repetidos && plural(repetidos, 'aviso repetido que no se carga', 'avisos repetidos que no se cargan'),
+      caros && `${caros} de ${fmtPlata(TOPE_USD, 'USD')} o más`,
+      hayAutos && p.borrar.length && plural(p.borrar.length, 'cargado que no está en la lista', 'cargados que no están en la lista'),
+    ].filter(Boolean).join(' · ');
+    const nuevos = p.crear.length;
+    vistaMl.innerHTML = `<p class="nota"><b>${plural(leidos.length, 'aviso leído', 'avisos leídos')}:</b> ${esc(resumen)}.</p>
+      <div class="acciones acciones-ml">
+        ${hayAutos && p.unicos.length > p.vendidos.length ? `<button type="button" class="btn btn-primario" id="reemplazar-ml">Reemplazar por esta lista (${p.unicos.length - p.vendidos.length})</button>` : ''}
+        ${nuevos ? `<button type="button" class="btn${hayAutos ? '' : ' btn-primario'}" id="cargar-ml">${hayAutos ? 'Solo agregar' : 'Cargar'} ${plural(nuevos, `auto${hayAutos ? ' nuevo' : ''}`, `autos${hayAutos ? ' nuevos' : ''}`)}</button>` : ''}
+      </div>
+      ${p.unicos.length ? '' : `<p class="chico">No hay autos de menos de ${esc(fmtPlata(TOPE_USD, 'USD'))}.</p>`}
+      <div class="tabla-cont"><table class="tabla tabla-ml">
         <thead><tr><th>Vehículo</th><th>Año</th><th>Km</th><th>Precio</th><th></th></tr></thead>
         <tbody>${leidos.map(a => `<tr>
-          <td data-e="Vehículo"><b>${esc([a.marca, a.modelo].filter(Boolean).join(' ') || 'Sin datos')}</b>
-            <small class="chico">${esc([a.combustible, a.transmision, a.color].filter(Boolean).join(' · '))}</small></td>
+          <td data-e="Vehículo"><div><b>${esc([a.marca, a.modelo].filter(Boolean).join(' ') || 'Sin datos')}</b>
+            <small class="chico">${esc([a.combustible, a.transmision, a.color].filter(Boolean).join(' · '))}</small></div></td>
           <td data-e="Año">${esc(a.anio || '—')}</td>
           <td data-e="Km">${esc(a.km != null ? fmtKm(a.km) : '—')}</td>
           <td data-e="Precio">${a.precio ? esc(fmtPlata(a.precio, a.moneda || 'USD')) : '<span class="naranja">Sin precio</span>'}</td>
-          <td>${superaTope(a) ? insignia(`${fmtPlata(TOPE_USD, 'USD')} o más: no se carga`, 'impaga') : yaCargado(a) ? insignia('Ya cargado', 'gris') : insignia('Nuevo', 'bueno')}</td>
-        </tr>`).join('')}</tbody></table></div>
-      <div class="acciones">${nuevos.length ? `<button type="button" class="btn btn-primario" id="cargar-ml">Cargar ${nuevos.length} auto${nuevos.length > 1 ? 's' : ''}</button>`
-        : `<p class="chico">${nCaros ? `No hay autos nuevos de menos de ${esc(fmtPlata(TOPE_USD, 'USD'))}.` : 'Todos estos autos ya estaban cargados.'}</p>`}</div>`;
+          <td>${marca(a)}</td>
+        </tr>`).join('')}</tbody></table></div>`;
+    vistaMl.querySelector('#reemplazar-ml')?.addEventListener('click', reemplazar);
     vistaMl.querySelector('#cargar-ml')?.addEventListener('click', () => {
-      let n = 0;
-      for (const a of leidos.filter(x => !yaCargado(x) && !superaTope(x))) {
-        const mm = ordenarMarcaModelo(a);
-        guardar('vehiculos', {
-          id: uuid(), dominio: '', tipo: a.tipo || tipoPorModelo(mm.marca, mm.modelo) || 'auto', ...mm,
-          anio: a.anio || null, km: a.km ?? null, color: a.color || '', combustible: a.combustible || '', transmision: a.transmision || '',
-          tenencia: 'proveedor', proveedor_id: id, moneda: a.moneda || 'USD', precio_proveedor: a.precio || null, precio: a.precio || null,
-          notas: a.link ? `Aviso del proveedor: ${a.link}` : '',
-          creado: new Date().toISOString(), publicado: false, archivado: false, ml_estado: 'no', mp_estado: 'no', precio_consultar: false,
-        });
-        n++;
-      }
-      aviso(`Listo: se cargaron ${n} auto${n === 1 ? '' : 's'}`);
-      cont.querySelector('#pegar-ml').value = '';
-      vistaMl.innerHTML = '';
-      leidos = [];
+      const { crear } = comparar();
+      for (const u of crear) crearAuto(u.campos);
+      terminarMl(`Listo: ${crear.length === 1 ? 'se cargó 1 auto' : `se cargaron ${crear.length} autos`}`);
     });
   };
-  cont.querySelector('#ver-ml').onclick = verMl;
+  cont.querySelector('#archivo-ml').addEventListener('change', async e => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    let texto = await f.text();
+    // Archivos de Excel en español a veces vienen en Latin-1
+    if (texto.includes('\ufffd')) texto = new TextDecoder('windows-1252').decode(await f.arrayBuffer());
+    cont.querySelector('#pegar-ml').value = '';
+    verMl(texto.replace(/^\ufeff/, ''));
+    vistaMl.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  });
+  cont.querySelector('#ver-ml').onclick = () => verMl(cont.querySelector('#pegar-ml').value);
   cont.querySelector('#copiar-pedido').onclick = async () => {
     if (await copiar(PEDIDO_CLAUDE)) aviso('Pedido copiado: pegalo en Claude y agregá los links de los avisos');
   };
@@ -364,7 +438,6 @@ export function proveedor(cont, [id] = []) {
   const borrarTodo = async (queBorrar) => {
     const p = porId('proveedores', id);
     const todos = suyos();
-    const enVenta = v => filas('ventas').some(x => x.vehiculo_id === v.id) || filas('permutas').some(x => x.vehiculo_id === v.id);
     const sePueden = todos.filter(v => !enVenta(v));
     const quedan = todos.length - sePueden.length;
     if (queBorrar === 'autos' && !sePueden.length) {
@@ -377,15 +450,7 @@ export function proveedor(cont, [id] = []) {
       ? `¿Borrar los ${autosTxt} de ${nombre}, con sus fotos y papeles? No se puede deshacer.`
       : `¿Borrar ${nombre}${sePueden.length ? ` y sus ${autosTxt}, con fotos y papeles` : ''}? No se puede deshacer.`;
     if (!(await confirmar(pregunta, 'Sí, borrar'))) return;
-    const docs = [];
-    const fotos = [];
-    for (const v of sePueden) {
-      docs.push(...filas('archivos').filter(a => a.vehiculo_id === v.id).map(a => a.path));
-      fotos.push(...fotosDe(v.id).map(f => f.path));
-      borrar('vehiculos', v);
-    }
-    app.motor.borrarArchivos('documentos', docs).catch(() => {});
-    app.motor.borrarArchivos('fotos', fotos).catch(() => {});
+    borrarAutos(sePueden);
     const avisoQuedan = quedan ? ` Quedaron ${quedan} que están en una venta.` : '';
     if (queBorrar === 'todo') {
       borrar('proveedores', p);

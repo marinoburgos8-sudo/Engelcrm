@@ -181,6 +181,8 @@ function filaAAuto(o) {
   const mt = o.marca ? null : marcaEnTexto(o.modelo || '');
   a.marca = o.marca ? (marcaConocida(o.marca) ? marcaCanonica(o.marca) : o.marca) : mt?.marca || '';
   a.modelo = [mt ? mt.resto : o.modelo, o.version].filter(Boolean).join(' ').trim();
+  // Si vienen en columnas separadas, se guardan también por separado
+  if (!mt && o.modelo && o.version) { a.base = o.modelo; a.version = o.version; }
   const anio = leerNum(o.anio);
   if (anio && anio > 1950 && anio < 2100) a.anio = anio;
   if (o.km && /\d/.test(o.km)) a.km = leerNum(String(o.km).replace(/km.*/i, ''));

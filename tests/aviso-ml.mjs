@@ -70,4 +70,49 @@ assert.equal(superaTope({ precio: 55000000, moneda: 'ARS' }), false);
 assert.match(PEDIDO_CLAUDE, /SOLO los autos de menos de US\$ 35\.000/);
 assert.match(PEDIDO_CLAUDE, /en pesos, pasalo a dólares/);
 
+// ---- Lista de un proveedor: sin repetidos, y qué se agrega, actualiza o borra ----
+const { sinRepetidos, compararLista } = await import('../web/js/lista-proveedor.js');
+const csv = `Marca,Modelo,Versión,Año,Km,Precio,Moneda,Combustible,Transmisión,Color,Carrocería,Link
+Mercedes-Benz,B200,1.3 163cv Progressive,2019,78000,27900,USD,Nafta,Automática,Negro,Sedán,https://auto.mercadolibre.com.ar/MLA-101-b200
+Mercedes-Benz,Clase B,1.3 163cv Progressive,2019,78000,27900,USD,Nafta,Automática,Negro,Sedán,https://auto.mercadolibre.com.ar/MLA-102-clase-b
+Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automática,Gris,Hatchback,https://auto.mercadolibre.com.ar/MLA-103-gla
+Volkswagen,Amarok,3.0 V6 Cd Highline,2022,76000,31200,USD,Diésel,Automática,Azul,Pick-Up,https://auto.mercadolibre.com.ar/MLA-104
+Volkswagen,Amarok,3.0 Cd Tdi 258Cv V6 Highline 4X4 At,2022,76000,30900,USD,Diésel,Automática,Azul,Pick-Up,https://auto.mercadolibre.com.ar/MLA-105
+Audi,A4,2.0 Tfsi Stronic Front,2019,90500,27300,USD,Nafta,Manual,Negro,Sedán,https://auto.mercadolibre.com.ar/MLA-106
+Audi,A4,2.0 Tfsi Stronic Front 252Cv,2019,90500,27300,USD,Nafta,Automática,Negro,Sedán,https://auto.mercadolibre.com.ar/MLA-107
+Jeep,Compass,2.4 Sport At,2021,75000,16800,USD,Nafta,Automática,Gris,SUV,https://auto.mercadolibre.com.ar/MLA-108
+Jeep,Compass,2.4 Sport At,2021,74400,16900,USD,Nafta,Automática,Marrón,SUV,https://auto.mercadolibre.com.ar/MLA-109
+BYD,Dolphin Mini,"0.0 Gs 4As (43,2Kwh)",2026,0,26500,USD,Eléctrico,Automática,Blanco,Hatchback,https://auto.mercadolibre.com.ar/MLA-110
+GAC,Aion ut,0.0 Premium (60 Kwh),2026,0,26490,USD,Eléctrico,Automática,Beige,Hatchback,https://auto.mercadolibre.com.ar/MLA-111
+GAC,Aion ut,0.0 Premium (60 Kwh),2026,0,27490,USD,Eléctrico,Automática,Verde,Hatchback,https://auto.mercadolibre.com.ar/MLA-112
+Audi,A5 Sportback,2.0 Tfsi Stronic Quattro 230cv,2018,108000,28500,USD,Nafta,Automática,Gris,Hatchback,https://auto.mercadolibre.com.ar/MLA-113
+Audi,A5 Sportback,2.0 Tfsi Stronic Quattro 230cv,2017,71000,30500,USD,Nafta,Automática,Gris,Hatchback,https://auto.mercadolibre.com.ar/MLA-114
+`;
+const lista = leerListaML(csv);
+const u = sinRepetidos(lista);
+assert.deepEqual([lista.length, u.length], [14, 11], 'tres avisos repetidos');
+assert.deepEqual([u[0].auto.modelo, u[0].auto.version, u[0].avisos], ['Clase B', 'B200 1.3 163cv Progressive', ['101', '102']]);
+assert.deepEqual([u[1].auto.modelo, u[1].auto.version], ['GLA', '200 PROGRESSIVE AT']);
+assert.equal(u[2].auto.precio, 30900, 'del repetido queda el más barato');
+assert.equal(u[3].auto.transmision, 'Automática', 'un S tronic no puede ser manual');
+assert.equal(u[6].auto.version, 'Gs 4As (43,2Kwh)', 'sin el "0.0" de los eléctricos');
+
+const nada = compararLista(lista, []);
+assert.deepEqual([nada.crear.length, nada.actualizar.length, nada.borrar.length], [11, 0, 0]);
+assert.equal(nada.crear[1].campos.tipo, 'suv', 'una GLA es SUV aunque el aviso diga hatchback');
+nada.crear.forEach(x => assert.ok(!('dominio' in x.campos), 'sin dominio'));
+// Volver a cargar la misma lista no agrega ni borra nada
+const cargados = nada.crear.map((x, i) => ({ id: `v${i}`, ...x.campos }));
+const otra = compararLista(lista, cargados);
+assert.deepEqual([otra.crear.length, otra.actualizar.length, otra.borrar.length], [0, 11, 0]);
+// Uno bajó de precio (con una nota nuestra), otro se vendió, otro ya no está publicado
+cargados[4].precio = 18000;
+cargados[4].notas = `Pide seña\n${cargados[4].notas}`;
+cargados.push({ id: 'viejo', marca: 'Fiat', modelo: 'Cronos', version: '', anio: 2020, km: 50000, precio: 12000, notas: '' });
+cargados.push({ id: 'viejo-vendido', marca: 'Fiat', modelo: 'Argo', version: '', anio: 2020, km: 50000, precio: 12000, notas: '' });
+const p = compararLista(lista, cargados, v => ['v0', 'viejo-vendido'].includes(v.id));
+assert.deepEqual([p.crear.length, p.actualizar.length, p.vendidos.length, p.borrar.map(v => v.id)], [0, 10, 1, ['viejo']]);
+const compass = p.actualizar.find(x => x.actual.id === 'v4');
+assert.deepEqual([compass.campos.precio, compass.campos.notas], [16800, 'Pide seña\nAviso del proveedor: https://auto.mercadolibre.com.ar/MLA-108']);
+
 console.log('AVISOS DE MERCADOLIBRE OK');
