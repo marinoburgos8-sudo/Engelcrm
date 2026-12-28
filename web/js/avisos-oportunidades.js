@@ -1,6 +1,6 @@
 // Le avisa al vendedor cuando aparece una oportunidad nueva para el:
 // contador en el menu, aviso en pantalla y notificacion del navegador.
-import { oportunidades, esMia, autoDeOportunidad, nombreVehiculo, guardarOportunidad } from './negocio.js';
+import { oportunidades, esMia, autoDeOportunidad, nombreVehiculo, guardarOportunidad, responsableDelAuto } from './negocio.js';
 import { aviso, hoy } from './util.js';
 import { agendaDe } from './agenda.js';
 
@@ -36,7 +36,8 @@ export function crearAvisador(userId) {
       if (!primera) {
         for (const op of sinVer.slice(0, 3)) {
           const quien = op.comprador.nombre || 'un cliente';
-          const texto = `Contactá a ${quien}: busca ${nombreVehiculo(autoDeOportunidad(op))}${op.oferente ? ` (lo vende ${op.oferente.nombre || 'un particular'})` : ' (lo tenemos en stock)'}`;
+          const resp = responsableDelAuto(op);
+          const texto = `Contactá a ${quien}: busca ${nombreVehiculo(autoDeOportunidad(op))}${op.oferente ? ` (lo vende ${op.oferente.nombre || 'un particular'})` : ' (lo tenemos en stock)'}${resp && resp.id !== userId ? `. Responsable del auto: ${resp.nombre}` : ''}`;
           aviso(`Oportunidad nueva. ${texto}`, 'info', 9000);
           notificar('Oportunidad nueva', texto, `#/interesado/${op.comprador.id}`);
         }

@@ -131,7 +131,7 @@ export default function ajustes(cont) {
 
 function datosEjemplo() {
   const ahora = Date.now();
-  const v = (d, i) => ({ id: uuid(), creado: new Date(ahora - i * 86400000).toISOString(), tenencia: 'propio', moneda: 'USD', ...d });
+  const v = (d, i) => ({ id: uuid(), creado: new Date(ahora - i * 86400000).toISOString(), tenencia: 'propio', moneda: 'USD', responsable_id: app.usuario.userId, ...d });
   const autos = [
     v({ dominio: 'AE123FG', tipo: 'auto', marca: 'Toyota', modelo: 'Corolla', version: 'XEI 2.0 CVT', anio: 2020, km: 62000, color: 'Blanco', combustible: 'Nafta', transmision: 'Automática', publicado: true, precio: 21500, descripcion: 'Único dueño, services oficiales. Impecable.' }, 1),
     v({ dominio: 'AC456HJ', tipo: 'camioneta', marca: 'Volkswagen', modelo: 'Amarok', version: 'Highline 2.0 4x4', anio: 2018, km: 115000, color: 'Gris', combustible: 'Diésel', transmision: 'Manual', publicado: true, precio: 26000, tenencia: 'consigna', titular: 'Martínez', consignante_contacto: '11 5555 1234' }, 2),

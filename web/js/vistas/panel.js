@@ -65,7 +65,7 @@ function filaAgenda(f) {
         ${i.telefono ? `<span class="agenda-tel">${esc(i.telefono)}</span>` : '<span class="naranja chico">sin teléfono</span>'}
       </div>
       <p class="agenda-porque">${esc(porQue(f))}</p>
-      <div class="agenda-auto">${a ? `${autoHTML(a)}${f.autos.length > 1 ? ` <span class="chico">y ${f.autos.length - 1} auto${f.autos.length > 2 ? 's' : ''} más</span>` : ''}`
+      <div class="agenda-auto">${a ? `${autoHTML(a)}${f.autos.length > 1 ? ` <span class="chico">y ${f.autos.length - 1} auto${f.autos.length > 2 ? 's' : ''} más</span>` : ''}${a.responsable && !a.comoVende ? `<span class="agenda-resp">Responsable del auto: <b>${esc(a.responsable.nombre)}</b>${a.responsable.id === app.usuario.userId ? ' (vos)' : ''}</span>` : ''}`
         : `<span class="chico">${esc(queBusca(i))}</span>`}</div>
       ${a?.notas ? `<p class="agenda-nota">Nota de la combinación: “${esc(a.notas)}”</p>` : ''}
       <p class="agenda-nota">${ultimo}</p>

@@ -10,6 +10,7 @@ import { etiquetaHTML,
 } from '../negocio.js';
 import { camposHTML, enlazar, refrescarCampos, redibujarSiLibre, autocompletarMarcaModelo } from '../componentes.js';
 import { tarjetaOportunidad, enlazarOportunidades } from '../oportunidad-ui.js';
+import { app } from '../estado-app.js';
 import { contactosDe, registrarContacto, descartarInteresado, reactivarInteresado, filtroVisibles, MEDIOS } from '../contactos.js';
 
 const opc = arr => ({ '': 'Cualquiera', ...Object.fromEntries(arr.map(x => [x, x])) });
@@ -299,7 +300,7 @@ async function ingresarAlStock(id) {
     version: o.v_version, anio: o.v_anio, km: o.v_km, color: o.v_color, combustible: o.v_combustible, transmision: o.v_transmision,
     tenencia: r.tenencia, titular: o.nombre, consignante_contacto: r.tenencia === 'consigna' ? o.telefono : '',
     precio: o.v_precio, moneda: o.v_moneda || 'ARS', notas: o.notas ? `Ingresó desde interesado: ${o.notas}` : '',
-    creado: new Date().toISOString(),
+    responsable_id: o.vendedor_id || app.usuario.userId, creado: new Date().toISOString(),
   });
   for (const op of filas('oportunidades').filter(x => x.oferente_id === id)) {
     guardar('oportunidades', {

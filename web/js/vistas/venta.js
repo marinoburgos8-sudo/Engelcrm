@@ -206,7 +206,7 @@ function nueva(cont, vehiculoInicial) {
           id: uuid(), dominio: dom, tipo: p.tipo || 'auto', ...ordenarMarcaModelo(p), anio: num(p.anio), km: num(p.km),
           color: p.color || '', combustible: p.combustible || '', transmision: p.transmision || '', tenencia: 'propio',
           titular: v.cliente_nombre || '', moneda: 'ARS', publicado: false, archivado: false, ml_estado: 'no', mp_estado: 'no',
-          precio_consultar: false, creado: new Date().toISOString(),
+          precio_consultar: false, responsable_id: v.vendedor_id || app.usuario.userId, creado: new Date().toISOString(),
         };
         guardar('vehiculos', auto);
       }
@@ -338,7 +338,8 @@ function detalle(cont, id) {
           id: uuid(), dominio: dom, tipo: r.tipo, ...ordenarMarcaModelo(r),
           anio: r.anio ? Number(r.anio) : null, km: r.km ? Number(r.km) : null, color: r.color, combustible: r.combustible,
           transmision: r.transmision, tenencia: 'propio', titular: porId('ventas', id).cliente_nombre || '', moneda: 'ARS', publicado: false,
-          archivado: false, ml_estado: 'no', mp_estado: 'no', precio_consultar: false, creado: new Date().toISOString(),
+          archivado: false, ml_estado: 'no', mp_estado: 'no', precio_consultar: false,
+          responsable_id: porId('ventas', id).vendedor_id || app.usuario.userId, creado: new Date().toISOString(),
         };
         guardar('vehiculos', v);
       }

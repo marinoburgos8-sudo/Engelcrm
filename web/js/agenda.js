@@ -2,7 +2,7 @@
 // los autos con los que esta enlazada, la ultima charla y el WhatsApp listo.
 import { filas } from './datos.js';
 import { oportunidades, autoDeOportunidad, nombreVehiculo, textoParaInteresado, textoSeguimiento, textoParaQuienVende,
-  textoSeguimientoQuienVende, textoBusqueda, textoOferta, esOferente, controlOportunidad } from './negocio.js';
+  textoSeguimientoQuienVende, textoBusqueda, textoOferta, esOferente, controlOportunidad, responsableDelAuto } from './negocio.js';
 import { filtroVisibles, ultimoContacto, yaContactadoPor } from './contactos.js';
 import { hoy, sumarDias, diasHasta, fmtFecha, DIAS_SEMANA, diaLocal, diaSemana } from './util.js';
 
@@ -87,7 +87,8 @@ export function agendaDe(userId, { diasAdelante = 7, todos = false } = {}) {
       if (!nueva && !fechaOp && !filas_.has(p.id)) continue; // ya contactada y sin fecha: no hace falta mostrarla
       const f = fila(p);
       const cuando = nueva ? hoyIso : fechaOp;
-      f.autos.push({ auto, vehiculo: op.vehiculo, nueva, comoVende, clave: op.clave, fecha: cuando, notas: op.notas });
+      f.autos.push({ auto, vehiculo: op.vehiculo, nueva, comoVende, clave: op.clave, fecha: cuando, notas: op.notas,
+        responsable: responsableDelAuto(op) });
       if (nueva) f.nuevas++;
       if (cuando && (!f.fecha || cuando < f.fecha)) { f.fecha = cuando; f.motivo = nueva ? 'oportunidad' : 'combinacion'; }
     }

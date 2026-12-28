@@ -64,8 +64,9 @@ function queCosa(f) {
   return c.nombre?.despues ?? c.nombre ?? c.dominio ?? f.registro.slice(0, 8);
 }
 
-function valor(v) {
+function valor(v, campo) {
   if (v === null || v === undefined || v === '') return '(vacío)';
+  if (campo === 'responsable_id' || campo === 'vendedor_id') return quien(v);
   if (v === true) return 'sí';
   if (v === false) return 'no';
   if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return fmtFecha(v);
@@ -77,7 +78,7 @@ function fila(f) {
   let detalle = '';
   if (f.accion === 'modificar' && f.cambios) {
     detalle = Object.entries(f.cambios).filter(([k]) => !CAMPOS_OCULTOS.includes(k))
-      .map(([k, x]) => `<li><b>${esc(k.replace(/^b_/, 'busca ').replace(/_/g, ' '))}</b>: ${esc(valor(x.antes))} → ${esc(valor(x.despues))}</li>`).join('');
+      .map(([k, x]) => `<li><b>${esc(k.replace(/^b_/, 'busca ').replace(/_id$/, '').replace(/_/g, ' '))}</b>: ${esc(valor(x.antes, k))} → ${esc(valor(x.despues, k))}</li>`).join('');
   }
   return `<li><div><small>${fmtFechaHora(f.fecha)}</small> · <b>${esc(quien(f.usuario))}</b> ${accion}
     ${esc(NOMBRES[f.tabla] || f.tabla).toLowerCase()}: ${esc(queCosa(f))}</div>${detalle ? `<ul>${detalle}</ul>` : ''}</li>`;

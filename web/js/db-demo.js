@@ -34,7 +34,7 @@ const DEFAULTS = {
     transmision: '', tenencia: 'propio', titular: '', consignante_contacto: '', notas: '', archivado: false,
     proveedor_id: null, precio_proveedor: null,
     publicado: false, precio: null, moneda: 'ARS', precio_consultar: false, descripcion: '',
-    ml_estado: 'no', ml_link: '', mp_estado: 'no', mp_link: '', creado_por: USUARIO.userId,
+    ml_estado: 'no', ml_link: '', mp_estado: 'no', mp_link: '', creado_por: USUARIO.userId, responsable_id: USUARIO.userId,
   }),
   interesados: () => ({
     nombre: '', telefono: '', email: '', origen: 'salon', estado: 'nuevo', proximo_contacto: null, notas: '',
@@ -219,7 +219,7 @@ export function crearMotor() {
     },
 
     async rpc(nombre) {
-      if (nombre === 'version_esquema') return 14;
+      if (nombre === 'version_esquema') return 15;
       if (nombre === 'admin_cambiar_clave') return null;
       if (nombre === 'catalogo_config') {
         return Object.fromEntries(db.config.filter(c => ['nombre', 'whatsapp', 'direccion', 'instagram', 'texto_catalogo'].includes(c.clave)).map(c => [c.clave, c.valor]));

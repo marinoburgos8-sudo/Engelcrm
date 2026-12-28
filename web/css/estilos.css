@@ -760,6 +760,17 @@ a.chip-contacto:hover { filter: brightness(.97); }
 .contacto-cab { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .contacto-cab small { color: var(--texto-3); }
 .historial-contactos textarea { width: 100%; resize: vertical; }
+.op-responsable {
+  display: flex; gap: .5rem; align-items: flex-start; align-self: stretch; margin: .3rem 0 .1rem; padding: .5rem .65rem; font-size: .9rem;
+  background: var(--superficie); border: 1px solid var(--borde-fuerte); border-radius: var(--radio-sm);
+}
+.op-responsable .ic { width: 18px; height: 18px; flex: none; margin-top: .1rem; color: var(--texto-3); }
+.op-responsable small { display: block; }
+.op-responsable.sin { color: var(--naranja); }
+.auto-resp, .agenda-resp { font-size: .82rem; color: var(--texto-3); }
+.auto-resp { margin-top: .25rem; }
+.agenda-resp { flex-basis: 100%; }
+.auto-resp b, .agenda-resp b { color: var(--texto-2); font-weight: 600; }
 .op-ultimo { display: block; color: var(--texto-3); margin-top: .3rem; }
 .tarjeta.peligro { display: flex; flex-wrap: wrap; gap: 10px; }
 

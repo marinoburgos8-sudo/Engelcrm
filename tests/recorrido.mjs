@@ -132,6 +132,7 @@ async function correr(viewport) {
   await page.click('dialog button[value=ok]');
   await page.waitForSelector('#titulo:has-text("Toyota Corolla 2019")');
   assert.match(await page.textContent('#subtitulo'), /AB123CD/);
+  assert.match(await page.textContent('#subtitulo'), /Responsable: Usuario de prueba/, 'arranca siendo quien lo cargó');
   await page.fill('[data-c=km]', '62000');
   await page.fill('[data-c=color]', 'Blanco');
   await page.selectOption('[data-c=combustible]', 'Nafta');
@@ -977,6 +978,51 @@ Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automátic
   await page.click('.tabla-equipo tr:has-text("Juan Vendedor")');
   await page.waitForSelector('.tabla-equipo tr.elegida');
   assert.equal(await page.inputValue('#eq-quien'), '00000000-0000-4000-8000-0000000000b2');
+
+  paso = 'responsable del auto';
+  const nuevoId = n => `00000000-0000-4000-8000-0000000000${n}`;
+  await page.evaluate(([auto, cliente, sinResp]) => {
+    const d = JSON.parse(localStorage.getItem('engel-demo-db'));
+    const base = { version: '', km: 40000, color: 'Gris', combustible: '', transmision: '', notas: '', archivado: false, publicado: false, precio: 15000, moneda: 'USD',
+      precio_consultar: false, descripcion: '', ml_estado: 'no', ml_link: '', mp_estado: 'no', mp_link: '', tipo: 'suv', creado: new Date().toISOString() };
+    d.vehiculos.push({ ...base, id: auto, dominio: 'AE777ZZ', marca: 'Nissan', modelo: 'Kicks', anio: 2021, tenencia: 'consigna', titular: 'Dueño del Kicks',
+      consignante_contacto: '11 2222 3333', responsable_id: d.miembros[0].user_id });
+    d.vehiculos.push({ ...base, id: sinResp, dominio: 'AE778ZZ', marca: 'Nissan', modelo: 'Murano', anio: 2010, tenencia: 'propio', titular: '', consignante_contacto: '', responsable_id: null });
+    d.interesados.push({ ...d.interesados.find(i => i.tipo === 'compra' && i.b_marca), id: cliente, nombre: 'Cliente Nissan', estado: 'nuevo', descartado: null, proximo_contacto: null,
+      b_tipo: '', b_marca: 'Nissan', b_modelo: '', b_anio_desde: null, b_anio_hasta: null, b_km_max: null, b_precio_max: null, b_color: '', b_combustible: '', b_transmision: '',
+      vendedor_id: d.miembros[0].user_id, creado: new Date().toISOString() });
+    localStorage.setItem('engel-demo-db', JSON.stringify(d));
+  }, [nuevoId('d1'), nuevoId('d2'), nuevoId('d3')]);
+  await page.goto(`${BASE}/index.html?demo#/vehiculo/${nuevoId('d1')}`);
+  await page.reload();
+  await page.selectOption('[data-c=responsable_id]', { label: 'Juan Vendedor' });
+  await page.waitForSelector('#subtitulo:has-text("Responsable: Juan Vendedor")');
+  await guardado();
+  // En la coincidencia se ve a quién preguntarle por el auto, aparte del vendedor del cliente
+  await page.goto(`${BASE}/index.html?demo#/interesado/${nuevoId('d2')}`);
+  const tarjeta = page.locator('#coinciden .oportunidad:has-text("Kicks")');
+  await tarjeta.locator('.op-responsable:has-text("Responsable del auto: Juan Vendedor"):has-text("Consultale antes de escribirle al consignante")').waitFor();
+  assert.match(await tarjeta.locator('.op-cab').textContent(), /Vendedor del cliente: Usuario de prueba/);
+  assert.equal(await page.locator('#coinciden .oportunidad:has-text("Murano") .op-responsable a:has-text("Asignar")').count(), 1, 'sin responsable: se puede asignar');
+  await sinScroll('oportunidad con responsable');
+  // Lista de vehículos: se ve y se filtra por responsable
+  await enMenu('Vehículos');
+  await page.selectOption('#responsable', { label: 'Responsable: Juan Vendedor' });
+  await page.waitForFunction(() => document.querySelectorAll('.tabla-autos tbody tr').length === 1);
+  await page.waitForSelector('.tabla-autos tr:has-text("Kicks") .auto-resp:has-text("Responsable: Juan Vendedor")');
+  await page.selectOption('#responsable', 'sin');
+  await page.waitForSelector('.tabla-autos tr:has-text("Murano") .auto-resp:has-text("Sin responsable")');
+  assert.equal(await page.locator('.tabla-autos tr:has-text("Kicks")').count(), 0);
+  await sinScroll('vehículos por responsable');
+  await page.selectOption('#responsable', '');
+  // Desde la coincidencia se asigna el que faltaba, y el Panel también lo muestra
+  await page.goto(`${BASE}/index.html?demo#/interesado/${nuevoId('d2')}`);
+  await page.click('#coinciden .oportunidad:has-text("Murano") .op-responsable a:has-text("Asignar")');
+  await page.selectOption('[data-c=responsable_id]', { label: 'Juan Vendedor' });
+  await page.waitForSelector('#subtitulo:has-text("Responsable: Juan Vendedor")');
+  await guardado();
+  await enMenu('Panel');
+  await page.waitForSelector('.agenda-fila:has-text("Cliente Nissan") .agenda-resp:has-text("Responsable del auto: Juan Vendedor")', { state: 'attached' });
 
   paso = 'mi cuenta: seguridad';
   await page.goto(`${BASE}/index.html?demo#/cuenta`);

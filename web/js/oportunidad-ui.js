@@ -5,8 +5,9 @@ import { icono } from './iconos.js';
 import { esc, linkWhatsApp, debounce, fmtKm, fmtPlata, fmtFecha, diasHasta, aviso, $$ } from './util.js';
 import { ultimoContacto, yaContactadoPor, contactosDe, MEDIOS } from './contactos.js';
 import { OPORTUNIDAD_ESTADOS } from './constantes.js';
+import { app } from './estado-app.js';
 import {
-  contraparte, autoDeOportunidad, responsablesDe, textoBusqueda, textoParaInteresado, textoCompradorOferta,
+  contraparte, autoDeOportunidad, responsableDelAuto, textoBusqueda, textoParaInteresado, textoCompradorOferta,
   textoParaQuienVende, nombreVehiculo, esDeProveedor, proveedorDe, textoParaProveedor, guardarOportunidad,
   textoSeguimiento, textoSeguimientoQuienVende,
 } from './negocio.js';
@@ -22,6 +23,17 @@ function botonWA(tel, texto, etiqueta, contacto = null) {
   if (!tel) return '<small class="naranja">sin teléfono cargado</small>';
   const anotar = contacto ? ` data-contacto="${esc(contacto.id)}" data-sobre="${esc(contacto.sobre)}"` : '';
   return `<a class="btn btn-wa btn-chico" data-wa${anotar} target="_blank" rel="noopener" href="${esc(linkWhatsApp(tel, texto))}">${esc(etiqueta)}</a>`;
+}
+
+// A quien del equipo preguntarle por el auto, antes de llamar al dueño
+function responsableHTML(op) {
+  if (op.vehiculo && esDeProveedor(op.vehiculo)) return '';
+  const r = responsableDelAuto(op);
+  const ficha = op.vehiculo ? `#/vehiculo/${op.vehiculo.id}` : `#/interesado/${op.oferente.id}`;
+  if (!r) return `<div class="op-responsable sin">${icono('usuarios')}<span>Auto sin responsable <a href="${ficha}">Asignar</a></span></div>`;
+  const yo = r.id === app.usuario?.userId;
+  return `<div class="op-responsable">${icono('usuarios')}<span>Responsable del auto: <b>${esc(r.nombre)}</b>${yo ? ' (vos)' : ''}
+    ${yo || (op.vehiculo && op.vehiculo.tenencia !== 'consigna') ? '' : `<small>Consultale antes de escribirle ${op.oferente ? 'a quien vende' : 'al consignante'}.</small>`}</span></div>`;
 }
 
 // Cuando hay que volver a contactar por esta combinacion (se ve sin entrar a ninguna ficha)
@@ -70,7 +82,7 @@ export function tarjetaOportunidad(op) {
   // Si ya se le escribio por este auto, el WhatsApp sale como seguimiento y no repite el primer mensaje
   const msgComprador = yaContactadoPor(c.id, sobre) ? textoSeguimiento(c, auto)
     : op.vehiculo ? textoParaInteresado(c, [op.vehiculo]) : textoCompradorOferta(c, op.oferente);
-  const resp = responsablesDe(op).map(nombreMiembro).filter(Boolean);
+  const vendedor = c.vendedor_id && nombreMiembro(c.vendedor_id);
   const datosAuto = [fmtKm(auto.km), auto.color, auto.precio != null && !auto.precio_consultar ? fmtPlata(auto.precio, auto.moneda) : '']
     .filter(Boolean).join(' · ');
 
@@ -88,6 +100,7 @@ export function tarjetaOportunidad(op) {
       <div class="op-rol">${esDeProveedor(op.vehiculo) ? 'De proveedor · reventa' : op.vehiculo.tenencia === 'consigna' ? 'En stock · consigna' : 'En stock · propio'}</div>
       <a href="#/vehiculo/${op.vehiculo.id}"><strong>${etiquetaHTML(op.vehiculo)}</strong></a>
       ${datosAuto ? `<small>${esc(datosAuto)}</small>` : ''}
+      ${responsableHTML(op)}
       ${!otra ? '<small>Auto propio: solo hay que contactar al comprador.</small>'
         : otra.tipo === 'Proveedor' ? `<small>Lo tiene <a href="#/proveedor/${esc(otra.proveedorId || '')}">${esc(otra.nombre)}</a>: confirmá que siga disponible.</small>
           ${botonWA(otra.telefono, textoParaProveedor(proveedorDe(op.vehiculo), auto), 'WhatsApp al proveedor')}`
@@ -98,6 +111,7 @@ export function tarjetaOportunidad(op) {
       <div class="op-rol">Quiere vender (todavía no está en stock)</div>
       <a href="#/interesado/${op.oferente.id}"><strong>${esc(op.oferente.nombre || 'Sin nombre')}</strong></a>
       <small>Ofrece: ${esc(nombreVehiculo(auto))}${datosAuto ? ` · ${esc(datosAuto)}` : ''}</small>
+      ${responsableHTML(op)}
       ${botonWA(op.oferente.telefono, yaContactadoPor(op.oferente.id, `Comprador para su ${sobre}`) ? textoSeguimientoQuienVende(op.oferente.nombre, auto)
         : textoParaQuienVende(op.oferente.nombre, auto), 'WhatsApp a quien vende', { id: op.oferente.id, sobre: `Comprador para su ${sobre}` })}
       ${ultimaCharla(op.oferente.id)}
@@ -111,7 +125,7 @@ export function tarjetaOportunidad(op) {
         ${resumenCoincidencia(op.ev)}
       </div>
       <div class="op-cab-der">${chipProximo(op.fila?.proximo_contacto)}
-        ${resp.length ? `<small>Responsable: ${esc(resp.join(' y '))}</small>` : '<small>Sin responsable asignado</small>'}</div>
+        ${vendedor ? `<small>Vendedor del cliente: ${esc(vendedor)}</small>` : '<small>Cliente sin vendedor asignado</small>'}</div>
     </div>
     <div class="op-cuerpo" title="${esc(historialTitulo(op))}">
       ${ladoComprador}

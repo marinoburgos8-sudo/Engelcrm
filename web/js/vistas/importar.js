@@ -567,7 +567,7 @@ export default function importar(cont) {
         if (Object.keys(cambios).length) { guardar('vehiculos', { id, ...cambios }); completados++; }
       } else {
         id = uuid();
-        guardar('vehiculos', { id, ...r.v, creado: r.v.creado || new Date().toISOString() });
+        guardar('vehiculos', { id, responsable_id: app.usuario.userId, ...r.v, creado: r.v.creado || new Date().toISOString() });
         creados++;
       }
       if (conVentas && r.venta && !ventaActivaDe(id)) {

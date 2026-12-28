@@ -1,7 +1,7 @@
 // Control de los administradores: ¿cada vendedor vio y atendió sus oportunidades
 // el mismo día que se cargaron?
 import { filas, porId, buscar } from '../datos.js';
-import { oportunidades, responsablesDe, controlOportunidad, autoDeOportunidad, nombreVehiculo } from '../negocio.js';
+import { oportunidades, responsablesDe, controlOportunidad, autoDeOportunidad, nombreVehiculo, responsableDelAuto } from '../negocio.js';
 import { OPORTUNIDAD_ESTADOS } from '../constantes.js';
 import { insignia, redibujarSiLibre } from '../componentes.js';
 import { esc, fmtFechaHora, hoy, sumarDias, diaLocal, diasEntre } from '../util.js';
@@ -9,6 +9,8 @@ import { esc, fmtFechaHora, hoy, sumarDias, diaLocal, diasEntre } from '../util.
 const filtro = { periodo: '30', vendedor: 'todos' };
 const SIN = 'sin';
 
+// Responsable del auto, debajo del nombre
+const respAuto = op => { const r = responsableDelAuto(op); return r ? `<br><small>Responsable: ${esc(r.nombre)}</small>` : ''; };
 const nombreMiembro = id => {
   const m = buscar('miembros', x => x.user_id === id);
   return m ? m.nombre || m.email : 'Usuario borrado';
@@ -110,15 +112,15 @@ export function dibujarControl(cont) {
     cont.querySelector('#ctl-detalle').innerHTML = ops.length ? `
       <h2>Detalle</h2>
       <div class="tabla-cont"><table class="tabla tabla-control">
-        <thead><tr><th>Cargada</th><th>Comprador</th><th>Auto</th><th>Responsable</th><th>La vio</th><th>Contactó</th><th>Estado</th></tr></thead>
+        <thead><tr><th>Cargada</th><th>Comprador</th><th>Auto</th><th>Vendedor</th><th>La vio</th><th>Contactó</th><th>Estado</th></tr></thead>
         <tbody>${ops.map(op => {
           const r = responsablesDe(op);
           return `<tr data-clave="${esc(op.clave)}">
             <td data-e="Cargada">${esc(op.ctl.cargada ? fmtFechaHora(op.ctl.cargada) : '—')}</td>
             <td data-e="Comprador"><a href="#/interesado/${esc(op.comprador.id)}">${esc(op.comprador.nombre || 'Sin nombre')}</a></td>
-            <td data-e="Auto"><div>${op.vehiculo ? `<a href="#/vehiculo/${esc(op.vehiculo.id)}">${esc(nombreVehiculo(op.vehiculo))}</a>`
-              : `${esc(nombreVehiculo(autoDeOportunidad(op)))}<br><small>de ${esc(op.oferente.nombre || 'un particular')}</small>`}</div></td>
-            <td data-e="Responsable">${r.length ? esc(r.map(nombreMiembro).join(' y ')) : '<small>Sin responsable</small>'}</td>
+            <td data-e="Auto"><div>${op.vehiculo ? `<a href="#/vehiculo/${esc(op.vehiculo.id)}">${esc(nombreVehiculo(op.vehiculo))}</a>${respAuto(op)}`
+              : `${esc(nombreVehiculo(autoDeOportunidad(op)))}<br><small>de ${esc(op.oferente.nombre || 'un particular')}</small>${respAuto(op)}`}</div></td>
+            <td data-e="Vendedor">${r.length ? esc(r.map(nombreMiembro).join(' y ')) : '<small>Sin responsable</small>'}</td>
             <td data-e="La vio"><div>${celdaAviso(op.ctl, op.estado)}</div></td>
             <td data-e="Contactó"><div>${celdaContacto(op.ctl, op.estado)}</div></td>
             <td data-e="Estado">${esc(OPORTUNIDAD_ESTADOS[op.estado] || op.estado)}</td></tr>`;

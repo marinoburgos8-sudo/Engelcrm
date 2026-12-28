@@ -280,6 +280,22 @@ export const autoDeOportunidad = op => op.vehiculo || autoDeOferente(op.oferente
 export function responsablesDe(op) {
   return [...new Set([op.comprador.vendedor_id, op.oferente?.vendedor_id].filter(Boolean))];
 }
+// Responsable del auto: la persona del equipo a quien preguntarle por ese vehiculo, sin llamar al dueño.
+// En un auto de un particular (todavia no esta en stock) es el vendedor que atiende a ese particular.
+// Los autos de proveedores no tienen: se le pregunta al proveedor.
+export function responsableDelAuto({ vehiculo, oferente }) {
+  if (vehiculo) return esDeProveedor(vehiculo) ? null : datosMiembro(vehiculo.responsable_id);
+  return oferente ? datosMiembro(oferente.vendedor_id) : null;
+}
+const datosMiembro = id => {
+  const m = id && filas('miembros').find(x => x.user_id === id);
+  return m ? { id, nombre: `${m.nombre || m.email}${m.activo ? '' : ' (ya no está activo)'}` } : null;
+};
+// Opciones para elegir a una persona del equipo (si la elegida ya no esta activa, se sigue viendo)
+export const opcionesEquipo = (actual = null, vacio = '— Sin asignar —') => ({
+  '': vacio,
+  ...Object.fromEntries(filas('miembros').filter(m => m.activo || m.user_id === actual).map(m => [m.user_id, datosMiembro(m.user_id).nombre])),
+});
 // Sin responsable asignado, la oportunidad es de todos
 export function esMia(op, userId) {
   const r = responsablesDe(op);

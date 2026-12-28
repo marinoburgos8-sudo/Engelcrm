@@ -4,7 +4,7 @@ import { esc, fmtFecha, copiar, aviso, confirmar, linkWhatsApp, dominioValido, u
 import { opcionesTipo, COMBUSTIBLES, TRANSMISIONES, MONEDAS, PUBLI_ESTADOS, INFRACCION_ESTADOS } from '../constantes.js';
 import {
   nombreVehiculo, estadoVehiculo, ventaActivaDe, permutaDe, interesadosPara, linkCatalogo, textoMercadoLibre,
-  textoMarketplace, tituloPublicacion, etiquetaVehiculo, armarOportunidad, esDeProveedor, proveedorDe,
+  textoMarketplace, tituloPublicacion, etiquetaVehiculo, armarOportunidad, esDeProveedor, proveedorDe, responsableDelAuto, opcionesEquipo,
 } from '../negocio.js';
 import { tarjetaOportunidad, enlazarOportunidades } from '../oportunidad-ui.js';
 import {
@@ -62,6 +62,7 @@ export default function vehiculo(cont, [id, pestana = 'datos']) {
     cont.querySelector('#subtitulo').innerHTML = `
       <span class="dominio">${esc(fmtDominio(v.dominio) || 'Sin dominio')}</span>
       ${insignia(e.texto, e.clave)}
+      ${esDeProveedor(v) ? '' : `<span>Responsable: <b>${esc(responsableDelAuto({ vehiculo: v })?.nombre || 'sin asignar')}</b></span>`}
       ${venta ? `<a href="#/venta/${venta.id}">Ver venta a ${esc(venta.cliente_nombre || 'cliente')} (${fmtFecha(venta.fecha_venta)})</a>` : ''}
       ${perm?.venta ? `<a href="#/venta/${perm.venta.id}">Entró como permuta (${fmtFecha(perm.venta.fecha_venta)})</a>` : ''}`;
     cont.querySelector('#acc-cab').innerHTML = e.clave === 'stock'
@@ -87,7 +88,7 @@ function datos(cuerpo, id) {
   const v = porId('vehiculos', id);
   cuerpo.innerHTML = `
     <section class="tarjeta"><h2>Datos del vehículo</h2><div id="f-datos">${camposHTML(v, camposVehiculo(v))}</div></section>
-    <section class="tarjeta"><h2>Tenencia</h2><div id="f-tenencia"></div></section>
+    <section class="tarjeta"><h2>Tenencia y responsable</h2><div id="f-tenencia"></div></section>
     <section class="tarjeta"><h2>Notas internas</h2><div id="f-notas">${camposHTML(v, [{ c: 'notas', e: 'Notas (no se muestran en el catálogo)', tipo: 'textarea', ancho: 'full' }])}</div></section>
     <section class="tarjeta" id="multas"></section>
     <section class="tarjeta peligro">
@@ -106,6 +107,7 @@ function datos(cuerpo, id) {
       ...(prov ? [
         { c: 'proveedor_id', e: 'Proveedor', tipo: 'select', opciones: { '': provs.length ? 'Elegí el proveedor…' : 'No hay proveedores cargados', ...Object.fromEntries(provs.map(p => [p.id, p.nombre || 'Sin nombre'])) } },
       ] : [
+        { c: 'responsable_id', e: 'Responsable del auto', tipo: 'select', opciones: opcionesEquipo(x.responsable_id) },
         { c: 'titular', e: x.tenencia === 'consigna' ? 'Consignante (opcional)' : 'Titular (opcional)' },
         ...(x.tenencia === 'consigna' ? [{ c: 'consignante_contacto', e: 'Contacto del consignante', tipo: 'tel' }] : []),
       ]),
@@ -143,6 +145,7 @@ function datos(cuerpo, id) {
         refrescarCampos(cuerpo, x);
         redibujarSiLibre(cuerpo.querySelector('#f-tenencia'), tenencia);
       }
+      if (tabla === 'miembros') redibujarSiLibre(cuerpo.querySelector('#f-tenencia'), tenencia);
       if (tabla === 'infracciones' || tabla === 'vehiculos') multas();
     },
   };
