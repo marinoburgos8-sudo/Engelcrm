@@ -151,6 +151,21 @@ alter table public.vehiculos add column if not exists proveedor_id uuid referenc
 alter table public.vehiculos add column if not exists precio_proveedor numeric;
 create index if not exists vehiculos_proveedor on public.vehiculos (proveedor_id) where proveedor_id is not null;
 
+-- v15: responsable de cada vehiculo (a quien preguntarle por ese auto). Arranca siendo
+-- quien lo cargo y se puede cambiar. Los que ya estaban se completan una sola vez, sin
+-- llenar el historial de cambios (por eso se apagan los triggers en ese paso).
+do $$ begin
+  if not exists (select 1 from information_schema.columns
+                 where table_schema = 'public' and table_name = 'vehiculos' and column_name = 'responsable_id') then
+    alter table public.vehiculos add column responsable_id uuid references public.miembros(user_id) on delete set null;
+    alter table public.vehiculos disable trigger user;
+    update public.vehiculos v set responsable_id = v.creado_por
+      where exists (select 1 from public.miembros m where m.user_id = v.creado_por);
+    alter table public.vehiculos enable trigger user;
+  end if;
+end $$;
+alter table public.vehiculos alter column responsable_id set default auth.uid();
+
 create unique index if not exists vehiculos_dominio_unico
   on public.vehiculos (upper(dominio)) where dominio <> '';
 
@@ -823,7 +838,7 @@ begin
 end $$;
 
 create or replace function public.version_esquema() returns int
-language sql immutable as $$ select 14 $$;
+language sql immutable as $$ select 15 $$;
 
 revoke all on function public.catalogo_publico() from public;
 revoke all on function public.catalogo_config() from public;

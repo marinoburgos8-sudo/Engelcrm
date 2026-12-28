@@ -70,6 +70,13 @@ insert into vehiculos (id, dominio, marca, modelo, anio, titular, publicado, pre
 values ('10000000-0000-0000-0000-000000000001', 'AB123CD', 'Toyota', 'Corolla', 2019, 'Perez SECRETO', true, 18000, 'USD'),
        ('10000000-0000-0000-0000-000000000002', 'ABC123', 'Ford', 'Ka', 2015, '', true, 9000000, 'ARS'),
        ('10000000-0000-0000-0000-000000000003', 'AA111AA', 'Fiat', 'Cronos', 2022, '', false, null, 'ARS');
+-- v15: cada auto tiene un responsable; arranca siendo quien lo cargo y se puede cambiar
+do $$ begin
+  assert (select count(*) from vehiculos where responsable_id = '00000000-0000-0000-0000-00000000000b') = 3, 'el responsable es quien lo cargo';
+  update vehiculos set responsable_id = '00000000-0000-0000-0000-00000000000a' where dominio = 'ABC123';
+  assert (select responsable_id = '00000000-0000-0000-0000-00000000000a' and creado_por = '00000000-0000-0000-0000-00000000000b'
+          from vehiculos where dominio = 'ABC123'), 'se puede cambiar el responsable y no cambia quien lo cargo';
+end $$;
 insert into documentos (vehiculo_id, item, estado) values ('10000000-0000-0000-0000-000000000001', 'titulo', 'listo');
 insert into fotos (vehiculo_id, path, orden) values ('10000000-0000-0000-0000-000000000001', 'x/1.jpg', 0);
 insert into interesados (nombre, b_marca) values ('Cliente', 'toyota');
@@ -242,7 +249,7 @@ do $$ begin
   end;
   assert jsonb_array_length(catalogo_publico()) = 2, 'anon ve el catalogo';
   assert catalogo_config()->>'nombre' is not null, 'anon ve el nombre de la concesionaria';
-  assert version_esquema() = 14;
+  assert version_esquema() = 15;
   assert pg_get_expr((select adbin from pg_attrdef d join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum
     where d.adrelid = 'public.ventas'::regclass and a.attname = 'fecha_venta'), 'public.ventas'::regclass) like '%Buenos_Aires%', 'la fecha de venta es la de Argentina';
 end $$;
