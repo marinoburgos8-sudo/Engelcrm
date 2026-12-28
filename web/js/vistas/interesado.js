@@ -33,7 +33,7 @@ export default function interesado(cont, [id]) {
     <div id="descarte"></div>
     <nav class="ir-a" aria-label="Ir a una parte de la ficha"><span>Ir a:</span>
       <button class="btn btn-chico" data-ir="historial">Historial</button>
-      <button class="btn btn-chico" data-ir="contacto">Datos y recordatorio</button>
+      <button class="btn btn-chico" data-ir="contacto">Datos del cliente</button>
       <button class="btn btn-chico" data-ir="pedido">${vende ? 'Auto que ofrece' : 'Qué busca'}</button></nav>
     <section class="tarjeta" id="coinciden"></section>
     <section class="tarjeta" id="historial">
@@ -42,14 +42,14 @@ export default function interesado(cont, [id]) {
       <p class="chico">Cada vez que hablás con esta persona, anotá en qué terminó la charla. Los WhatsApp que mandes desde el CRM se anotan solos.</p>
       <div id="contactos"></div>
     </section>
-    <section class="tarjeta" id="contacto"><h2>Datos del cliente y recordatorio</h2><div id="f-contacto"></div>
-    <p class="chico"><b>Recordatorio general:</b> para volver a hablar con el cliente aunque no sea por un auto puntual (por ejemplo, si todavía no
-      coincide ninguno). Si es por un auto, poné la fecha en esa coincidencia, arriba.</p>
-    <div class="acciones">
+    <section class="tarjeta" id="contacto"><h2>Datos del cliente</h2><div id="f-contacto"></div>
+    <p class="chico" data-recordatorio id="recordatorio-texto"></p>
+    <div class="acciones" data-recordatorio>
       <span class="chico">Recordarme:</span>
       <button class="btn btn-chico" data-dias="2">En 2 días</button>
       <button class="btn btn-chico" data-dias="7">En 1 semana</button>
       <button class="btn btn-chico" data-dias="30">En 1 mes</button>
+      <button class="btn btn-chico" data-dias="" id="quitar-fecha">Quitar fecha</button>
     </div></section>
     ${vende ? `
       <section class="tarjeta" id="pedido"><h2>Auto que ofrece</h2>
@@ -116,6 +116,21 @@ export default function interesado(cont, [id]) {
       cab();
       coinciden();
     });
+    recordatorio();
+  };
+
+  // El recordatorio general se ofrece cuando no hay coincidencias en curso (si hay, la fecha va en cada una).
+  // Si ya tiene una fecha se sigue viendo: esta en el Panel y hay que poder cambiarla o quitarla.
+  let enCurso = 0;
+  const recordatorio = () => {
+    const fecha = porId('interesados', id).proximo_contacto;
+    const escribiendo = document.activeElement?.closest('#f-contacto .fecha-campo'); // no esconder el campo mientras se usa
+    const ver = !enCurso || Boolean(fecha) || Boolean(escribiendo);
+    for (const el of [fContacto.querySelector('[data-c=proximo_contacto]').closest('.campo'), ...cont.querySelectorAll('[data-recordatorio]')]) el.hidden = !ver;
+    cont.querySelector('#quitar-fecha').hidden = !fecha;
+    cont.querySelector('#recordatorio-texto').innerHTML = enCurso
+      ? `<b>Recordatorio general:</b> este cliente ya tiene ${vende ? 'compradores que coinciden' : 'autos que coinciden'}. Conviene poner la fecha en la coincidencia, arriba, y quitar esta.`
+      : `<b>Recordatorio general:</b> no hay coincidencias pendientes. Poné una fecha y el Panel te avisa cuándo volver a hablarle.`;
   };
 
   const cab = () => {
@@ -181,6 +196,7 @@ export default function interesado(cont, [id]) {
       const fecha = sumarDias(hoy(), Number(r.proximo));
       guardar('interesados', { id, proximo_contacto: fecha });
       refrescarCampos(fContacto, porId('interesados', id));
+      coinciden();
     }
     aviso('Contacto anotado');
   };
@@ -190,6 +206,8 @@ export default function interesado(cont, [id]) {
   const coinciden = () => {
     const i = porId('interesados', id);
     let html;
+    enCurso = 0;
+    const contar = ops => { enCurso = ops.filter(op => ['nueva', 'contactado', 'negociando'].includes(op.estado)).length; };
     if (vende) {
       const compradores = i.vehiculo_id ? [] : compradoresPara(i);
       html = '<h2>Compradores que buscan algo así</h2>';
@@ -198,6 +216,7 @@ export default function interesado(cont, [id]) {
       else if (!compradores.length) html += '<p class="chico">Por ahora ningún comprador activo busca algo así. Cuando se cargue uno, se le avisa al vendedor.</p>';
       else {
         const todas = compradores.map(c => armarOportunidad(c, { oferente: i }));
+        contar(todas);
         descartadas = todas.filter(op => op.estado === 'descartada').length;
         html += todas.filter(op => verDescartadas || op.estado !== 'descartada').map(op => tarjetaOportunidad(op)).join('');
         if (descartadas) html += `<p class="chico"><button class="btn btn-chico" id="ver-descartadas">${verDescartadas ? 'Ocultar' : 'Ver'} ${descartadas === 1 ? 'la combinación descartada' : `las ${descartadas} combinaciones descartadas`}</button></p>`;
@@ -207,6 +226,7 @@ export default function interesado(cont, [id]) {
         ...autosPara(i).map(v => armarOportunidad(i, { vehiculo: v })),
         ...oferentesPara(i).map(o => armarOportunidad(i, { oferente: o })),
       ];
+      if (tieneBusqueda(i) && interesadoActivo(i)) contar(todas);
       // Las combinaciones descartadas no se muestran (se pueden ver con un toque)
       const ops = verDescartadas ? todas : todas.filter(op => op.estado !== 'descartada');
       descartadas = todas.length - todas.filter(op => op.estado !== 'descartada').length;
@@ -226,11 +246,13 @@ export default function interesado(cont, [id]) {
       </div>`;
     }
     // Las coincidencias estan arriba de todo: si se esta mirando o escribiendo mas abajo, la pantalla no se mueve
-    const abajo = coincidenCont.nextElementSibling;
-    const antes = abajo.getBoundingClientRect().top;
+    const conFoco = [fContacto, fDatos].find(x => x.contains(document.activeElement)) && document.activeElement;
+    const ancla = conFoco || [...cont.querySelectorAll(':scope > .tarjeta')].find(x => x.getBoundingClientRect().bottom > 80);
+    const antes = ancla?.getBoundingClientRect().top;
     coincidenCont.innerHTML = html;
-    const corrio = abajo.getBoundingClientRect().top - antes;
-    if (corrio && antes < 80) window.scrollBy({ top: corrio, behavior: 'instant' });
+    recordatorio();
+    const corrio = ancla && ancla !== coincidenCont ? ancla.getBoundingClientRect().top - antes : 0;
+    if (corrio) window.scrollBy({ top: corrio, behavior: 'instant' });
     const n = coincidenCont.querySelectorAll('.oportunidad').length;
     const hay = cont.querySelector('#hay-coincidencias');
     hay.hidden = !n;
@@ -268,10 +290,11 @@ export default function interesado(cont, [id]) {
   fContacto.parentElement.addEventListener('click', e => {
     const b = e.target.closest('[data-dias]');
     if (!b) return;
-    const fecha = sumarDias(hoy(), Number(b.dataset.dias));
+    const fecha = b.dataset.dias ? sumarDias(hoy(), Number(b.dataset.dias)) : null;
     guardar('interesados', { id, proximo_contacto: fecha });
     refrescarCampos(fContacto, porId('interesados', id));
-    aviso(`Volver a contactar: ${fechaLarga(fecha)}`, 'ok', 5000);
+    coinciden();
+    aviso(fecha ? `Volver a contactar: ${fechaLarga(fecha)}` : 'Recordatorio quitado', 'ok', 5000);
   });
   cont.querySelector('#descartar').onclick = async () => {
     const i = porId('interesados', id);

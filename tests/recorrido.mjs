@@ -268,6 +268,17 @@ async function correr(viewport) {
   const enDias = n => { const d = new Date(); d.setDate(d.getDate() + n); return d; };
   const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const ddmm = d => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+  // Con autos que coinciden, la fecha va en cada coincidencia: el recordatorio general no se ofrece
+  const recordatorio = () => page.locator('#f-contacto .fecha-campo').isVisible();
+  assert.equal(await recordatorio(), false, 'con coincidencias no hay recordatorio general');
+  assert.equal(await page.locator('button[data-dias]:visible').count(), 0);
+  await page.fill('#f-busca [data-c=b_marca]', 'Ferrari');
+  await page.locator('#f-busca [data-c=b_modelo]').focus();
+  await page.waitForSelector('button[data-dias]:has-text("En 1 mes")');
+  assert.equal(await page.locator('#coinciden .oportunidad').count(), 0);
+  assert.equal(await recordatorio(), true, 'sin coincidencias aparece');
+  assert.equal(await page.locator('#quitar-fecha').isVisible(), false);
+  await sinScroll('recordatorio general');
   for (const [boton, n] of [['En 1 semana', 7], ['En 1 mes', 30], ['En 2 días', 2]]) {
     await page.click(`button[data-dias]:has-text("${boton}")`);
     await page.waitForFunction(v => document.querySelector('#f-contacto .fecha-texto').value === v, ddmm(enDias(n)));
@@ -295,6 +306,15 @@ async function correr(viewport) {
   await page.waitForSelector('.aviso:has-text("No entendí la fecha")');
   assert.equal(await proximo(), '2027-02-15', 'una fecha mal escrita no se guarda');
   assert.equal(await page.inputValue('#f-contacto .fecha-texto'), '15/02/2027');
+  // Si aparece una coincidencia y ya tenía fecha, se sigue viendo hasta quitarla
+  await page.fill('#f-busca [data-c=b_marca]', 'toyota');
+  await page.locator('#f-busca [data-c=b_modelo]').focus();
+  await page.waitForSelector('#coinciden a:has-text("Toyota Corolla 2019")');
+  assert.equal(await recordatorio(), true, 'una fecha ya cargada no se esconde');
+  await page.click('#quitar-fecha');
+  await page.waitForSelector('#f-contacto .fecha-campo', { state: 'hidden' });
+  await guardado();
+  assert.equal(await proximo(), null, 'quitar la borra');
 
   paso = 'alguien quiere vender';
   await enMenu('Interesados');
