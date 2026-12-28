@@ -7,7 +7,7 @@ import { ultimoContacto, yaContactadoPor, contactosDe, MEDIOS } from './contacto
 import { OPORTUNIDAD_ESTADOS } from './constantes.js';
 import { app } from './estado-app.js';
 import {
-  contraparte, autoDeOportunidad, responsableDelAuto, textoBusqueda, textoParaInteresado, textoCompradorOferta,
+  contraparte, autoDeOportunidad, responsableDelAuto, llevaResponsable, textoBusqueda, textoParaInteresado, textoCompradorOferta,
   textoParaQuienVende, nombreVehiculo, esDeProveedor, proveedorDe, textoParaProveedor, guardarOportunidad,
   textoSeguimiento, textoSeguimientoQuienVende,
 } from './negocio.js';
@@ -25,15 +25,14 @@ function botonWA(tel, texto, etiqueta, contacto = null) {
   return `<a class="btn btn-wa btn-chico" data-wa${anotar} target="_blank" rel="noopener" href="${esc(linkWhatsApp(tel, texto))}">${esc(etiqueta)}</a>`;
 }
 
-// A quien del equipo preguntarle por el auto, antes de llamar al dueño
+// A quien del equipo preguntarle por el auto
 function responsableHTML(op) {
-  if (op.vehiculo && esDeProveedor(op.vehiculo)) return '';
+  if (op.vehiculo && !llevaResponsable(op.vehiculo)) return '';
   const r = responsableDelAuto(op);
   const ficha = op.vehiculo ? `#/vehiculo/${op.vehiculo.id}` : `#/interesado/${op.oferente.id}`;
   if (!r) return `<div class="op-responsable sin">${icono('usuarios')}<span>Auto sin responsable <a href="${ficha}">Asignar</a></span></div>`;
   const yo = r.id === app.usuario?.userId;
-  return `<div class="op-responsable">${icono('usuarios')}<span>Responsable del auto: <b>${esc(r.nombre)}</b>${yo ? ' (vos)' : ''}
-    ${yo || (op.vehiculo && op.vehiculo.tenencia !== 'consigna') ? '' : `<small>Consultale antes de escribirle ${op.oferente ? 'a quien vende' : 'al consignante'}.</small>`}</span></div>`;
+  return `<div class="op-responsable">${icono('usuarios')}<span>Responsable del auto: <b>${esc(r.nombre)}</b>${yo ? ' (vos)' : ''}</span></div>`;
 }
 
 // Cuando hay que volver a contactar por esta combinacion (se ve sin entrar a ninguna ficha)

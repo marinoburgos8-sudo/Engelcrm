@@ -282,11 +282,12 @@ export function responsablesDe(op) {
 }
 // Responsable del auto: la persona del equipo a quien preguntarle por ese vehiculo, sin llamar al dueño.
 // En un auto de un particular (todavia no esta en stock) es el vendedor que atiende a ese particular.
-// Los autos de proveedores no tienen: se le pregunta al proveedor.
+// Los autos propios y los de proveedores no llevan responsable: solo los que estan en consigna.
 export function responsableDelAuto({ vehiculo, oferente }) {
-  if (vehiculo) return esDeProveedor(vehiculo) ? null : datosMiembro(vehiculo.responsable_id);
+  if (vehiculo) return llevaResponsable(vehiculo) ? datosMiembro(vehiculo.responsable_id) : null;
   return oferente ? datosMiembro(oferente.vendedor_id) : null;
 }
+export const llevaResponsable = v => v.tenencia === 'consigna';
 const datosMiembro = id => {
   const m = id && filas('miembros').find(x => x.user_id === id);
   return m ? { id, nombre: `${m.nombre || m.email}${m.activo ? '' : ' (ya no está activo)'}` } : null;

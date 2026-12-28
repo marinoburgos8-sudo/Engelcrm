@@ -2,7 +2,7 @@ import { filas, guardar, porId } from '../datos.js';
 import { icono } from '../iconos.js';
 import { esc, fmtKm, fmtPlata, normDominio, dominioValido, dialogo, uuid, aCSV, descargarBlob, hoy, normTexto, aviso, linkWhatsApp, diasEntre, diaLocal } from '../util.js';
 import { TIPOS, opcionesTipo } from '../constantes.js';
-import { estadoVehiculo, nombreVehiculo, resumenDocs, vehiculoPorDominio, interesadosPara, dominioHTML, linkCatalogo, esDeProveedor, responsableDelAuto, opcionesEquipo } from '../negocio.js';
+import { estadoVehiculo, nombreVehiculo, resumenDocs, vehiculoPorDominio, interesadosPara, dominioHTML, linkCatalogo, esDeProveedor, responsableDelAuto, llevaResponsable } from '../negocio.js';
 import { borrarVehiculo } from './vehiculo.js';
 import { insignia, fotosDe, redibujarSiLibre, ordenarMarcaModelo, autocompletarMarcaModelo } from '../componentes.js';
 import { app } from '../estado-app.js';
@@ -57,7 +57,7 @@ export default function vehiculos(cont, [estado] = []) {
   const selResp = cont.querySelector('#responsable');
   // Personas del equipo, y las que ya no estan activas pero todavia tienen autos a su nombre
   const dibujarResp = () => {
-    const conAutos = new Set(filas('vehiculos').filter(v => !esDeProveedor(v)).map(v => v.responsable_id));
+    const conAutos = new Set(filas('vehiculos').filter(llevaResponsable).map(v => v.responsable_id));
     const gente = filas('miembros').filter(m => m.activo || conAutos.has(m.user_id));
     if (!['', 'sin'].includes(filtro.responsable) && !gente.some(m => m.user_id === filtro.responsable)) filtro.responsable = '';
     selResp.innerHTML = `<option value="">Responsable: todos</option>
@@ -72,7 +72,7 @@ export default function vehiculos(cont, [estado] = []) {
     // Los autos de proveedores van en su propio menu (Proveedores), no se mezclan con el stock
     const vs = filas('vehiculos').filter(v => !esDeProveedor(v))
       .filter(v => filtro.estado === 'todos' || estadoVehiculo(v).clave === filtro.estado)
-      .filter(v => !filtro.responsable || (filtro.responsable === 'sin' ? !responsableDelAuto({ vehiculo: v }) : v.responsable_id === filtro.responsable))
+      .filter(v => !filtro.responsable || (llevaResponsable(v) && (responsableDelAuto({ vehiculo: v })?.id || 'sin') === filtro.responsable))
       .filter(v => !t || (d && normDominio(v.dominio).includes(d)) || normTexto(`${v.marca} ${v.modelo} ${v.version} ${v.anio || ''} ${v.color}`).includes(t))
       .sort(ORDENES[filtro.orden] || ORDENES.recientes);
     cont.querySelector('#cantidad').textContent = vs.length ? `(${vs.length})` : '';
@@ -97,7 +97,7 @@ export default function vehiculos(cont, [estado] = []) {
             <a href="#/vehiculo/${v.id}" class="auto-nombre" title="${esc(nombreVehiculo(v))}">${esc(nombreVehiculo(v))}</a>
             <div class="auto-sub">${v.dominio ? dominioHTML(v.dominio) : '<span class="chico">Sin dominio</span>'} ${detalle ? `<span class="chico">${detalle}</span>` : ''}
               ${nInt ? insignia(`${nInt} interesado${nInt > 1 ? 's' : ''}`, 'bueno') : ''}</div>
-            <div class="auto-resp">${resp ? `Responsable: <b>${esc(resp.nombre)}</b>` : '<span class="naranja">Sin responsable</span>'}</div>
+            ${llevaResponsable(v) ? `<div class="auto-resp">${resp ? `Responsable: <b>${esc(resp.nombre)}</b>` : '<span class="naranja">Sin responsable</span>'}</div>` : ''}
           </td>
           <td data-e="Precio" class="${v.precio == null && !v.precio_consultar ? 'chico' : 'col-precio'}">${esc(precioDe(v))}</td>
           <td data-e="Estado">${insignia(e.texto, e.clave)}</td>
@@ -154,7 +154,6 @@ export async function nuevoVehiculo(datos = {}, { ir = true } = {}) {
       { nombre: 'modelo', etiqueta: 'Modelo', valor: datos.modelo || '', placeholder: 'Ej: Corolla', autocomplete: 'off' },
       { nombre: 'version', etiqueta: 'Versión (opcional)', valor: datos.version || '', placeholder: 'Ej: XEI 2.0 CVT', ayuda: 'Si escribís todo junto en Modelo, se separa solo.' },
       { nombre: 'anio', etiqueta: 'Año', tipo: 'number', valor: datos.anio || '' },
-      { nombre: 'responsable_id', etiqueta: 'Responsable del auto', tipo: 'select', opciones: opcionesEquipo(), valor: app.usuario.userId, ayuda: 'A quién se le consulta por este auto.' },
     ],
   });
   if (!r) return null;
@@ -168,7 +167,7 @@ export async function nuevoVehiculo(datos = {}, { ir = true } = {}) {
   }
   const v = {
     id: uuid(), dominio, tipo: r.tipo, ...ordenarMarcaModelo(r), anio: r.anio ? Number(r.anio) : null,
-    responsable_id: r.responsable_id || null, creado: new Date().toISOString(), tenencia: 'propio', moneda: 'ARS', publicado: false, archivado: false,
+    responsable_id: app.usuario.userId, creado: new Date().toISOString(), tenencia: 'propio', moneda: 'ARS', publicado: false, archivado: false,
     ml_estado: 'no', mp_estado: 'no', precio_consultar: false,
   };
   guardar('vehiculos', v);
