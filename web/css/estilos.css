@@ -752,6 +752,11 @@ a.chip-contacto:hover { filter: brightness(.97); }
 
 /* Historial de contactos del interesado */
 .nota.alerta { background: var(--rojo-fondo); border-color: var(--rojo-borde); }
+.ir-a { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .5rem; margin-bottom: 14px; font-size: .88rem; color: var(--texto-3); }
+#coinciden, #historial, #contacto, #pedido { scroll-margin-top: 72px; }
+html:has(.ir-a) { overflow-anchor: none; } /* la pantalla se acomoda sola al cambiar las coincidencias */
+#contacto > p { margin-top: .8rem; }
+#pedido .nota .btn { margin-left: .4rem; }
 .cabecera-seccion { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .cabecera-seccion h2 { margin: 0; }
 .historial-contactos { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }

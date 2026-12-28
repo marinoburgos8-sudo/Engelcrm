@@ -31,20 +31,29 @@ export default function interesado(cont, [id]) {
     <a class="volver" href="#/interesados">${icono('atras')} Interesados</a>
     <div class="cabecera"><div><h1 id="titulo"></h1><div class="subtitulo" id="sub"></div></div><div class="acciones" id="acc"></div></div>
     <div id="descarte"></div>
+    <nav class="ir-a" aria-label="Ir a una parte de la ficha"><span>Ir a:</span>
+      <button class="btn btn-chico" data-ir="historial">Historial</button>
+      <button class="btn btn-chico" data-ir="contacto">Datos y recordatorio</button>
+      <button class="btn btn-chico" data-ir="pedido">${vende ? 'Auto que ofrece' : 'Qué busca'}</button></nav>
+    <section class="tarjeta" id="coinciden"></section>
     <section class="tarjeta" id="historial">
       <div class="cabecera-seccion"><h2>Historial de contactos</h2>
         <div class="acciones"><button class="btn btn-primario btn-chico" id="nuevo-contacto">+ Registrar contacto</button></div></div>
       <p class="chico">Cada vez que hablás con esta persona, anotá en qué terminó la charla. Los WhatsApp que mandes desde el CRM se anotan solos.</p>
       <div id="contactos"></div>
     </section>
-    <section class="tarjeta"><h2>Contacto</h2><div id="f-contacto"></div>
+    <section class="tarjeta" id="contacto"><h2>Datos del cliente y recordatorio</h2><div id="f-contacto"></div>
+    <p class="chico"><b>Recordatorio general:</b> para volver a hablar con el cliente aunque no sea por un auto puntual (por ejemplo, si todavía no
+      coincide ninguno). Si es por un auto, poné la fecha en esa coincidencia, arriba.</p>
     <div class="acciones">
-      <button class="btn btn-chico" data-dias="2">Contactar en 2 días</button>
+      <span class="chico">Recordarme:</span>
+      <button class="btn btn-chico" data-dias="2">En 2 días</button>
       <button class="btn btn-chico" data-dias="7">En 1 semana</button>
       <button class="btn btn-chico" data-dias="30">En 1 mes</button>
     </div></section>
     ${vende ? `
-      <section class="tarjeta"><h2>Auto que ofrece</h2>
+      <section class="tarjeta" id="pedido"><h2>Auto que ofrece</h2>
+        <p class="nota bueno" id="hay-coincidencias" hidden></p>
         <p class="chico">Cargá lo que sepas: con marca y modelo ya se puede cruzar con los compradores.</p>
         <div id="f-auto">${camposHTML(i0, [
           { c: 'v_tipo', e: 'Tipo', tipo: 'select', opciones: opcionesTipo() },
@@ -62,7 +71,8 @@ export default function interesado(cont, [id]) {
         <div id="ingreso" class="acciones"></div>
       </section>`
     : `
-      <section class="tarjeta"><h2>¿Qué busca?</h2>
+      <section class="tarjeta" id="pedido"><h2>¿Qué busca?</h2>
+        <p class="nota bueno" id="hay-coincidencias" hidden></p>
         <p class="chico">Todo es opcional: completá solo lo que le importa. Se cruza solo con el stock y con la gente que quiere vender.</p>
         <div id="f-busca">${camposHTML(i0, [
           { c: 'b_tipo', e: 'Tipo', tipo: 'select', opciones: opcionesTipo(true) },
@@ -79,7 +89,6 @@ export default function interesado(cont, [id]) {
           { c: 'b_otros', e: 'Otros detalles (no se usan para buscar)', ancho: 'full', placeholder: 'Ej: que tenga techo, que entregue su usado…' },
         ])}</div>
       </section>`}
-    <section class="tarjeta" id="coinciden"></section>
     <section class="tarjeta peligro">
       <button class="btn" id="descartar">Descartar cliente</button>
       <button class="btn btn-peligro" id="borrar">Borrar interesado</button>
@@ -98,7 +107,7 @@ export default function interesado(cont, [id]) {
       { c: 'origen', e: '¿De dónde vino?', tipo: 'select', opciones: ORIGENES },
       { c: 'estado', e: 'Estado', tipo: 'select', opciones: { ...INTERESADO_ESTADOS, compro: vende ? 'Vendió / consignó' : 'Compró' } },
       { c: 'vendedor_id', e: 'Vendedor responsable (recibe los avisos)', tipo: 'select', opciones: responsables() },
-      { c: 'proximo_contacto', e: 'Volver a contactar el', tipo: 'date' },
+      { c: 'proximo_contacto', e: 'Recordatorio general: volver a contactar el', tipo: 'date' },
       { c: 'notas', e: 'Notas generales (lo de cada charla va en el historial)', tipo: 'textarea', ancho: 'full', filas: 3 },
     ]);
     enlazar(fContacto, 'interesados', { id }, c => {
@@ -216,7 +225,16 @@ export default function interesado(cont, [id]) {
           `Hola ${(i.nombre || '').split(' ')[0]}! Te paso los autos que tenemos en ${config('nombre') || 'la concesionaria'}: ${linkCatalogo()}`))}">Enviar catálogo por WhatsApp</a>` : ''}
       </div>`;
     }
+    // Las coincidencias estan arriba de todo: si se esta mirando o escribiendo mas abajo, la pantalla no se mueve
+    const abajo = coincidenCont.nextElementSibling;
+    const antes = abajo.getBoundingClientRect().top;
     coincidenCont.innerHTML = html;
+    const corrio = abajo.getBoundingClientRect().top - antes;
+    if (corrio && antes < 80) window.scrollBy({ top: corrio, behavior: 'instant' });
+    const n = coincidenCont.querySelectorAll('.oportunidad').length;
+    const hay = cont.querySelector('#hay-coincidencias');
+    hay.hidden = !n;
+    hay.innerHTML = `${n === 1 ? 'Hay 1 coincidencia' : `Hay ${n} coincidencias`} <button type="button" class="btn btn-chico" data-ir="coinciden">Ver arriba</button>`;
     coincidenCont.querySelector('#ver-descartadas')?.addEventListener('click', () => { verDescartadas = !verDescartadas; coinciden(); });
     coincidenCont.querySelector('#copiar-cat')?.addEventListener('click', async () => { if (await copiar(linkCatalogo())) aviso('Link copiado'); });
     if (vende) ingreso();
@@ -240,6 +258,13 @@ export default function interesado(cont, [id]) {
   if (vende) autocompletarMarcaModelo(fDatos, { marca: '[data-c=v_marca]', modelo: '[data-c=v_modelo]', version: '[data-c=v_version]', tipo: '[data-c=v_tipo]', tabla: 'interesados', clave: { id } });
   else autocompletarMarcaModelo(fDatos, { marca: '[data-c=b_marca]', modelo: '[data-c=b_modelo]', tipo: '[data-c=b_tipo]', tabla: 'interesados', clave: { id } });
   enlazarOportunidades(coincidenCont);
+  // Ir a una parte de la ficha (en los hijos de la pantalla: "cont" se reutiliza entre pantallas)
+  for (const el of cont.children) {
+    el.addEventListener('click', e => {
+      const b = e.target.closest('[data-ir]');
+      if (b) cont.querySelector(`#${b.dataset.ir}`).scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
+  }
   fContacto.parentElement.addEventListener('click', e => {
     const b = e.target.closest('[data-dias]');
     if (!b) return;

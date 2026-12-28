@@ -240,6 +240,18 @@ async function correr(viewport) {
   await page.fill('#f-busca [data-c=b_km_max]', '90000');
   await page.click('main h1');
   await page.waitForSelector('#coinciden a:has-text("Toyota Corolla 2019")');
+  // Lo primero de la ficha son los autos que coinciden; al cargar la búsqueda la pantalla no salta
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#vista .tarjeta[id]')].filter(x => !x.closest('#coinciden .oportunidad')).map(x => x.id)),
+    ['coinciden', 'historial', 'contacto', 'pedido'], 'orden de la ficha');
+  await page.locator('#pedido').evaluate(e => e.scrollIntoView({ block: 'start', behavior: 'instant' }));
+  const alto = () => page.locator('#f-busca').evaluate(e => Math.round(e.getBoundingClientRect().top));
+  const alturaAntes = await alto();
+  await page.selectOption('#f-busca [data-c=b_combustible]', 'Nafta'); // cambia el alto de la coincidencia
+  await page.waitForSelector('#coinciden .op-coincide:has-text("combustible")');
+  assert.ok(Math.abs(await alto() - alturaAntes) <= 2, 'la pantalla no salta al cambiar las coincidencias');
+  await page.selectOption('#f-busca [data-c=b_combustible]', '');
+  await page.click('#hay-coincidencias [data-ir=coinciden]');
+  await page.waitForFunction(() => { const t = document.querySelector('#coinciden').getBoundingClientRect().top; return t > 0 && t < 400; });
   const wa = await page.getAttribute('#coinciden a:has-text("WhatsApp al comprador")', 'href');
   assert.match(wa, /^https:\/\/wa\.me\/5491167890123\?text=/, `link de WhatsApp: ${wa}`);
   await page.fill('#f-busca [data-c=b_km_max]', '50000');
@@ -256,7 +268,7 @@ async function correr(viewport) {
   const enDias = n => { const d = new Date(); d.setDate(d.getDate() + n); return d; };
   const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const ddmm = d => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
-  for (const [boton, n] of [['En 1 semana', 7], ['En 1 mes', 30], ['Contactar en 2 días', 2]]) {
+  for (const [boton, n] of [['En 1 semana', 7], ['En 1 mes', 30], ['En 2 días', 2]]) {
     await page.click(`button[data-dias]:has-text("${boton}")`);
     await page.waitForFunction(v => document.querySelector('#f-contacto .fecha-texto').value === v, ddmm(enDias(n)));
     await guardado();
