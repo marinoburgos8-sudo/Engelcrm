@@ -57,7 +57,8 @@ function carroceria(t) {
   if (/rural|station|familiar|wagon/.test(n)) return 'rural';
   if (/monovolumen|minivan/.test(n)) return 'monovolumen';
   if (/coupe|cabrio|convertible/.test(n)) return 'coupe';
-  if (/furgon|utilitario/.test(n)) return 'utilitario';
+  if (/furgon/.test(n)) return 'furgon';
+  if (/utilitario/.test(n)) return 'utilitario';
   return '';
 }
 

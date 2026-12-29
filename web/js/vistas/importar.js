@@ -170,13 +170,14 @@ const tipo = v => {
   if (/\bmoto(cicleta)?s?\b|cuatriciclo/.test(n)) return 'moto';
   if (/pick ?up|\bpick\b/.test(n)) return 'pickup';
   if (/\bsuv\b|todo ?terreno|crossover/.test(n)) return 'suv';
+  if (/furgon/.test(n)) return 'furgon'; // antes que camioneta: "Camioneta furgón"
   if (/camioneta|4x4/.test(n)) return 'camioneta';
   if (/hatch|\b[35] ?p(uertas|tas)?\b/.test(n)) return 'hatchback';
   if (/sedan|\b4 ?p(uertas|tas)?\b/.test(n)) return 'sedan';
   if (/rural|station|familiar|wagon/.test(n)) return 'rural';
   if (/monovolumen|minivan/.test(n)) return 'monovolumen';
   if (/coupe|cabrio|convertible|descapotable/.test(n)) return 'coupe';
-  if (/utilitario|furgon/.test(n)) return 'utilitario';
+  if (/utilitario/.test(n)) return 'utilitario';
   return 'auto';
 };
 const tenencia = v => (/consign/.test(norm(v)) ? 'consigna' : 'propio');

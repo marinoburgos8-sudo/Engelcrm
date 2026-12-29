@@ -188,7 +188,7 @@ export function tipoDeVehiculo(v, marca = v.marca, modelo = v.modelo) {
   if (cargado !== 'auto' && cargado !== 'camioneta') return cargado;
   const segunModelo = tipoPorModelo(marca, separarModelo(marca, modelo).modelo);
   if (!segunModelo) return cargado;
-  // "Camioneta" sin especificar solo se precisa como pick-up o SUV
+  // "Camioneta" sin especificar solo se precisa como pick-up, SUV o furgon
   if (cargado === 'camioneta') return familiaTipo(segunModelo) === 'camioneta' ? segunModelo : cargado;
   return segunModelo;
 }

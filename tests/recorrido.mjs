@@ -694,6 +694,7 @@ async function correr(viewport) {
   assert.equal(await page.inputValue('[data-c=anio]'), '2023');
   assert.equal(await page.inputValue('[data-c=km]'), '82.000');
   assert.equal(await page.inputValue('[data-c=tipo]'), 'pickup', 'PICK UP del archivo queda como Pick-up');
+  assert.equal((await page.textContent('[data-c=tipo] option[value=furgon]')).trim(), 'Camioneta · Furgón', 'se puede elegir furgón');
   assert.equal(await page.inputValue('[data-c=combustible]'), 'Nafta');
   assert.equal(await page.inputValue('[data-c=transmision]'), 'Manual');
   assert.equal(await page.inputValue('[data-c=color]'), 'Blanco');

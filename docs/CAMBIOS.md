@@ -135,6 +135,8 @@ Lo más nuevo arriba. En cada uno: qué se pidió, qué cambió y qué pantallas
 - **Coincidencias:** quien busca furgón también ve los utilitarios (Master, Sprinter… ya estaban cargados así), y quien busca
   utilitario o camioneta también ve los furgones. No se cambió el tipo de ningún vehículo ya cargado.
 - **Base de datos:** versión 16 (acepta el tipo nuevo).
+- **Auditoría:** 28 iguales. Al subir la versión de la base hay que subirla también en `web/js/db-demo.js`: si no, el modo prueba
+  muestra el aviso de base desactualizada en todas las pantallas.
 
 ### 29/12/2026 — El Panel abre solo "Clientes para hoy"
 - **Pedido:** al entrar se abrían todos los grupos; que se abra solo el de hoy y los otros cuando se los toca.
