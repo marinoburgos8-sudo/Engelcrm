@@ -131,6 +131,8 @@ Lo más nuevo arriba. En cada uno: qué se pidió, qué cambió y qué pantallas
 - **Agregado:** cliente sin coincidencias (o con todas descartadas) al que se contacta para saber si sigue buscando: en el
   Panel dice "Ver si sigue buscando", y la ventana ofrece "Sigue buscando" (se puede corregir qué busca), "No contestó" y
   "Ya no busca", con plazos más largos (1 semana, 15 días, 1 mes).
+  **Tenga o no autos, siempre** se puede escribir en qué quedó la charla y poner fecha para volver a contactar: van primero
+  en la ventana, y corregir qué busca va después y es opcional.
 - **Estado:** se mandaron las ideas en imágenes, tres veces. Falta el OK del dueño; todavía no se cambió nada de esto.
 - **Pantallas previstas:** Panel, Equipo, Oportunidades, ficha del cliente y ficha del auto (Interesados).
 
