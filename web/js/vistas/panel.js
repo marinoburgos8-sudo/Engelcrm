@@ -51,17 +51,19 @@ function cuadradito(f) {
 const POR_GRUPO = 12;
 const expandidos = new Set(); // grupos con "mostrar todos"
 
-// Lo mas cercano primero, en grupos; cada cliente esta en uno solo. Al entrar solo esta abierto el de hoy (por eso va siempre,
-// aunque no haya nadie); los demas se abren al tocarlos y quedan asi hasta salir del Panel.
+// Lo mas cercano primero, en grupos; cada cliente esta en uno solo. Al entrar solo esta abierto el de hoy;
+// los demas se abren al tocarlos y quedan asi hasta salir del Panel.
+// Estos dos grupos van siempre, aunque esten en 0: asi se sabe que no falta nadie
+const VACIOS = { hoy: 'No tenés clientes para contactar hoy.', coinciden: 'Ningún cliente con coincidencias quedó sin contactar.' };
 function listaAgenda(filasAg, abiertos) {
   const grupos = Object.entries(GRUPOS).map(([clave, texto]) => ({ clave, texto, filas: filasAg.filter(f => f.grupo === clave) }))
-    .filter(g => g.filas.length || g.clave === 'hoy');
+    .filter(g => g.filas.length || VACIOS[g.clave]);
   return grupos.map(g => {
     const visibles = expandidos.has(g.clave) ? g.filas : g.filas.slice(0, POR_GRUPO);
     const resto = g.filas.length - visibles.length;
     return `<details class="agenda-bloque ${g.clave}" data-grupo="${g.clave}" ${abiertos.has(g.clave) ? 'open' : ''}>
       <summary class="agenda-grupo ${g.clave}"><span class="agenda-flecha" aria-hidden="true"></span>${g.texto}<span class="agenda-cuenta">${g.filas.length}</span></summary>
-      ${visibles.length ? `<ul class="clientes">${visibles.map(cuadradito).join('')}</ul>` : '<p class="chico">No tenés clientes para contactar hoy.</p>'}
+      ${visibles.length ? `<ul class="clientes">${visibles.map(cuadradito).join('')}</ul>` : `<p class="chico">${VACIOS[g.clave]}</p>`}
       ${resto ? `<button class="btn btn-chico agenda-mas" data-mas="${g.clave}">Mostrar ${resto} más</button>` : ''}
     </details>`;
   }).join('');

@@ -131,6 +131,11 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 
 Lo más nuevo arriba. En cada uno: qué se pidió, qué cambió y qué pantallas toca.
 
+### 29/12/2026 — El grupo nuevo se ve siempre
+- **Pedido:** el dueño no veía "Con coincidencias, sin contactar" en su Panel. Se escondía si estaba vacío; ahora va siempre, aunque diga 0.
+- **Pantallas previstas:** Panel.
+- **Auditoría:** 28 iguales (en los datos de prueba el grupo ya tenía clientes); el grupo en 0 lo cubre el recorrido.
+
 ### 29/12/2026 — Grupo "Con coincidencias, sin contactar"
 - **Pedido:** un grupo en el Panel con los clientes que tienen coincidencias y nadie contactó: por autos cargados hace poco o porque
   no tienen fecha asignada.

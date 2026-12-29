@@ -413,6 +413,7 @@ async function correr(viewport) {
   // Al entrar solo está abierto el de hoy; los otros se abren al tocarlos
   await page.reload();
   await enPanel('Hugo Hoy').waitFor();
+  assert.equal(await page.locator('#agenda details.coinciden').count(), 1);
   assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#agenda details[open]')].map(d => d.dataset.grupo)), ['hoy'], 'al entrar solo está abierto hoy');
   assert.equal(await enPanel('Zulema').isVisible(), false, 'cerrado no se ve');
   await page.click('#agenda summary.agenda-grupo.vencido');
@@ -1309,6 +1310,17 @@ Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automátic
   assert.match(await subaru('2026-02-03', iso(enDias(-1))), /^vencido .*Era el/, 'atrasado: la fecha la puso el equipo');
   const previo = await page.evaluate(() => import('/js/util.js').then(m => (m.esHabil(m.hoy()) ? m.sumarDias(m.hoy(), -1) : '')));
   if (previo) assert.match(await subaru(previo, null), /^hoy .*Hoy$/, 'llegó el día programado: para hoy');
+  // Sin nadie en ese grupo, igual se ve, en 0
+  await page.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('engel-demo-db'));
+    localStorage.setItem('copia-db', JSON.stringify(d));
+    for (const i of d.interesados) i.proximo_contacto = i.proximo_contacto || '2027-12-01';
+    localStorage.setItem('engel-demo-db', JSON.stringify(d));
+  });
+  await page.reload();
+  await page.click('#agenda summary.agenda-grupo.coinciden');
+  assert.match(await page.textContent('#agenda details.coinciden'), /sin contactar0\s*Ningún cliente con coincidencias quedó sin contactar/);
+  await page.evaluate(() => { localStorage.setItem('engel-demo-db', localStorage.getItem('copia-db')); localStorage.removeItem('copia-db'); });
   // En Equipo, los de cada uno van aparte: no figuran como atrasados
   await subaru('2026-02-03', null);
   await page.goto(`${BASE}/index.html?demo#/equipo`);
