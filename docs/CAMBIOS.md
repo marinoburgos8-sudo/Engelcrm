@@ -1,0 +1,156 @@
+# Cambios y pedidos del CRM
+
+Este archivo sirve para tres cosas:
+
+1. Saber **cómo está armada la página** y qué toca cada parte.
+2. Tener anotado **qué se pidió y qué se cambió**.
+3. **Auditar**: confirmar que un cambio no tocó nada que no tenga que ver.
+
+El repositorio es público: acá no van nombres, teléfonos ni datos de clientes.
+
+---
+
+## 1. Auditoría: qué se hace en cada cambio
+
+1. **Antes de tocar nada**, anotar en la sección 5 el pedido y **qué pantallas deberían cambiar**.
+2. Mirar en la sección 3 si se toca una **pieza compartida**: ahí dice qué otras pantallas la usan.
+3. Hacer el cambio y correr todas las pruebas.
+4. Correr la **auditoría visual**, que compara todas las pantallas de antes y de ahora, en compu y en celular:
+   - `node tests/auditar.mjs` (compara con lo último guardado)
+   - `node tests/auditar.mjs <versión> <carpeta>` (compara con otra versión y guarda las fotos de antes y ahora)
+5. Comparar la lista con la del paso 1. **Si cambió una pantalla que no estaba prevista**, se corrige o se le avisa al dueño antes de publicar.
+6. Releer la sección 4 (decisiones del dueño) y confirmar que no se deshizo ninguna.
+7. Anotar el resultado en la sección 5 y contarle al dueño qué pantallas cambiaron.
+
+La auditoría mira cómo se ve cada pantalla al abrirla, en modo claro. **No** mira ventanas que se abren con un toque,
+el modo oscuro ni lo que pasa al guardar: eso lo cubren `tests/recorrido.mjs` y la revisión a mano.
+
+---
+
+## 2. Cómo se compone la página
+
+| Menú | Qué se ve | Archivo (`web/js/vistas/`) |
+|---|---|---|
+| **Panel** | Resumen, a quién contactar, para hacer, accesos rápidos, link del catálogo | `panel.js` |
+| **Vehículos** | Lista del stock propio y en consigna, con filtros y CSV | `vehiculos.js` |
+| Ficha de un auto | Datos, Papeles, Catálogo y publicación, Interesados | `vehiculo.js` |
+| **Ventas** | Lista de ventas; ficha con entrega, papeles y permutas | `ventas.js`, `venta.js` |
+| **Proveedores** | Autos de otras concesionarias, ordenados por coincidencias; carga por aviso o archivo | `proveedores.js` |
+| **Oportunidades** | Cliente y auto que coinciden, con WhatsApp, estado, fecha y notas | `oportunidades.js` |
+| Control (solo administradores) | Si cada vendedor vio y atendió sus oportunidades | `control-oportunidades.js` |
+| **Interesados** | Lista de clientes que compran o venden, con la fecha para contactar | `interesados.js` |
+| Ficha del cliente | 1° autos que coinciden, 2° historial, 3° datos, 4° qué busca | `interesado.js` |
+| **Equipo** | Qué hizo y qué tiene para hacer cada persona | `equipo.js` |
+| **Infracciones** | Multas por dominio y municipio; lectura de PDF | `infracciones.js` |
+| **Catálogo** | Qué está publicado y dónde | `catalogo.js` |
+| **Historial** | Quién cambió qué y cuándo | `historial.js` |
+| **Ajustes** | Datos de la concesionaria, municipios, copia completa, importar | `ajustes.js`, `importar.js` |
+| **Usuarios** | Altas, roles y a quién ve cada uno en Equipo | `usuarios.js` |
+| Mi cuenta | Contraseña y sesiones abiertas | `cuenta.js` |
+| Catálogo público (sin usuario) | Lo que ven los clientes | `web/catalogo.html`, `catalogo-publico.js` |
+
+La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en el `README.md` y en `docs/MEMORIA.md`.
+
+---
+
+## 3. Piezas compartidas (si se tocan, revisar todo lo que las usa)
+
+| Pieza | Qué hace | Dónde se nota |
+|---|---|---|
+| `css/estilos.css` | Colores, tamaños y formas | **Todas** las pantallas |
+| `negocio.js` | Qué coincide con qué, estados de los autos, mensajes de WhatsApp, responsable del auto | Casi todas |
+| `oportunidad-ui.js` | La tarjeta cliente ↔ auto | Oportunidades, ficha del cliente, ficha del auto (Interesados), Proveedores |
+| `agenda.js` | A quién contactar y cuándo | Panel y la fecha en Interesados |
+| `contactos.js` | Historial de contactos y descartar clientes | Panel, Interesados, ficha del cliente, Oportunidades, Equipo |
+| `equipo.js` | Qué hizo y qué tiene para hacer cada persona | Equipo y los avisos de actividad |
+| `componentes.js` | Campos, calendario, papeles y fotos | Todas las fichas |
+| `util.js` | Fechas (hora de Argentina), plata, ventanas, avisos | Todas las pantallas |
+| `datos.js` | Guardado automático | Todas las pantallas |
+| `app.js` | Menú, ingreso y contadores | Todas las pantallas |
+
+---
+
+## 4. Decisiones del dueño (no deshacer)
+
+**Forma de trabajar**
+- Respetar la estructura y el estilo que ya tiene la página. Que sea prolijo, práctico y se entienda.
+- Todo tiene que verse bien en el **celular** y en modo **oscuro**.
+- Si pide ver ideas primero, mostrar imágenes y esperar la elección antes de cambiar el CRM.
+- El texto no tiene que saltar ni cambiar de formato al pasar de un menú a otro.
+
+**Contactos y panel**
+- Lo más cercano en el tiempo va primero. Los grupos (atrasados, hoy…) se abren y se cierran.
+- Quien ya fue contactado, o tiene fecha para más adelante, **no** sigue apareciendo para hoy.
+- Cada contacto queda en el historial con su fecha y la nota de cómo terminó.
+- Un cliente o una combinación descartada desaparece hasta que haya una coincidencia nueva.
+- La fecha se pone en cada combinación. El recordatorio general se ofrece solo si no hay coincidencias pendientes.
+
+**Ficha del cliente**
+- Primero los autos que coinciden; después, el resto.
+
+**Responsable del auto**
+- Solo los autos **en consigna** (y los de un particular que quiere vender). Los de **stock propio no llevan responsable**.
+- La leyenda va chica y sin la frase de consultar antes de escribirle al consignante.
+
+**Equipo**
+- Se llama Equipo, no "supervisión". Muestra qué hizo y qué tiene que hacer cada uno, sin tono de control.
+- Sin rankings ni métricas para comparar vendedores.
+
+**Proveedores**
+- Dominio siempre vacío, menos de US$ 35.000, un solo precio, sin repetidos.
+- Arriba, los autos con más coincidencias.
+
+**Seguridad**
+- Ingreso solo con contraseña: sin verificación en dos pasos ni trabas.
+- Nunca pedir contraseñas por chat ni subir claves al repositorio.
+
+---
+
+## 5. Registro de pedidos y cambios
+
+Lo más nuevo arriba. En cada uno: qué se pidió, qué cambió y qué pantallas toca.
+
+### 29/12/2026 — Ventana al contactar, panel con cuadraditos y Equipo por día · **EN ESPERA**
+- **Pedido:** al marcar que se contactó a alguien y se sigue, que se abra una ventana en el centro para anotar cómo terminó
+  la charla y cuándo volver a contactar. En el Panel, un cuadradito por cliente que al tocarlo muestre sus coincidencias.
+  Que el administrador vea qué tiene que hacer cada vendedor cada día y qué hizo.
+- **Estado:** se mandaron las ideas en imágenes. Falta que el dueño elija; todavía no se cambió nada.
+- **Pantallas previstas:** Panel, Equipo, Oportunidades, ficha del cliente y ficha del auto (Interesados).
+
+### 29/12/2026 — Archivo de cambios y auditoría
+- **Pedido:** tener un archivo con los pedidos, los cambios y cómo se compone la página, y auditar en cada cambio.
+- **Cambio:** este archivo, `tests/auditar.mjs` y `CLAUDE.md`. **Pantallas que cambiaron:** ninguna.
+
+### 28/12/2026 — Responsable del auto
+- Cada auto en consigna tiene un responsable (al principio, quien lo cargó). Base versión 15.
+- Después: leyenda más chica, sin la frase del consignante, y sin responsable en los autos propios.
+- **Pantallas:** Panel, Vehículos, ficha del auto, ficha del cliente, Oportunidades, Control, Historial.
+
+### 28/12/2026 — Ficha del cliente
+- Primero los autos que coinciden, con accesos al resto. Recordatorio general solo sin coincidencias pendientes.
+- **Pantallas:** ficha del cliente.
+
+### 23/12/2026 — Proveedores
+- Autos ordenados por cantidad de coincidencias. Reemplazar los autos de un proveedor con un archivo, sin repetidos.
+- **Pantallas:** Proveedores.
+
+### 14 al 16/12/2026 — Panel, agenda y aspecto
+- Panel "A quién contactar" con el auto enlazado y lo más próximo primero; grupos que se abren y se cierran.
+- Fecha por combinación (base versión 14). Quien ya fue contactado deja de aparecer para hoy.
+- Interesados con la fecha más grande. Modo oscuro mejorado y texto estable. Fechas con la hora de Argentina.
+- Papel "Peritaje" en la documentación. Equipo más claro.
+
+### 10 y 11/12/2026 — Proveedores, papeles, infracciones y equipo
+- Menú Proveedores. Escáner de papeles y nombres automáticos. Lectura de multas en PDF.
+- Historial de contactos, mensaje de seguimiento y descartar clientes.
+- Control de oportunidades para administradores. Equipo en lugar de Supervisión.
+
+### 1 al 4/12/2026 — Rediseño y seguridad
+- Rediseño general (versión 3). Base de marcas y modelos, y coincidencias por modelo.
+- Vender desde el auto con permuta. Importar y deshacer. Filtros en el catálogo público.
+- Controles de seguridad de la base. Ingreso solo con contraseña.
+
+### Noviembre de 2026 — Primera versión
+- Vehículos, ventas, papeles, infracciones, interesados, catálogo público, usuarios e historial.
+
+El detalle completo de cada cambio queda en el historial del repositorio (`git log`).
