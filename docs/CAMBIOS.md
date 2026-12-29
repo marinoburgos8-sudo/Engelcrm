@@ -88,6 +88,8 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 - Un cliente descartado desaparece hasta que haya una coincidencia nueva.
 - Una coincidencia descartada **se elimina**: no se ve en ninguna pantalla y no hay filtro ni botón para verla. Solo se puede
   tocar "Deshacer" en el momento. En la base queda la marca `descartada`, porque si se borrara volvería a aparecer sola.
+- Se contacta **a la persona, una vez**, no por cada coincidencia: la ventana del cliente tiene un solo WhatsApp y debajo los 4
+  botones de cómo quedó. Con una charla deja de aparecer para hoy por todas las coincidencias que tenía hasta ese momento.
 - Después de hablar con un cliente, la ventana "¿Cómo quedó?" deja **siempre** escribir en qué terminó la charla y poner fecha,
   tenga o no autos que coincidan. Corregir qué busca va después y es opcional.
 - Se puede seguir con uno o varios autos; los que no se eligen se eliminan de ese cliente.
@@ -105,7 +107,7 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 - Se llama Equipo, no "supervisión". Muestra qué hizo y qué tiene que hacer cada uno, sin tono de control.
 - Sin rankings ni métricas para comparar vendedores.
 - El mapa es un agregado: la lista no se saca. En el mapa no se dibujan las coincidencias; se ven al tocar el cliente.
-- Al tocar un cliente se abre una vista previa **solo para mirar**: sin WhatsApp, sin "Ya lo contacté" y sin acceso a la ficha.
+- Al tocar un cliente se abre una vista previa **solo para mirar**: sin WhatsApp, sin los botones de cómo quedó y sin acceso a la ficha.
 
 **Proveedores**
 - Sus coincidencias se ven **solo en el menú Proveedores**. No cuentan para contactar clientes: ni en el Panel, ni en Equipo,
@@ -122,6 +124,16 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 ## 5. Registro de pedidos y cambios
 
 Lo más nuevo arriba. En cada uno: qué se pidió, qué cambió y qué pantallas toca.
+
+### 29/12/2026 — Un solo contacto por cliente
+- **Pedido:** no hay que contactar a alguien por cada una de sus coincidencias: un botón para contactarlo y después los 4 botones
+  según qué surgió de la charla, además de la nota.
+- **Cambio:** la ventana del cliente muestra las coincidencias (3 a la vista y "Ver más"), un solo "Contactar por WhatsApp" que nombra
+  hasta 3 autos, y los botones de qué surgió; al tocar uno se abre la nota y la fecha. Se fueron "Escribir por WhatsApp" y "Ya
+  lo contacté" de cada auto. Cualquier charla posterior a la coincidencia alcanza para que no siga apareciendo para hoy. Al
+  seguir con autos arrancan todos tildados. No cambió la base de datos.
+- **Pantallas previstas:** Panel (la ventana del cliente y quién aparece para hoy) y Equipo (lo que falta hacer).
+- **Auditoría:** las 28 pantallas se ven igual al abrirlas; cambia la ventana del Panel, revisada a mano en claro, oscuro y celular.
 
 ### 29/12/2026 — Mapa en Equipo
 - **Pedido:** agregar en Equipo un mapa conceptual: qué debe hacer cada persona, y que cada flecha diga lo que hizo con cada

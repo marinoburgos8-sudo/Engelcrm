@@ -755,15 +755,17 @@ a.chip-contacto:hover { filter: brightness(.97); }
 .flot-datos { min-width: 0; overflow-wrap: anywhere; }
 .flot-datos p, .cq-auto-datos p { margin: .2rem 0 0; font-size: .84rem; color: var(--texto-3); }
 .flot-datos .op-responsable { margin-top: .5rem; width: fit-content; }
-.flot-acc { display: grid; gap: 8px; min-width: 178px; }
-.flot-acc .btn { justify-content: center; }
 .flot-estado { margin: 0; font-size: .82rem; font-weight: 600; color: var(--texto-3); text-align: right; }
 .flot-estado.hoy { color: var(--naranja); }
 .flot-estado.vencido { color: var(--rojo); }
 .flot-estado.hecho { color: var(--verde); }
 .flot-sin { margin-top: 12px; padding: 16px; border: 1px dashed var(--borde-fuerte); border-radius: var(--radio); }
 .flot-sin p { margin: .25rem 0 0; font-size: .88rem; color: var(--texto-3); }
-.flot-fila { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.flot-otras { margin-top: 12px; }
+.flot-otras summary { cursor: pointer; font-size: .88rem; color: var(--link); }
+.flot-contactar { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--borde); }
+.flot-contactar > .btn { width: 100%; min-height: 42px; justify-content: center; font-size: .95rem; }
+.flot-contactar .cq-titulo { margin: 16px 0 8px; }
 .flot-dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; margin: 14px 0 0; font-size: .88rem; }
 .flot-dl dt { color: var(--texto-3); }
 .flot-dl dd { margin: 0; overflow-wrap: anywhere; }
@@ -811,9 +813,8 @@ a.chip-contacto:hover { filter: brightness(.97); }
   .flot { padding: 18px; }
   .flot-quedo .flot-pie { bottom: -18px; margin-bottom: -18px; padding-bottom: 18px; }
   .flot-item { grid-template-columns: minmax(0, 1fr); }
-  .flot-acc { min-width: 0; }
   .flot-estado { text-align: left; }
-  .flot-fila .btn, .flot-cliente .flot-pie .btn { flex: 1 1 auto; justify-content: center; }
+  .flot-item > .btn, .flot-cliente .flot-pie .btn { flex: 1 1 auto; justify-content: center; }
   .cq-opciones:not(.n4) { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .cq-opciones button { padding: 10px 12px; }
   .cq-auto { grid-template-columns: auto minmax(0, 1fr); }

@@ -365,13 +365,23 @@ async function correr(viewport) {
   await enMenu('Panel');
   // A quien contactar: un cuadradito por cliente; al tocarlo, sus autos con el WhatsApp listo
   const enPanel = nombre => page.locator(`#agenda .cliente:has-text("${nombre}")`);
+  await page.waitForSelector('#agenda');
+  assert.equal(await enPanel('Carlos Pérez').count(), 0, 'ya se le escribió por el Etios: no hay que contactarlo de nuevo por el Corolla');
+  await page.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('engel-demo-db'));
+    d.contactos = [];
+    localStorage.setItem('engel-demo-db', JSON.stringify(d));
+  });
+  await page.reload();
   await enPanel('Carlos Pérez').waitFor();
   assert.equal(await enPanel('Carlos Pérez').getAttribute('data-cuando'), 'hoy', 'una oportunidad nueva se contacta hoy');
   assert.match(await enPanel('Carlos Pérez').textContent(), /Busca: Toyota[\s\S]*2 autos[\s\S]*Nuevo/, 'dice qué busca y cuántos autos hay');
   await enPanel('Carlos Pérez').click();
   assert.equal(await page.locator('dialog .flot-item').count(), 2, 'la ventana muestra cada auto que coincide');
   const itemCorolla = page.locator('dialog .flot-item:has-text("Corolla")');
-  assert.match(await itemCorolla.locator('a:has-text("Escribir por WhatsApp")').getAttribute('href'), /wa\.me\/5491167890123/);
+  assert.equal(await page.locator('dialog a:has-text("Contactar por WhatsApp")').count(), 1, 'un solo botón para contactarlo');
+  assert.match(await page.getAttribute('dialog a:has-text("Contactar por WhatsApp")', 'href'), /wa\.me\/5491167890123/);
+  assert.equal(await page.locator('dialog .flot-contactar [data-que]').count(), 4, 'y los 4 botones de qué surgió');
   assert.match(await itemCorolla.locator('a:has-text("WhatsApp al consignante")').getAttribute('href'), /wa\.me\/5491122229999/);
   await sinScroll('ventana del cliente');
   await page.click('dialog .flot-x');
@@ -422,8 +432,8 @@ async function correr(viewport) {
   // Una vez que se le escribio, deja de aparecer para contactar hoy
   await enMenu('Panel');
   await enPanel('Carlos Pérez').click();
-  await page.click('dialog .flot-item:has-text("Corolla") a:has-text("Escribir por WhatsApp")');
-  await page.waitForSelector('dialog .flot-anotado:has-text("contá cómo quedó")');
+  await page.click('dialog a:has-text("Contactar por WhatsApp")');
+  await page.waitForSelector('dialog .flot-anotado:has-text("elegí acá abajo qué surgió")');
   await guardado();
   await page.reload();
   await page.waitForSelector('#agenda');
@@ -1156,11 +1166,13 @@ Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automátic
   const datoNissan = async () => (await leerDb()).interesados.find(i => i.id === idNissan);
   const charlas = async () => (await leerDb()).contactos.filter(c => c.interesado_id === idNissan);
   const guardarCharla = async () => { await page.click('dialog button:has-text("Guardar")'); await page.waitForSelector('dialog', { state: 'detached' }); await guardado(); };
-  await page.click('dialog .flot-item:has-text("Kicks") button:has-text("Ya lo contacté")');
+  await page.click('dialog [data-que=sigue]');
   await page.waitForSelector('dialog h2:has-text("¿Cómo quedó con Cliente Nissan?")');
-  assert.equal(await page.locator('.cq-auto').count(), 3);
-  assert.equal(await page.isChecked('.cq-auto:has-text("Kicks") input'), true, 'queda tildado el auto por el que se habló');
+  assert.equal(await page.getAttribute('dialog [data-que=sigue]', 'aria-pressed'), 'true', 'queda elegido lo que tocó');
+  assert.equal(await page.locator('.cq-auto input:checked').count(), 3, 'arrancan todos tildados');
+  await page.uncheck('.cq-auto:has-text("Murano") input');
   assert.match(await page.textContent('.cq-auto:has-text("Murano")'), /Se elimina/);
+  await page.uncheck('.cq-auto:has-text("Versa") input');
   await sinScroll('ventana cómo quedó');
   await page.uncheck('.cq-auto:has-text("Kicks") input');
   await page.click('dialog button:has-text("Guardar")');
@@ -1182,7 +1194,8 @@ Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automátic
   assert.equal((await charlas()).length, 0, 'deshacer saca también la charla');
   // Seguir con uno solo elimina el otro
   await enPanel('Cliente Nissan').click();
-  await page.click('dialog .flot-item:has-text("Kicks") button:has-text("Ya lo contacté")');
+  await page.click('dialog [data-que=sigue]');
+  for (const a of ['Murano', 'Versa']) await page.uncheck(`.cq-auto:has-text("${a}") input`);
   await guardarCharla();
   assert.deepEqual(await opsNissan(), { d1: `contactado ${iso(enDias(2))}`, d3: 'descartada', d4: 'descartada' });
   // No contestó: no se elimina nada

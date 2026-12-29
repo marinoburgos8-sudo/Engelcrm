@@ -59,6 +59,21 @@ function coincidenciaHTML(op, i) {
     ${datos ? `<p>${esc(datos)}</p>` : ''}`;
 }
 
+// Un solo WhatsApp por todas sus coincidencias (se nombran hasta 3 autos; si ya se le escribio por esos, es un seguimiento)
+function mensajeUnico(i, ops) {
+  const etiqueta = 'Contactar por WhatsApp';
+  if (!ops.length) return [textoSigueBuscando(i), etiqueta, { contacto: { id: i.id, sobre: temaBusqueda(i) } }];
+  const autos = esOferente(i) ? [] : ops.filter(op => op.vehiculo && !yaContactadoPor(i.id, nombreVehiculo(op.vehiculo))).map(op => op.vehiculo).slice(0, 3);
+  if (autos.length) return [textoParaInteresado(i, autos), etiqueta, { contacto: { id: i.id, sobre: unirTemas(autos.map(nombreVehiculo)) } }];
+  const { comprador, otra } = mensajesDe(ops[0]);
+  const suyo = esOferente(i) ? otra : comprador;
+  return [suyo.texto, etiqueta, { contacto: suyo.contacto }];
+}
+
+const A_LA_VISTA = 3; // coincidencias que se ven sin tocar nada
+const opcionesHTML = opciones => `<div class="cq-opciones n${Object.keys(opciones).length}" role="group" aria-label="Cómo quedó">${Object.entries(opciones).map(([k, [t, s]]) =>
+  `<button type="button" data-que="${k}" class="${k}">${esc(t)}<small>${esc(s)}</small></button>`).join('')}</div>`;
+
 export function verCliente(id, { soloMirar = false } = {}) {
   const i = porId('interesados', id);
   if (!i) return;
@@ -66,40 +81,38 @@ export function verCliente(id, { soloMirar = false } = {}) {
   const ops = coincidenciasDe(id);
   const tarjeta = op => {
     const { comprador, otra } = mensajesDe(op);
-    const [suyo, otro] = vende ? [otra, comprador] : [comprador, otra];
+    const otro = vende ? comprador : otra; // el consignante, quien vende o el comprador
     const estado = situacion(op, i);
     return `<li class="flot-item" data-clave="${esc(op.clave)}"><div class="flot-datos">${coincidenciaHTML(op, i)}
         ${soloMirar ? responsableHTML(op).replace(/<a [^>]*>.*?<\/a>/g, '') : responsableHTML(op)}
         ${op.notas ? `<p>Nota: “${esc(op.notas)}”</p>` : ''}
         ${estado.clave === 'futuro' && !soloMirar && op.fila?.proximo_contacto ? `<p>${esc(estado.texto)}</p>` : ''}</div>
-      ${soloMirar ? `<p class="flot-estado ${estado.clave}">${esc(estado.texto)}</p>` : `<div class="flot-acc">
-        ${suyo.telefono ? enlaceWA(suyo.telefono, suyo.texto, 'Escribir por WhatsApp', { contacto: suyo.contacto, clave: op.clave }) : ''}
-        <button type="button" class="btn btn-chico" data-ya="${esc(op.clave)}">Ya lo contacté</button>
-        ${otro?.telefono ? enlaceWA(otro.telefono, otro.texto, otro.etiqueta, { contacto: otro.contacto, clase: 'btn-wa-suave' }) : ''}</div>`}</li>`;
+      ${soloMirar ? `<p class="flot-estado ${estado.clave}">${esc(estado.texto)}</p>` : otro?.telefono ? enlaceWA(otro.telefono, otro.texto, otro.etiqueta, { contacto: otro.contacto, clase: 'btn-wa-suave' }) : ''}</li>`;
   };
   const datos = [['Busca', vende ? '' : textoBusqueda(i)], ['Vende', vende ? queBusca(i).replace(/^Vende: /, '') : ''],
     ['Cómo llegó', `${ORIGENES[i.origen] || i.origen || 'Sin dato'}${i.creado ? `, el ${fmtFecha(i.creado).slice(0, 5)}` : ''}`], ['Notas', i.notas]].filter(([, v]) => v);
-  const autos = vende ? [] : ops.filter(op => op.vehiculo).map(op => op.vehiculo).slice(0, 3);
-  const juntos = !soloMirar && i.telefono && autos.length > 1 && !autos.some(v => yaContactadoPor(id, nombreVehiculo(v)));
   const dueno = filas('miembros').find(m => m.user_id === i.vendedor_id);
   const d = ventana(nombreDe(i), [i.telefono || 'Sin teléfono', queBusca(i)].join(' · '), `
     ${soloMirar ? `<p class="flot-solo">${dueno ? `Cliente de ${esc(dueno.nombre || dueno.email)} · ` : ''}Vista previa</p>` : ''}
     ${ultimaCharlaHTML(i)}
-    <p class="nota bueno flot-anotado" hidden>WhatsApp anotado en el historial. Cuando te conteste, tocá <b>Ya lo contacté</b> y contá cómo quedó.</p>
-    ${ops.length ? `<ul class="flot-lista">${ops.map(tarjeta).join('')}</ul>` : `<div class="flot-sin">
+    ${ops.length ? `<ul class="flot-lista">${ops.slice(0, A_LA_VISTA).map(tarjeta).join('')}</ul>
+      ${ops.length > A_LA_VISTA ? `<details class="flot-otras"><summary>Ver ${ops.length - A_LA_VISTA} más</summary><ul class="flot-lista">${ops.slice(A_LA_VISTA).map(tarjeta).join('')}</ul></details>` : ''}`
+      : `<div class="flot-sin">
         <strong>${vende ? 'No hay compradores que coincidan por ahora' : 'No hay autos que coincidan por ahora'}</strong>
-        <p>${soloMirar ? `Toca preguntarle si sigue ${vende ? 'vendiendo' : 'buscando'}.` : vende ? 'Escribile para saber si lo sigue vendiendo.' : 'Escribile para saber si sigue buscando o si cambió lo que quiere.'}</p>
-        ${soloMirar ? '' : `<div class="flot-fila">${i.telefono ? enlaceWA(i.telefono, textoSigueBuscando(i), 'Preguntarle por WhatsApp', { contacto: { id, sobre: temaBusqueda(i) } }) : ''}
-          <button type="button" class="btn btn-chico" data-ya="">Ya lo contacté</button></div>`}</div>
+        <p>${soloMirar ? `Toca preguntarle si sigue ${vende ? 'vendiendo' : 'buscando'}.` : vende ? 'Escribile para saber si lo sigue vendiendo.' : 'Escribile para saber si sigue buscando o si cambió lo que quiere.'}</p></div>
       <dl class="flot-dl">${datos.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`}
+    ${soloMirar ? '' : `<section class="flot-contactar">
+      ${i.telefono ? enlaceWA(i.telefono, ...mensajeUnico(i, ops)) : '<p class="chico">No tiene teléfono cargado: agregalo en la ficha para escribirle desde acá.</p>'}
+      <p class="nota bueno flot-anotado" hidden>WhatsApp anotado en el historial. Cuando te conteste, elegí acá abajo qué surgió.</p>
+      <p class="cq-titulo">Después de hablar, ¿qué surgió de la charla?</p>
+      ${opcionesHTML(opcionesDe(i, ops.length))}</section>`}
     <div class="flot-pie">${soloMirar ? '<button type="button" class="btn" data-cerrar>Cerrar</button>'
-      : `${juntos ? enlaceWA(i.telefono, textoParaInteresado(i, autos), `Escribirle por los ${autos.length} autos juntos`, { contacto: { id, sobre: unirTemas(autos.map(nombreVehiculo)) } }) : ''}
-        <a class="btn btn-chico" href="#/interesado/${esc(id)}">Ver ficha completa</a>`}</div>`, 'flot-cliente');
+      : `<a class="btn btn-chico" href="#/interesado/${esc(id)}">Ver ficha completa</a>`}</div>`, 'flot-cliente');
   d.addEventListener('click', e => {
     const wa = e.target.closest('[data-contacto]');
     if (wa?.dataset.contacto === id) d.querySelector('.flot-anotado').hidden = false;
-    const ya = e.target.closest('[data-ya]');
-    if (ya) { d.close(); comoQuedo(id, { claves: ya.dataset.ya ? [ya.dataset.ya] : null }); }
+    const que = e.target.closest('[data-que]');
+    if (que) { d.close(); comoQuedo(id, { que: que.dataset.que }); }
   });
 }
 
@@ -127,9 +140,9 @@ const camposBusqueda = i => {
       { c: 'b_km_max', e: 'Km hasta', tipo: 'num' }, { c: 'b_precio_max', e: 'Precio hasta', tipo: 'plata' }, moneda('b')];
 };
 
-// claves: combinaciones por las que se hablo (quedan tildadas); sin eso, todas. alGuardar: al terminar.
+// claves: combinaciones por las que se hablo (quedan tildadas); sin eso, todas. que: la opcion que ya eligio. alGuardar: al terminar.
 // Desde el menu Proveedores se trata solo ese auto: no se mezcla con las coincidencias propias.
-export function comoQuedo(id, { claves = null, alGuardar = null } = {}) {
+export function comoQuedo(id, { claves = null, que = '', alGuardar = null } = {}) {
   const i = porId('interesados', id);
   if (!i || document.querySelector('dialog.flot-quedo')) return;
   const vende = esOferente(i);
@@ -138,10 +151,11 @@ export function comoQuedo(id, { claves = null, alGuardar = null } = {}) {
   const elegidas = new Set(ops.filter(op => !claves || claves.includes(op.clave)).map(op => op.clave));
   const opciones = opcionesDe(i, ops.length);
   const previa = sinNota(id);
-  const est = { que: Object.keys(opciones)[0], dias: ops.length ? '2' : '15', medio: previa?.medio || 'whatsapp' };
+  const plazo = q => (ops.length ? (q === 'busco' ? '7' : '2') : q === 'nada' ? '7' : '15');
+  const inicial = opciones[que] ? que : Object.keys(opciones)[0];
+  const est = { que: inicial, dias: plazo(inicial), medio: previa?.medio || 'whatsapp' };
   const d = ventana(`¿Cómo quedó con ${nombreDe(i)}?`, `${queBusca(i)}${ops.length ? '' : vende ? ' · sin compradores por ahora' : ' · sin autos por ahora'}`, `
-    <div class="cq-opciones n${Object.keys(opciones).length}" role="group" aria-label="Cómo quedó">${Object.entries(opciones).map(([k, [t, s]]) =>
-      `<button type="button" data-que="${k}" class="${k}">${esc(t)}<small>${esc(s)}</small></button>`).join('')}</div>
+    ${opcionesHTML(opciones)}
     <div data-solo="sigue"><p class="cq-titulo">${vende ? '¿Con qué compradores seguimos?' : '¿Con qué autos seguimos?'}</p>
       ${ops.map(op => `<label class="cq-auto"><input type="checkbox" value="${esc(op.clave)}" ${elegidas.has(op.clave) ? 'checked' : ''}>
         <span class="cq-auto-datos">${coincidenciaHTML(op, i)}</span><span class="cq-marca"></span></label>`).join('')}</div>
@@ -189,10 +203,10 @@ export function comoQuedo(id, { claves = null, alGuardar = null } = {}) {
     $d('.cq-medio summary').innerHTML = `<b>${esc(MEDIOS[$d('#cq-medio').value])}</b>, ${dia === hoy() ? 'hoy' : `el ${esc(fmtFecha(dia))}`} · <span>Cambiar</span>`;
   };
   d.addEventListener('click', e => {
-    const que = e.target.closest('[data-que]');
-    if (que) {
-      est.que = que.dataset.que;
-      if (ops.length) est.dias = est.que === 'busco' ? '7' : '2'; else est.dias = est.que === 'nada' ? '7' : '15';
+    const elegida = e.target.closest('[data-que]');
+    if (elegida) {
+      est.que = elegida.dataset.que;
+      est.dias = plazo(est.que);
       pintar();
     }
     const dias = e.target.closest('[data-dias]');
