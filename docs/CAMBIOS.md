@@ -126,7 +126,12 @@ Lo más nuevo arriba. En cada uno: qué se pidió, qué cambió y qué pantallas
   Que el administrador vea qué tiene que hacer cada vendedor cada día y qué hizo.
 - **Agregado:** en la ventana, elegir con qué auto o autos se sigue (los no elegidos se eliminan de ese cliente), o "Le sigo
   buscando" (ninguno le sirve, pero el cliente sigue activo), o "Ya no busca" (recién ahí sale de Interesados).
-- **Estado:** se mandaron las ideas en imágenes, dos veces. Falta el OK del dueño; todavía no se cambió nada de esto.
+- **Agregado:** en Equipo, el administrador toca un cliente de "Tiene para hacer" y ve lo mismo que el responsable (datos,
+  última charla y autos), pero **solo para mirar**: sin WhatsApp, sin "Ya lo contacté" y sin acceso a la ficha desde ahí.
+- **Agregado:** cliente sin coincidencias (o con todas descartadas) al que se contacta para saber si sigue buscando: en el
+  Panel dice "Ver si sigue buscando", y la ventana ofrece "Sigue buscando" (se puede corregir qué busca), "No contestó" y
+  "Ya no busca", con plazos más largos (1 semana, 15 días, 1 mes).
+- **Estado:** se mandaron las ideas en imágenes, tres veces. Falta el OK del dueño; todavía no se cambió nada de esto.
 - **Pantallas previstas:** Panel, Equipo, Oportunidades, ficha del cliente y ficha del auto (Interesados).
 
 ### 29/12/2026 — Archivo de cambios y auditoría
