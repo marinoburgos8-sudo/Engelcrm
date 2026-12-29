@@ -347,6 +347,7 @@ a .dominio { text-decoration: none; }
 .agenda-grupo::-webkit-details-marker { display: none; }
 .agenda-grupo.vencido { color: var(--rojo); }
 .agenda-grupo.hoy { color: var(--naranja); }
+.agenda-grupo.coinciden { color: var(--verde); }
 .agenda-flecha { width: 0; height: 0; border-left: 5px solid currentColor; border-top: 4px solid transparent; border-bottom: 4px solid transparent; transition: transform .15s; }
 .agenda-bloque[open] .agenda-flecha { transform: rotate(90deg); }
 .agenda-cuenta { min-width: 24px; padding: .02rem .45rem; border-radius: 99px; border: 1px solid currentColor; text-align: center; font-size: .75rem; letter-spacing: 0; }
@@ -359,6 +360,7 @@ a .dominio { text-decoration: none; }
 .cliente:hover { border-color: var(--borde-fuerte); background: var(--superficie-2); }
 .cliente.vencido { border-top-color: var(--rojo); }
 .cliente.hoy { border-top-color: var(--marca-acento); }
+.cliente.coinciden { border-top-color: var(--verde); }
 .cliente-nombre { font-weight: 650; }
 .cliente-busca { font-size: .86rem; color: var(--texto-2); }
 .cliente-ultima { font-size: .8rem; color: var(--texto-3); line-height: 1.35; }
@@ -898,6 +900,9 @@ button.eq-item:hover { border-color: var(--borde-fuerte); box-shadow: var(--somb
 .eq-item small { color: var(--texto-3); }
 .eq-item i { color: var(--texto-2); }
 .eq-vacio { margin: 0; font-size: .88rem; color: var(--texto-3); }
+.eq-sueltos { margin-top: 12px; }
+.eq-sueltos summary { cursor: pointer; font-size: .88rem; color: var(--link); }
+.eq-sueltos .eq-lista { margin-top: 10px; }
 @media (max-width: 700px) {
   .eq-cols { grid-template-columns: minmax(0, 1fr); }
   .eq-barra select { width: 100%; }
@@ -944,6 +949,7 @@ button.eq-item:hover { border-color: var(--borde-fuerte); box-shadow: var(--somb
 .mapa-cliente:hover { background: var(--superficie-2); }
 .mapa-cliente small { color: var(--texto-3); }
 .mapa-cliente .mapa-pie { color: var(--link); }
+.mapa .eq-sueltos { grid-column: 2; }
 .mapa-mas { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0 0; color: var(--texto-3); }
 @media (max-width: 760px) {
   .mapa { grid-template-columns: minmax(0, 1fr); }
@@ -960,7 +966,7 @@ button.eq-item:hover { border-color: var(--borde-fuerte); box-shadow: var(--somb
   .mapa-flecha::before { left: 28px; right: auto; top: 0; bottom: 9px; margin: 0; border-top: 0; border-left: 2px solid var(--linea); }
   .mapa-ramas .falta .mapa-flecha::before { border-left-style: dashed; }
   .mapa-flecha::after { right: auto; left: 23px; top: auto; bottom: 1px; margin: 0; border-top: 10px solid var(--linea); border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 0; }
-  .mapa-mas, .mapa > .eq-vacio { grid-column: 1; margin-top: 14px; }
+  .mapa-mas, .mapa > .eq-vacio, .mapa > .eq-sueltos { grid-column: 1; margin-top: 14px; }
   .eq-derecha { width: 100%; }
   .eq-derecha select { flex: 1 1 180px; }
 }

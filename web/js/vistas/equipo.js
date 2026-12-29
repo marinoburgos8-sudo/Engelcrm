@@ -1,7 +1,7 @@
 // Equipo: dia por dia, lo que tiene para hacer cada persona y lo que ya hizo.
 // Se puede mirar como lista o como mapa (persona -> cliente -> que hizo con el y en que quedo).
 // Al tocar un cliente se ve lo mismo que ve quien lo atiende, solo para mirar.
-import { seguidosPor, hechoPor, paraHacer, nombreMiembro } from '../equipo.js';
+import { seguidosPor, hechoPor, paraHacer, sinContactar, nombreMiembro } from '../equipo.js';
 import { etiquetaHTML, esOferente, textoBusqueda, textoOferta, nombreVehiculo, autoDeOportunidad } from '../negocio.js';
 import { ultimoContacto, NO_CONTESTO } from '../contactos.js';
 import { fechasDeContacto, coincidenciasDe, queBusca } from '../agenda.js';
@@ -14,6 +14,7 @@ const VISTA = 'engel-equipo-vista'; // lista o mapa: se recuerda en este navegad
 const vistaGuardada = () => { try { return localStorage.getItem(VISTA) === 'mapa' ? 'mapa' : 'lista'; } catch { return 'lista'; } };
 const filtro = { dia: null, quien: 'todos', vista: vistaGuardada() }; // dia null = hoy
 const enteros = new Set(); // personas con el mapa completo ("Mostrar todos")
+const abiertos = new Set(); // personas con "sin contactar" desplegado (sigue asi si llegan datos)
 const iniciales = n => n.split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0].toUpperCase()).join('');
 const corta = f => fmtFecha(f).slice(0, 5);
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
@@ -37,12 +38,13 @@ function pendiente(f) {
   const i = f.persona;
   const n = f.coincidencias;
   const vende = esOferente(i);
-  const d = diasHasta(f.fecha);
+  const suelto = f.grupo === 'coinciden'; // sin fecha puesta: no esta atrasado
+  const d = suelto ? 1 : diasHasta(f.fecha);
   const detalle = [`${vende ? 'Vende' : 'Busca'} ${vende ? textoOferta(i) : textoBusqueda(i)}`,
     n ? (vende ? `hay ${plural(n, 'comprador', 'compradores')}` : plural(n, 'auto que coincide', 'autos que coinciden')) : vende ? 'sin compradores por ahora' : 'sin autos por ahora',
     d < 0 ? `era el ${corta(f.fecha)}` : ''].filter(Boolean).join(' · ');
   const nombre = esc(i.nombre || 'Sin nombre');
-  return renglon({ marca: d < 0 ? 'Atrasado' : nombreDia(f.fecha, false), clase: d < 0 ? 'vencido' : d === 0 ? 'hoy' : '', cliente: i,
+  return renglon({ marca: suelto ? 'Sin contactar' : d < 0 ? 'Atrasado' : nombreDia(f.fecha, false), clase: d < 0 ? 'vencido' : d === 0 ? 'hoy' : '', cliente: i,
     titulo: n ? `Contactar a ${nombre}` : `Preguntarle a ${nombre} si sigue ${vende ? 'vendiendo' : 'buscando'}`, detalle: esc(detalle) });
 }
 
@@ -64,6 +66,15 @@ function hecho(e, fechas) {
   }
 }
 
+// Los que coinciden y nadie contacto: aparte y cerrado, solo mirando el dia de hoy
+function sueltos(m, dia) {
+  const s = dia === hoy() ? sinContactar(m.user_id) : [];
+  if (!s.length) return '';
+  const resto = s.length - POR_PERSONA;
+  return `<details class="eq-sueltos" data-sueltos="${esc(m.user_id)}" ${abiertos.has(m.user_id) ? 'open' : ''}><summary>${s.length === 1 ? '1 cliente más con coincidencias, sin contactar' : `${s.length} clientes más con coincidencias, sin contactar`}</summary>
+    <ul class="eq-lista">${s.slice(0, POR_PERSONA).map(pendiente).join('')}</ul>${resto > 0 ? `<p class="eq-vacio">Y ${resto} más: están en su Panel.</p>` : ''}</details>`;
+}
+
 function persona(m, dia, fechas) {
   const hechos = hechoPor(m.user_id, dia);
   const falta = paraHacer(m.user_id, dia);
@@ -74,7 +85,7 @@ function persona(m, dia, fechas) {
     <div class="act-cab"><span class="act-avatar">${esc(iniciales(nombre) || '?')}</span><h2>${esc(nombre)}</h2>
       <span class="act-resumen">${falta.length} ${d < 0 ? 'sin hacer' : 'para hacer'}${d <= 0 ? ` · ${plural(hechos.length, 'hecho', 'hechos')}` : ''}</span></div>
     <div class="eq-cols ${d > 0 ? 'una' : ''}">
-      <div><h3>${d < 0 ? 'Quedó para hacer' : 'Tiene para hacer'}</h3>${lista(falta.map(pendiente), d < 0 ? 'No quedó nada de ese día.' : `Nada para ${d === 0 ? 'hoy' : 'ese día'}.`)}</div>
+      <div><h3>${d < 0 ? 'Quedó para hacer' : 'Tiene para hacer'}</h3>${lista(falta.map(pendiente), d < 0 ? 'No quedó nada de ese día.' : `Nada para ${d === 0 ? 'hoy' : 'ese día'}.`)}${sueltos(m, dia)}</div>
       ${d > 0 ? '' : `<div><h3>${d === 0 ? 'Ya hizo' : 'Hizo'}</h3>${lista(hechos.map(e => hecho(e, fechas)), d === 0 ? 'Todavía no hay nada anotado hoy.' : 'No hay nada anotado ese día.')}</div>`}
     </div>
   </section>`;
@@ -144,6 +155,7 @@ function mapaPersona(m, dia, fechas) {
       : `<p class="eq-vacio">${d < 0 ? 'No hay clientes anotados ese día.' : `Sin clientes para ${d === 0 ? 'hoy' : 'ese día'}.`}</p>`}
     ${ramas.length > visibles.length || otras ? `<p class="mapa-mas">${ramas.length > visibles.length ? `<button type="button" class="btn btn-chico" data-todos="${esc(m.user_id)}">Mostrar ${ramas.length - visibles.length} clientes más</button>` : ''}
       ${otras ? `<small>Además cargó autos o ventas: se ven en Lista.</small>` : ''}</p>` : ''}
+    ${sueltos(m, dia)}
   </section>`;
 }
 
@@ -175,6 +187,7 @@ export default function vistaEquipo(cont) {
       ${visibles.map(m => (filtro.vista === 'mapa' ? mapaPersona : persona)(m, dia, fechas)).join('')}`
     : '<p class="vacio">Todavía no hay otras personas activas en el CRM.</p>'}`;
     cont.querySelector('#eq-quien')?.addEventListener('change', e => { filtro.quien = e.target.value; dibujar(); });
+    for (const d of cont.querySelectorAll('[data-sueltos]')) d.ontoggle = () => { if (d.isConnected) abiertos[d.open ? 'add' : 'delete'](d.dataset.sueltos); };
     for (const el of cont.children) {
       el.addEventListener('click', e => {
         const c = e.target.closest('[data-cliente]');

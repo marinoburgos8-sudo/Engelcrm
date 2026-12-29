@@ -1,5 +1,5 @@
 import { filas, porId } from '../datos.js';
-import { esc, fmtFecha, diasHasta, hoy, copiar, aviso, horaArgentina, ZONA } from '../util.js';
+import { esc, fmtFecha, diasHasta, diaLocal, copiar, aviso, horaArgentina, ZONA } from '../util.js';
 import { agendaDe, queBusca, cuandoContactar } from '../agenda.js';
 import { verCliente } from '../seguimiento.js';
 import {
@@ -26,21 +26,16 @@ function saludo() {
 
 let verTodos = false;
 
-// En que grupo cae cada fecha
-function grupo(fecha) {
-  const d = diasHasta(fecha);
-  if (d < 0) return { clave: 'vencido', texto: 'Clientes atrasados' };
-  if (d === 0) return { clave: 'hoy', texto: 'Clientes para hoy' };
-  return { clave: 'futuro', texto: 'Clientes, próximos días' };
-}
+const GRUPOS = { vencido: 'Clientes atrasados', hoy: 'Clientes para hoy', coinciden: 'Con coincidencias, sin contactar', futuro: 'Clientes, próximos días' };
+const DIAS_ADELANTE = 7; // de "proximos dias"; mas lejos, solo si le entro algo nuevo
 
 // Un cuadradito por cliente: quien es, que busca, en que quedo la charla, cuantos autos tiene y cuando le toca
 function cuadradito(f) {
   const i = f.persona;
   const vende = esOferente(i);
   const n = f.coincidencias;
-  const clave = grupo(f.fecha).clave;
-  const cuando = clave === 'vencido' ? `Era el ${fmtFecha(f.fecha).slice(0, 5)}` : cuandoContactar(f.fecha).texto;
+  const clave = f.grupo;
+  const cuando = clave === 'vencido' ? `Era el ${fmtFecha(f.fecha).slice(0, 5)}` : f.fecha ? cuandoContactar(f.fecha).texto : `Entró el ${fmtFecha(diaLocal(f.entro)).slice(0, 5)}`;
   const ultima = f.ultimo ? (f.ultimo.nota ? `“${f.ultimo.nota}”` : `Hablaron el ${fmtFecha(f.ultimo.fecha).slice(0, 5)} por ${MEDIOS[f.ultimo.medio] || f.ultimo.medio}`) : 'Todavía no le habló nadie';
   const dueno = verTodos && i.vendedor_id ? filas('miembros').find(m => m.user_id === i.vendedor_id) : null;
   return `<li><button type="button" class="cliente ${clave}" data-cliente="${esc(i.id)}" data-cuando="${clave}">
@@ -56,16 +51,11 @@ function cuadradito(f) {
 const POR_GRUPO = 12;
 const expandidos = new Set(); // grupos con "mostrar todos"
 
-// Lo mas cercano primero, en tres grupos. Al entrar solo esta abierto el de hoy (por eso va siempre,
+// Lo mas cercano primero, en grupos; cada cliente esta en uno solo. Al entrar solo esta abierto el de hoy (por eso va siempre,
 // aunque no haya nadie); los demas se abren al tocarlos y quedan asi hasta salir del Panel.
 function listaAgenda(filasAg, abiertos) {
-  const grupos = [];
-  for (const f of filasAg) {
-    const g = grupo(f.fecha);
-    if (grupos.at(-1)?.clave !== g.clave) grupos.push({ ...g, filas: [] });
-    grupos.at(-1).filas.push(f);
-  }
-  if (!grupos.some(g => g.clave === 'hoy')) grupos.splice(grupos[0]?.clave === 'vencido' ? 1 : 0, 0, { ...grupo(hoy()), filas: [] });
+  const grupos = Object.entries(GRUPOS).map(([clave, texto]) => ({ clave, texto, filas: filasAg.filter(f => f.grupo === clave) }))
+    .filter(g => g.filas.length || g.clave === 'hoy');
   return grupos.map(g => {
     const visibles = expandidos.has(g.clave) ? g.filas : g.filas.slice(0, POR_GRUPO);
     const resto = g.filas.length - visibles.length;
@@ -103,8 +93,9 @@ export default function panel(cont) {
     const auto = s => porId('vehiculos', s.vehiculo_id);
 
     // A quien contactar: lo mas cercano primero (los vencidos arriba de todo)
-    const agenda = agendaDe(app.usuario.userId, { todos: app.esAdmin && verTodos });
-    const paraHoy = agenda.filter(f => f.fecha <= hoy()).length;
+    const agenda = agendaDe(app.usuario.userId, { todos: app.esAdmin && verTodos })
+      .filter(f => f.grupo !== 'futuro' || f.nuevas || diasHasta(f.fecha) <= DIAS_ADELANTE);
+    const paraHoy = agenda.filter(f => f.grupo === 'vencido' || f.grupo === 'hoy').length;
     // El resto de los pendientes (entregas, avisos, papeles), ordenado por prioridad
     const tareas = [
       ...activas.filter(s => s.fecha_entrega && diasHasta(s.fecha_entrega) < 0).map(s => ({

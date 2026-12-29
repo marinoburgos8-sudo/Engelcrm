@@ -2,7 +2,7 @@
 // contador en el menu, aviso en pantalla y notificacion del navegador.
 import { oportunidades, esMia, autoDeOportunidad, nombreVehiculo, guardarOportunidad, responsableDelAuto } from './negocio.js';
 import { aviso, hoy, fmtFecha, diasHasta, diaSemana, DIAS_SEMANA } from './util.js';
-import { agendaDe, programada } from './agenda.js';
+import { agendaDe, programada, fechaPuesta } from './agenda.js';
 import { nombreMiembro } from './equipo.js';
 
 export function oportunidadesNuevasDe(userId) {
@@ -34,7 +34,11 @@ function avisosDe(ops, userId) {
   return [...grupos.values()].map(({ porCliente, ops: suyas }) => {
     const op = suyas[0];
     const n = suyas.length;
-    const programado = `Quedó programado contactar${n > 1 && !porCliente ? 'los' : 'lo'} ${cuandoSera(programada(op))}.`;
+    // Quien ya tiene una fecha puesta por el equipo queda para ese dia
+    const varios = n > 1 && !porCliente;
+    const libres = suyas.filter(o => !fechaPuesta(o.comprador.id)).length;
+    const programado = !libres ? (varios ? 'Ya tienen fecha para contactarlos.' : `Ya tiene fecha para contactarlo: ${cuandoSera(fechaPuesta(op.comprador.id))}.`)
+      : `Quedó programado contactar${varios ? 'los' : 'lo'} ${cuandoSera(programada(op))}${libres < n && varios ? ', salvo a los que ya tienen fecha' : ''}.`;
     if (porCliente) {
       return { destino: `#/interesado/${op.comprador.id}`,
         texto: `${op.comprador.nombre || 'El cliente'} coincide con ${n === 1 ? '1 auto' : `${n} autos`}: ${lista(suyas.map(o => nombreVehiculo(autoDeOportunidad(o))))}. ${programado}` };
@@ -93,7 +97,7 @@ export function crearAvisador(userId) {
 function avisoDelDia(userId) {
   const clave = `engel-agenda-aviso-${userId}`;
   try { if (localStorage.getItem(clave) === hoy()) return; } catch { /* sin almacenamiento */ }
-  const deHoy = agendaDe(userId, { diasAdelante: 0 });
+  const deHoy = agendaDe(userId).filter(f => f.grupo === 'vencido' || f.grupo === 'hoy');
   if (!deHoy.length) return;
   const nombres = deHoy.slice(0, 3).map(f => `${f.persona.nombre || 'Sin nombre'}${f.autos[0] ? ` (${nombreVehiculo(f.autos[0].auto)})` : ''}`);
   const resto = deHoy.length - nombres.length;

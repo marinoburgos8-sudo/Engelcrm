@@ -380,7 +380,8 @@ async function correr(viewport) {
   });
   await page.reload();
   await abrirEnPanel('Carlos Pérez');
-  assert.equal(await enPanel('Carlos Pérez').getAttribute('data-cuando'), 'futuro', 'una oportunidad nueva se programa para el próximo día hábil');
+  assert.equal(await enPanel('Carlos Pérez').getAttribute('data-cuando'), 'coinciden', 'coincidencia recién cargada: en su propio grupo, para el próximo día hábil');
+  assert.match(await enPanel('Carlos Pérez').textContent(), /(Mañana|\d\d\/\d\d(\/\d\d)?)\s*$/, 'dice qué día quedó programado');
   assert.match(await enPanel('Carlos Pérez').textContent(), /Busca: Toyota[\s\S]*2 autos · 1 nuevo/, 'dice qué busca y cuántos autos hay');
   await abrirEnPanel('Carlos Pérez');
   await enPanel('Carlos Pérez').click();
@@ -408,7 +409,7 @@ async function correr(viewport) {
   assert.deepEqual(orden.filter(n => ['Zulema Vencida', 'Carlos Pérez', 'Abel Mañana'].includes(n)), ['Zulema Vencida', 'Carlos Pérez', 'Abel Mañana'], `orden: ${orden.join(', ')}`);
   assert.equal(await enPanel('Zulema').getAttribute('data-cuando'), 'vencido');
   assert.match(await enPanel('Zulema').textContent(), /Ver si sigue buscando\s*Era el/);
-  assert.deepEqual((await page.locator('#agenda .agenda-grupo').allTextContents()).map(t => t.replace(/\d+$/, '').trim()), ['Clientes atrasados', 'Clientes para hoy', 'Clientes, próximos días'], 'agrupado por día');
+  assert.deepEqual((await page.locator('#agenda .agenda-grupo').allTextContents()).map(t => t.replace(/\d+$/, '').trim()), ['Clientes atrasados', 'Clientes para hoy', 'Con coincidencias, sin contactar', 'Clientes, próximos días'], 'agrupado por día');
   // Al entrar solo está abierto el de hoy; los otros se abren al tocarlos
   await page.reload();
   await enPanel('Hugo Hoy').waitFor();
@@ -1285,7 +1286,37 @@ Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automátic
   await guardado();
   await enMenu('Panel');
   await abrirEnPanel('Busca Subaru');
-  assert.equal(await enPanel('Busca Subaru').getAttribute('data-cuando'), 'futuro', 'entró un auto después de la charla: vuelve, para el próximo día hábil');
+  assert.equal(await enPanel('Busca Subaru').getAttribute('data-cuando'), 'coinciden', 'entró un auto después de la charla: vuelve, para el próximo día hábil');
+  // Según cuándo entró el auto y si tiene una fecha puesta: cada cliente en un solo grupo
+  const subaru = async (creado, fecha) => {
+    await page.evaluate(([cuando, f, id]) => {
+      const d = JSON.parse(localStorage.getItem('engel-demo-db'));
+      const v = d.vehiculos.find(x => x.modelo === 'Forester');
+      v.creado = `${cuando}T15:00:00Z`;
+      for (const o of d.oportunidades) if (o.clave.endsWith(v.id)) o.avisado = v.creado;
+      d.interesados.find(x => x.id === id).proximo_contacto = f;
+      localStorage.setItem('engel-demo-db', JSON.stringify(d));
+    }, [creado, fecha, deOtro]);
+    await page.goto(`${BASE}/index.html?demo#/`);
+    await page.reload();
+    await enPanel('Busca Subaru').waitFor({ state: 'attached' });
+    assert.equal(await enPanel('Busca Subaru').count(), 1, 'no se repite');
+    return `${await enPanel('Busca Subaru').getAttribute('data-cuando')} · ${(await enPanel('Busca Subaru').textContent()).replace(/\s+/g, ' ').trim()}`;
+  };
+  await enMenu('Panel');
+  assert.match(await subaru('2026-02-03', null), /^coinciden .*1 nuevo Entró el 03\/02$/, 'pasó el día programado: vuelve a su grupo, no es un atrasado');
+  assert.match(await subaru('2026-02-03', iso(enDias(20))), /^futuro .*1 nuevo/, 'con fecha puesta queda en su fecha, aunque sea lejos');
+  assert.match(await subaru('2026-02-03', iso(enDias(-1))), /^vencido .*Era el/, 'atrasado: la fecha la puso el equipo');
+  const previo = await page.evaluate(() => import('/js/util.js').then(m => (m.esHabil(m.hoy()) ? m.sumarDias(m.hoy(), -1) : '')));
+  if (previo) assert.match(await subaru(previo, null), /^hoy .*Hoy$/, 'llegó el día programado: para hoy');
+  // En Equipo, los de cada uno van aparte: no figuran como atrasados
+  await subaru('2026-02-03', null);
+  await page.goto(`${BASE}/index.html?demo#/equipo`);
+  const sueltos = page.locator('.act-persona:has-text("Juan Vendedor") .eq-sueltos');
+  await sueltos.locator('summary').click();
+  assert.match((await sueltos.locator('.eq-item:has-text("Otro Subaru")').textContent()), /^Sin contactar/);
+  await sinScroll('Equipo: sin contactar');
+  await subaru(iso(enDias(0)), null);
   await page.goto(`${BASE}/index.html?demo#/interesados`);
   assert.match(await page.textContent('.fila-persona:has-text("Busca Subaru") .chip-contacto'), new RegExp(`Mañana|${habil.slice(8)}/${habil.slice(5, 7)}`));
 

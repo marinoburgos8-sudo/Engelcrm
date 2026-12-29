@@ -5,7 +5,7 @@ import { filas, porId } from './datos.js';
 import { etiquetaVehiculo, esOferente, textoBusqueda, textoOferta } from './negocio.js';
 import { MEDIOS, textoTemas } from './contactos.js';
 import { agendaDe } from './agenda.js';
-import { hoy, diasEntre, diaLocal, aviso, ZONA } from './util.js';
+import { hoy, diaLocal, aviso, ZONA } from './util.js';
 import { notificar } from './avisos-oportunidades.js';
 
 const miembro = id => filas('miembros').find(x => x.user_id === id);
@@ -57,9 +57,12 @@ export function hechoPor(userId, elDia) {
 // Lo que tiene para hacer ese dia, igual que en su Panel. Hoy incluye lo atrasado; de un dia
 // que ya paso, lo que quedo sin hacer.
 export function paraHacer(userId, elDia) {
-  const agenda = agendaDe(userId, { diasAdelante: Math.max(0, diasEntre(hoy(), elDia)), soloSuyos: true });
-  return agenda.filter(f => (elDia === hoy() ? f.fecha <= elDia : f.fecha === elDia));
+  const agenda = agendaDe(userId, { soloSuyos: true });
+  if (elDia === hoy()) return agenda.filter(f => f.grupo === 'vencido' || f.grupo === 'hoy');
+  return agenda.filter(f => (f.puesta ? f.puesta === elDia : f.programadas.includes(elDia))).map(f => ({ ...f, fecha: elDia, grupo: 'dia' }));
 }
+// Los que coinciden, nadie contacto y no tienen fecha puesta (en su Panel son un grupo aparte)
+export const sinContactar = userId => agendaDe(userId, { soloSuyos: true }).filter(f => f.grupo === 'coinciden');
 
 // Aviso cada vez que alguien del equipo anota un contacto
 export function crearAvisadorEquipo(userId) {

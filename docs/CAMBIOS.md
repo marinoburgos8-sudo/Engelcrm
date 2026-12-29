@@ -85,6 +85,9 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 - Lo más cercano en el tiempo va primero. Al entrar solo está abierto el de hoy; los demás se abren al tocarlos.
 - Quien ya fue contactado, o tiene fecha para más adelante, **no** sigue apareciendo para hoy. Vuelve solo si después de la charla
   entró otro auto que le sirve.
+- **Atrasado** es solo quien tiene una fecha **puesta por el equipo** que ya pasó. Quien coincide y nadie contactó va en su propio
+  grupo ("Con coincidencias, sin contactar", lo cargado último arriba), pasa a "hoy" el día programado y, si ese día nadie lo contacta, vuelve
+  a su grupo. Cada cliente está en un solo grupo. Si tiene una fecha puesta, un auto nuevo no la adelanta: dice "1 nuevo".
 - Una coincidencia nueva se programa sola para el **próximo día hábil** (lunes a viernes, sin feriados nacionales), nunca para el
   mismo día. Al cargar un auto salta un aviso con todos los clientes que coinciden.
 - Cada contacto queda en el historial con su fecha y la nota de cómo terminó.
@@ -127,6 +130,12 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 ## 5. Registro de pedidos y cambios
 
 Lo más nuevo arriba. En cada uno: qué se pidió, qué cambió y qué pantallas toca.
+
+### 29/12/2026 — Grupo "Con coincidencias, sin contactar"
+- **Pedido:** un grupo en el Panel con los clientes que tienen coincidencias y nadie contactó: por autos cargados hace poco o porque
+  no tienen fecha asignada.
+- **Pantallas previstas:** Panel; Interesados (ya no dice "Atrasado" si nadie le puso fecha) y Equipo (los nombra aparte).
+- **Auditoría:** cambió Panel, prevista; 27 iguales. Interesados y Equipo cambian según los datos y se revisaron a mano. No cambió la base de datos.
 
 ### 29/12/2026 — Tipo "Camioneta · Furgón"
 - **Pedido:** agregar la categoría camioneta furgón.
