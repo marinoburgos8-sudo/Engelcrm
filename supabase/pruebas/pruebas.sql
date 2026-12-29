@@ -249,7 +249,7 @@ do $$ begin
   end;
   assert jsonb_array_length(catalogo_publico()) = 2, 'anon ve el catalogo';
   assert catalogo_config()->>'nombre' is not null, 'anon ve el nombre de la concesionaria';
-  assert version_esquema() = 15;
+  assert version_esquema() = 16;
   assert pg_get_expr((select adbin from pg_attrdef d join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum
     where d.adrelid = 'public.ventas'::regclass and a.attname = 'fecha_venta'), 'public.ventas'::regclass) like '%Buenos_Aires%', 'la fecha de venta es la de Argentina';
 end $$;
@@ -257,6 +257,16 @@ end $$;
 -- Tarea diaria (salud.yml, conexion directa como dueño de la base): fecha de entrega pasada -> entregado; la de hoy sigue igual
 reset role;
 set local request.jwt.claim.sub = '';
+-- Tipos de vehiculo: acepta el furgon y rechaza uno que no existe
+do $$ begin
+  insert into vehiculos (dominio, tipo, marca, modelo) values ('AF900FF', 'furgon', 'Renault', 'Master');
+  delete from vehiculos where dominio = 'AF900FF';
+  begin
+    insert into vehiculos (tipo) values ('nave');
+    raise exception 'debio fallar';
+  exception when check_violation then null;
+  end;
+end $$;
 insert into ventas (id, vehiculo_id, estado, fecha_entrega) values ('20000000-0000-0000-0000-000000000009', '10000000-0000-0000-0000-000000000001', 'lista', current_date - 2);
 with c as (update public.ventas set estado = 'entregado' where estado in ('en_proceso', 'lista') and fecha_entrega < (now() at time zone 'America/Argentina/Buenos_Aires')::date returning 1) select count(*) from c;
 do $$ begin

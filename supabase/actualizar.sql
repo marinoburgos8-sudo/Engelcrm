@@ -112,10 +112,10 @@ create table if not exists public.vehiculos (
   creado_por  uuid default auth.uid()
 );
 
--- Tipos: generales (auto, camioneta) y su detalle (hatchback, sedan, ... / suv, pickup)
+-- Tipos: generales (auto, camioneta) y su detalle (hatchback, sedan, ... / suv, pickup, furgon)
 alter table public.vehiculos drop constraint if exists vehiculos_tipo_ck;
 alter table public.vehiculos add constraint vehiculos_tipo_ck check (tipo in
-  ('auto','hatchback','sedan','rural','monovolumen','coupe','camioneta','suv','pickup','utilitario','moto'));
+  ('auto','hatchback','sedan','rural','monovolumen','coupe','camioneta','suv','pickup','furgon','utilitario','moto'));
 -- Tenencia: propio, consigna o de un proveedor (otra concesionaria; Engel lo revende)
 alter table public.vehiculos drop constraint if exists vehiculos_tenencia_ck;
 alter table public.vehiculos add constraint vehiculos_tenencia_ck check (tenencia in ('propio','consigna','proveedor'));
@@ -838,7 +838,7 @@ begin
 end $$;
 
 create or replace function public.version_esquema() returns int
-language sql immutable as $$ select 15 $$;
+language sql immutable as $$ select 16 $$;
 
 revoke all on function public.catalogo_publico() from public;
 revoke all on function public.catalogo_config() from public;

@@ -128,6 +128,14 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 
 Lo más nuevo arriba. En cada uno: qué se pidió, qué cambió y qué pantallas toca.
 
+### 29/12/2026 — Tipo "Camioneta · Furgón"
+- **Pedido:** agregar la categoría camioneta furgón.
+- **Pantallas previstas:** las que tienen el selector de tipo (Vehículo, Interesado, cargar vehículo, permuta) y el filtro del catálogo.
+  Al abrirlas se tienen que ver igual, salvo la ficha de quien busca "Camioneta", que ahora dice "(pick-up, SUV o furgón)".
+- **Coincidencias:** quien busca furgón también ve los utilitarios (Master, Sprinter… ya estaban cargados así), y quien busca
+  utilitario o camioneta también ve los furgones. No se cambió el tipo de ningún vehículo ya cargado.
+- **Base de datos:** versión 16 (acepta el tipo nuevo).
+
 ### 29/12/2026 — El Panel abre solo "Clientes para hoy"
 - **Pedido:** al entrar se abrían todos los grupos; que se abra solo el de hoy y los otros cuando se los toca.
 - **Pantallas previstas:** Panel.
