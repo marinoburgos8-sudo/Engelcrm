@@ -4,11 +4,11 @@
 // - comoQuedo: despues de hablarle, en que termino la charla, con que autos se sigue y cuando volver a hablarle.
 import { filas, guardar, borrar, porId } from './datos.js';
 import {
-  guardarOportunidad, autoDeOportunidad, etiquetaHTML, textoBusqueda, textoParaInteresado, textoSigueBuscando,
+  oportunidades, guardarOportunidad, autoDeOportunidad, etiquetaHTML, textoBusqueda, textoParaInteresado, textoSigueBuscando,
   esOferente, nombreVehiculo,
 } from './negocio.js';
 import { coincidenciasDe, queBusca, situacion, sobreDe, yaHablaron, cuandoContactar } from './agenda.js';
-import { registrarContacto, descartarInteresado, ultimoContacto, contactosDe, unirTemas, temasDe, yaContactadoPor, MEDIOS } from './contactos.js';
+import { registrarContacto, descartarInteresado, ultimoContacto, contactosDe, opsDe, unirTemas, temasDe, yaContactadoPor, MEDIOS } from './contactos.js';
 import { mensajesDe, responsableHTML, rolDelAuto, datosDelAuto } from './oportunidad-ui.js';
 import { campoHTML, camposHTML, leerValor } from './componentes.js';
 import { marcaCanonica, marcasSugeridas } from './marcas.js';
@@ -128,11 +128,13 @@ const camposBusqueda = i => {
 };
 
 // claves: combinaciones por las que se hablo (quedan tildadas); sin eso, todas. alGuardar: al terminar.
+// Desde el menu Proveedores se trata solo ese auto: no se mezcla con las coincidencias propias.
 export function comoQuedo(id, { claves = null, alGuardar = null } = {}) {
   const i = porId('interesados', id);
   if (!i || document.querySelector('dialog.flot-quedo')) return;
   const vende = esOferente(i);
-  const ops = coincidenciasDe(id);
+  const deProveedor = claves ? oportunidades({ de: 'proveedores' }).filter(op => claves.includes(op.clave) && op.comprador.id === id) : [];
+  const ops = deProveedor.length ? deProveedor : coincidenciasDe(id);
   const elegidas = new Set(ops.filter(op => !claves || claves.includes(op.clave)).map(op => op.clave));
   const opciones = opcionesDe(i, ops.length);
   const previa = sinNota(id);
@@ -215,7 +217,7 @@ export function comoQuedo(id, { claves = null, alGuardar = null } = {}) {
       }
     }
     d.close();
-    guardarComoQuedo(i, { que: est.que, ops, seguimos, cambios, volver: volver(), previa,
+    guardarComoQuedo(i, { deProveedor: deProveedor.length > 0, que: est.que, ops, seguimos, cambios, volver: volver(), previa,
       nota: $d('#cq-nota').value.trim(), medio: $d('#cq-medio').value, dia: $d('[data-c=dia]').value || hoy() });
     alGuardar?.();
   };
@@ -239,12 +241,13 @@ function sinNota(id) {
   return contactosDe(id).find(c => c.fecha === hoy() && c.medio !== 'descarte' && !c.nota && c.creado_por === app.usuario?.userId) || null;
 }
 
-function guardarComoQuedo(i, { que, ops, seguimos, cambios, volver, previa, nota, medio, dia }) {
+function guardarComoQuedo(i, { deProveedor, que, ops, seguimos, cambios, volver, previa, nota, medio, dia }) {
   const { id } = i;
+  const conocidas = new Set(coincidenciasDe(id).map(op => op.clave));
   // Como estaba todo, por si se deshace
   const antes = {
     cliente: Object.fromEntries(['estado', 'descartado', 'proximo_contacto', ...Object.keys(cambios)].map(k => [k, i[k] ?? null])),
-    ops: ops.map(op => [op.clave, { estado: op.estado, proximo_contacto: op.fila?.proximo_contacto || null }]),
+    ops: (que === 'fin' ? opsDe(id) : ops).map(op => [op.clave, { estado: op.estado, proximo_contacto: op.fila?.proximo_contacto || null }]),
     contacto: previa && { id: previa.id, nota: previa.nota, sobre: previa.sobre, medio: previa.medio, fecha: previa.fecha },
   };
   let nuevo = null;
@@ -263,9 +266,9 @@ function guardarComoQuedo(i, { que, ops, seguimos, cambios, volver, previa, nota
     }
     if (que !== 'nada') for (const op of ops) if (!hablado.includes(op)) guardarOportunidad(op.clave, { estado: 'descartada', proximo_contacto: null });
     guardar('interesados', { id, ...cambios, descartado: null, ...(INTERESADO_ACTIVOS.includes(i.estado) ? {} : { estado: 'seguimiento' }),
-      proximo_contacto: !hablado.length || falta.length ? volver : null });
+      // El Panel no mira los autos de proveedores: ahi la fecha queda en el cliente (sin pisar otra que ya tenga)
+      proximo_contacto: deProveedor ? volver || (i.proximo_contacto > hoy() ? i.proximo_contacto : null) : !hablado.length || falta.length ? volver : null });
   }
-  const conocidas = new Set(ops.map(op => op.clave));
   const aparecieron = Object.keys(cambios).length ? coincidenciasDe(id).filter(op => !conocidas.has(op.clave)).length : 0;
   const deshacer = () => {
     guardar('interesados', { id, ...antes.cliente });

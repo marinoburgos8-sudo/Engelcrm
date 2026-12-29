@@ -390,7 +390,7 @@ async function correr(viewport) {
   assert.deepEqual(orden.filter(n => ['Zulema Vencida', 'Carlos Pérez', 'Abel Mañana'].includes(n)), ['Zulema Vencida', 'Carlos Pérez', 'Abel Mañana'], `orden: ${orden.join(', ')}`);
   assert.equal(await enPanel('Zulema').getAttribute('data-cuando'), 'vencido');
   assert.match(await enPanel('Zulema').textContent(), /Ver si sigue buscando\s*Era el/);
-  assert.deepEqual((await page.locator('#agenda .agenda-grupo').allTextContents()).map(t => t.replace(/\d+$/, '').trim()), ['Atrasados', 'Hoy', 'Próximos días'], 'agrupado por día');
+  assert.deepEqual((await page.locator('#agenda .agenda-grupo').allTextContents()).map(t => t.replace(/\d+$/, '').trim()), ['Clientes atrasados', 'Clientes para hoy', 'Clientes, próximos días'], 'agrupado por día');
   // Los grupos se cierran y se abren (y se recuerda)
   await page.click('#agenda summary.agenda-grupo.vencido');
   await page.waitForFunction(() => !document.querySelector('#agenda details.vencido').open);
@@ -410,6 +410,8 @@ async function correr(viewport) {
   await page.reload();
   await enMenu('Panel');
   await enPanel('Carlos Pérez').waitFor();
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#vista h2')].map(h => h.textContent)), ['Para hacer', 'Accesos rápidos', 'Catálogo para clientes'], 'un solo Para hacer');
+  assert.ok(await page.evaluate(() => document.querySelector('.stats').compareDocumentPosition(document.querySelector('#agenda')) & 4), 'los recuadros van arriba');
   for (const href of ['#/ventas/activas', '#/oportunidades/nueva/mias', '#/vehiculos/stock', '#/interesados/activos']) {
     assert.equal(await page.locator(`.stats a[href="${href}"]`).count(), 1, `el resumen tiene ${href}`);
   }
@@ -817,8 +819,17 @@ async function correr(viewport) {
   await page.fill('#f-busca [data-c=b_marca]', 'Peugeot');
   await page.fill('#f-busca [data-c=b_modelo]', '208');
   await page.click('main h1');
-  await page.waitForSelector('#coinciden .nota:has-text("1 auto de proveedores")');
+  await page.waitForSelector('#coinciden .oportunidad:has-text("Peugeot 208")'); // el propio
   await guardado();
+  // Los autos de proveedores se ven solo en su menú: no están en la ficha, el Panel, Oportunidades ni el Control
+  assert.equal(await page.locator('#coinciden .oportunidad').count(), 1);
+  assert.doesNotMatch(await page.textContent('#coinciden'), /proveedor|Allure 1\.6/i);
+  await enMenu('Panel');
+  await page.waitForSelector('#agenda');
+  assert.match(await enPanel('Marta Ruiz').textContent(), /1 auto\s/, 'el Panel cuenta solo el propio');
+  await page.goto(`${BASE}/index.html?demo#/oportunidades/control`);
+  await page.waitForSelector('#ctl-detalle tbody tr');
+  assert.doesNotMatch(await page.textContent('#ctl-detalle'), /Allure 1\.6/);
   await enMenu('Oportunidades');
   await page.waitForSelector('main h1:has-text("Oportunidades")');
   assert.equal(await page.locator('article[data-clave]:has-text("Allure 1.6")').count(), 0, 'Oportunidades no muestra autos de proveedores');
@@ -828,6 +839,20 @@ async function correr(viewport) {
   await page.waitForSelector('#ops article:has-text("Marta Ruiz"):has-text("Allure 1.6")');
   const waProv = await page.getAttribute('#ops a:has-text("WhatsApp al proveedor")', 'href');
   assert.match(decodeURIComponent(waProv), /^https:\/\/wa\.me\/5491144445555\?text=.*Peugeot 208.*Sigue disponible/s);
+  // Desde Proveedores la ventana trata solo ese auto; la fecha queda en el cliente y le aparece en el Panel, sin el auto
+  await page.selectOption('#ops [data-op=estado]', 'negociando');
+  await page.waitForSelector('dialog .cq-auto:has-text("Allure 1.6")');
+  assert.equal(await page.locator('dialog .cq-auto').count(), 1);
+  await page.click('dialog button:has-text("Guardar")');
+  await page.waitForSelector('dialog', { state: 'detached' });
+  await guardado();
+  await enMenu('Panel');
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('engel-demo-db')).interesados.find(i => i.nombre === 'Marta Ruiz').proximo_contacto), iso(enDias(2)));
+  await enPanel('Marta Ruiz').click();
+  assert.doesNotMatch(await page.textContent('dialog.flot'), /Allure 1\.6|proveedor/i);
+  await page.click('dialog .flot-x');
+  await enMenu('Proveedores');
+  await page.click('a:has-text("Oportunidades con interesados")');
   await page.selectOption('#ops [data-op=estado]', 'contactado');
   // Al marcar que se contactó se abre la ventana; "Ahora no" deja solo el estado
   await page.waitForSelector('dialog h2:has-text("¿Cómo quedó con Marta Ruiz?")');

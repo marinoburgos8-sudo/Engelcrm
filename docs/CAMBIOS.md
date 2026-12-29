@@ -31,7 +31,7 @@ el modo oscuro ni lo que pasa al guardar: eso lo cubren `tests/recorrido.mjs` y 
 
 | Menú | Qué se ve | Archivo (`web/js/vistas/`) |
 |---|---|---|
-| **Panel** | Clientes para contactar (un cuadradito cada uno), resumen, para hacer, accesos rápidos, link del catálogo | `panel.js` |
+| **Panel** | 1° resumen (4 recuadros), 2° "Para hacer" (un cuadradito por cliente y, si hay, entregas, papeles y avisos), 3° accesos rápidos y link del catálogo | `panel.js` |
 | **Vehículos** | Lista del stock propio y en consigna, con filtros y CSV | `vehiculos.js` |
 | Ficha de un auto | Datos, Papeles, Catálogo y publicación, Interesados | `vehiculo.js` |
 | **Ventas** | Lista de ventas; ficha con entrega, papeles y permutas | `ventas.js`, `venta.js` |
@@ -80,6 +80,8 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 - El texto no tiene que saltar ni cambiar de formato al pasar de un menú a otro.
 
 **Contactos y panel**
+- El Panel va en este orden: los 4 recuadros, un **único** "Para hacer" y, al final, los accesos. No volver a separar los clientes
+  de las otras tareas. Si no hay entregas, papeles ni avisos, esa parte no aparece.
 - Lo más cercano en el tiempo va primero. Los grupos (atrasados, hoy…) se abren y se cierran.
 - Quien ya fue contactado, o tiene fecha para más adelante, **no** sigue apareciendo para hoy.
 - Cada contacto queda en el historial con su fecha y la nota de cómo terminó.
@@ -105,6 +107,8 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 - Al tocar un cliente se abre una vista previa **solo para mirar**: sin WhatsApp, sin "Ya lo contacté" y sin acceso a la ficha.
 
 **Proveedores**
+- Sus coincidencias se ven **solo en el menú Proveedores**. No cuentan para contactar clientes: ni en el Panel, ni en Equipo,
+  ni en la ficha del cliente, ni en Oportunidades y su Control. Tampoco hacen volver a un cliente descartado.
 - Dominio siempre vacío, menos de US$ 35.000, un solo precio, sin repetidos.
 - Arriba, los autos con más coincidencias.
 
@@ -117,6 +121,22 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 ## 5. Registro de pedidos y cambios
 
 Lo más nuevo arriba. En cada uno: qué se pidió, qué cambió y qué pantallas toca.
+
+### 29/12/2026 — Orden del Panel
+- **Pedido:** que el Panel tenga un orden lógico: los 4 recuadros no van debajo de los clientes, y "Para hacer" no tiene que ser
+  un recuadro aparte si ya están los clientes para contactar (unirlos o sacar uno).
+- **Cambio:** primero los 4 recuadros; después un solo "Para hacer" con los clientes (atrasados, hoy, próximos días) y, solo si
+  hay, un grupo "Entregas y papeles" (también avisa de publicaciones de autos vendidos); al final, accesos rápidos y catálogo.
+- **Pantallas previstas:** Panel.
+- **Auditoría:** por este pedido cambió solo el Panel (se publicó junto con el de proveedores, acá abajo).
+
+### 29/12/2026 — Los autos de proveedores, solo en el menú Proveedores
+- **Pedido:** que en las coincidencias para contactar no aparezcan las de los proveedores: van únicamente en el menú Proveedores.
+- **Cambio:** dejan de contarse en el Panel, Equipo, las ventanas de contacto, la fecha de Interesados y Control. Se quitó de la
+  ficha del cliente la nota "hay autos de proveedores que coinciden". En Proveedores todo sigue igual; si ahí se marca
+  "Contactado", la ventana trata solo ese auto y la fecha queda en el cliente. No cambió la base de datos.
+- **Pantallas previstas:** Panel, Equipo, ficha del cliente que compra, Interesados (fecha y regreso de descartados) y Control.
+- **Auditoría:** cambiaron Panel, Control y ficha del cliente que compra; las otras 25 quedaron iguales. Ninguna no prevista.
 
 ### 29/12/2026 — Las coincidencias descartadas se eliminan
 - **Pedido:** que las coincidencias descartadas se eliminen directamente, sin filtro para verlas.

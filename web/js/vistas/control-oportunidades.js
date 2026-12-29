@@ -1,7 +1,7 @@
 // Control de los administradores: ¿cada vendedor vio y atendió sus oportunidades
 // el mismo día que se cargaron?
 import { filas, porId, buscar } from '../datos.js';
-import { oportunidades, responsablesDe, controlOportunidad, autoDeOportunidad, nombreVehiculo, responsableDelAuto } from '../negocio.js';
+import { oportunidades, responsablesDe, controlOportunidad, autoDeOportunidad, nombreVehiculo, responsableDelAuto, esDeProveedor } from '../negocio.js';
 import { OPORTUNIDAD_ESTADOS } from '../constantes.js';
 import { insignia, redibujarSiLibre } from '../componentes.js';
 import { esc, fmtFechaHora, hoy, sumarDias, diaLocal, diasEntre } from '../util.js';
@@ -19,14 +19,14 @@ const nombreMiembro = id => {
 // Las calculadas en el momento + las que ya no coinciden (auto vendido, cliente cerrado)
 // pero tienen algo guardado, para que el control no pierda las ya resueltas.
 function todas() {
-  const ops = oportunidades({ de: 'todas' });
+  const ops = oportunidades();
   const ya = new Set(ops.map(o => o.clave));
   for (const f of filas('oportunidades')) {
     if (ya.has(f.clave) || f.estado === 'descartada') continue;
     const comprador = porId('interesados', f.comprador_id);
     const vehiculo = f.vehiculo_id ? porId('vehiculos', f.vehiculo_id) : null;
     const oferente = f.oferente_id ? porId('interesados', f.oferente_id) : null;
-    if (!comprador || (!vehiculo && !oferente)) continue;
+    if (!comprador || (!vehiculo && !oferente) || esDeProveedor(vehiculo)) continue; // las de proveedores van en su menu
     ops.push({ clave: f.clave, comprador, vehiculo, oferente, estado: f.estado, notas: f.notas, fila: f });
   }
   return ops.map(op => ({ ...op, ctl: controlOportunidad(op) }));

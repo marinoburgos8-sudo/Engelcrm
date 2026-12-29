@@ -50,7 +50,7 @@ export function anotarWhatsApp(interesadoId, sobre = '', contar = null) {
 }
 
 // Oportunidades donde participa (como comprador o como quien vende)
-const opsDe = id => oportunidades({ de: 'todas' }).filter(op => op.comprador.id === id || op.oferente?.id === id);
+export const opsDe = id => oportunidades({ de: 'todas' }).filter(op => op.comprador.id === id || op.oferente?.id === id);
 
 // Descartar: se descartan todas sus combinaciones de hoy y el cliente sale de la lista
 export function descartarInteresado(id, motivo = '') {
@@ -72,10 +72,10 @@ export function reactivarInteresado(id) {
   guardar('interesados', { id, descartado: null });
 }
 
-// Un descartado vuelve a verse solo cuando aparece una coincidencia NUEVA (estado "nueva")
+// Un descartado vuelve a verse solo cuando aparece una coincidencia NUEVA (estado "nueva"), sin contar autos de proveedores
 export function filtroVisibles() {
   const conNuevas = new Set();
-  for (const op of oportunidades({ de: 'todas' })) {
+  for (const op of oportunidades()) {
     if (op.estado !== 'nueva') continue;
     conNuevas.add(op.comprador.id);
     if (op.oferente) conNuevas.add(op.oferente.id);

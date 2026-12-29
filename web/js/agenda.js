@@ -1,5 +1,6 @@
 // "A quien contactar": una fila por persona, con la fecha (lo mas cercano primero),
 // los autos con los que esta enlazada y la ultima charla. La usan el Panel, Equipo e Interesados.
+// Los autos de proveedores no cuentan: sus coincidencias se ven solo en el menu Proveedores.
 import { filas } from './datos.js';
 import { oportunidades, autoDeOportunidad, nombreVehiculo, textoBusqueda, textoOferta, esOferente, controlOportunidad } from './negocio.js';
 import { filtroVisibles, ultimoContacto, contactosDe, temasDe } from './contactos.js';
@@ -30,7 +31,7 @@ const nuevaPendiente = (op, p, comoVende) => {
 // Coincidencias en curso de una persona (autos para quien compra, compradores para quien vende), mejores primero
 const EN_CURSO = ['nueva', 'contactado', 'negociando'];
 export function coincidenciasDe(id) {
-  return oportunidades({ de: 'todas' }).filter(op => EN_CURSO.includes(op.estado) && (op.comprador.id === id || op.oferente?.id === id));
+  return oportunidades().filter(op => EN_CURSO.includes(op.estado) && (op.comprador.id === id || op.oferente?.id === id));
 }
 // ¿Ya se hablo con esta persona por esta combinacion desde que aparecio?
 export function yaHablaron(op, p) {
@@ -54,7 +55,7 @@ export function fechasDeContacto() {
   const m = new Map();
   const poner = (id, f) => { if (f && (!m.has(id) || f < m.get(id))) m.set(id, f); };
   for (const i of filas('interesados')) poner(i.id, i.proximo_contacto);
-  for (const op of oportunidades({ de: 'todas' })) {
+  for (const op of oportunidades()) {
     if (!EN_CURSO.includes(op.estado) || !op.fila?.proximo_contacto) continue;
     poner(op.comprador.id, fechaPendiente(op, op.comprador, false));
     if (op.oferente) poner(op.oferente.id, fechaPendiente(op, op.oferente, true));
@@ -96,7 +97,7 @@ export function agendaDe(userId, { diasAdelante = 7, todos = false, soloSuyos = 
   }
   // 2) Combinaciones pendientes: dicen con que auto esta enlazado. Las nuevas se contactan hoy;
   //    las que tienen su propia fecha ("volver a contactar por esta combinacion"), ese dia.
-  for (const op of oportunidades({ de: 'todas' })) {
+  for (const op of oportunidades()) {
     if (!EN_CURSO.includes(op.estado)) continue;
     const auto = autoDeOportunidad(op);
     for (const [p, comoVende] of [[op.comprador, false], [op.oferente, true]]) {

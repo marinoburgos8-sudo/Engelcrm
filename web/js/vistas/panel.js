@@ -29,9 +29,9 @@ let verTodos = false;
 // En que grupo cae cada fecha
 function grupo(fecha) {
   const d = diasHasta(fecha);
-  if (d < 0) return { clave: 'vencido', texto: 'Atrasados' };
-  if (d === 0) return { clave: 'hoy', texto: 'Hoy' };
-  return { clave: 'futuro', texto: 'Próximos días' };
+  if (d < 0) return { clave: 'vencido', texto: 'Clientes atrasados' };
+  if (d === 0) return { clave: 'hoy', texto: 'Clientes para hoy' };
+  return { clave: 'futuro', texto: 'Clientes, próximos días' };
 }
 
 // Un cuadradito por cliente: quien es, que busca, en que quedo la charla, cuantos autos tiene y cuando le toca
@@ -87,6 +87,21 @@ function listaAgenda(filasAg) {
   }).join('');
 }
 
+// Lo que no es de un cliente (entregas, papeles, avisos de autos vendidos): otro grupo de la misma lista, solo si hay
+function listaTareas(tareas) {
+  if (!tareas.length) return '';
+  const visibles = expandidos.has('autos') ? tareas : tareas.slice(0, POR_GRUPO);
+  const resto = tareas.length - visibles.length;
+  return `<details class="agenda-bloque autos" data-grupo="autos" ${gruposGuardados().autos ?? true ? 'open' : ''}>
+    <summary class="agenda-grupo autos"><span class="agenda-flecha" aria-hidden="true"></span>Entregas y papeles<span class="agenda-cuenta">${tareas.length}</span></summary>
+    <ul class="tareas">${visibles.map(t => `<li><a class="tarea" href="${t.href}">
+      <span class="etiqueta etiqueta-${TIPOS_TAREA[t.tipo].clase}">${TIPOS_TAREA[t.tipo].texto}</span>
+      <span class="tarea-texto"><span class="tarea-titulo">${t.titulo}</span><span class="tarea-detalle">${t.detalle}</span></span>
+      <span class="tarea-flecha">${icono('derecha')}</span></a></li>`).join('')}</ul>
+    ${resto ? `<button class="btn btn-chico agenda-mas" data-mas="autos">Mostrar ${resto} más</button>` : ''}
+  </details>`;
+}
+
 export default function panel(cont) {
   const dibujar = () => {
     const activas = filas('ventas').filter(s => s.estado === 'en_proceso' || s.estado === 'lista');
@@ -127,19 +142,6 @@ export default function panel(cont) {
         </div>
       </header>
 
-      <section class="tarjeta" id="agenda">
-        <div class="tarjeta-cabecera agenda-cab">
-          <h2>${verTodos && app.esAdmin ? 'Clientes para contactar' : 'Mis clientes para contactar'}</h2>
-          <div class="acciones">
-            ${paraHoy ? `<span class="chico">${paraHoy} para hoy</span>` : ''}
-            ${app.esAdmin ? `<select id="agenda-quien" aria-label="De quién">
-              <option value="mios">Míos y sin asignar</option><option value="todos" ${verTodos ? 'selected' : ''}>De todo el equipo</option></select>` : ''}
-          </div>
-        </div>
-        ${agenda.length ? `<div class="agenda">${listaAgenda(agenda)}</div>`
-          : `<div class="vacio-ok">${icono('ok')}<p><b>Nadie para contactar</b><br><span class="chico">Ni hoy ni en los próximos 7 días.</span></p></div>`}
-      </section>
-
       <section class="stats" aria-label="Resumen">
         ${stat('#/vehiculos/stock', stock.length, 'En stock', `${publicados.length} en el catálogo`)}
         ${stat('#/ventas/activas', activas.length, 'Ventas en curso', `${tareas.filter(t => t.tipo === 'vencida').length} con entrega vencida`)}
@@ -147,25 +149,19 @@ export default function panel(cont) {
         ${stat('#/interesados/activos', interesados.length, 'Interesados activos', `${paraHoy} para contactar hoy`)}
       </section>
 
-      <div class="panel-grilla">
-        <div class="panel-principal">
-        <section class="tarjeta tarjeta-lista">
-          <div class="tarjeta-cabecera">
-            <h2>Para hacer</h2>
-            ${tareas.length ? `<span class="chico">${tareas.length} pendiente${tareas.length === 1 ? '' : 's'}</span>` : ''}
+      <section class="tarjeta" id="agenda">
+        <div class="tarjeta-cabecera agenda-cab">
+          <h2>Para hacer</h2>
+          <div class="acciones">
+            ${app.esAdmin ? `<select id="agenda-quien" aria-label="Clientes de quién">
+              <option value="mios">Clientes míos y sin asignar</option><option value="todos" ${verTodos ? 'selected' : ''}>Clientes de todo el equipo</option></select>` : ''}
           </div>
-          ${tareas.length ? `<ul class="tareas">${tareas.slice(0, 14).map(t => `<li>
-              <a class="tarea" href="${t.href}">
-                <span class="etiqueta etiqueta-${TIPOS_TAREA[t.tipo].clase}">${TIPOS_TAREA[t.tipo].texto}</span>
-                <span class="tarea-texto"><span class="tarea-titulo">${t.titulo}</span><span class="tarea-detalle">${t.detalle}</span></span>
-                <span class="tarea-flecha">${icono('derecha')}</span>
-              </a></li>`).join('')}</ul>
-            ${tareas.length > 14 ? `<p class="chico pie-lista">y ${tareas.length - 14} más</p>` : ''}`
-            : `<div class="vacio-ok">${icono('ok')}<p><b>Todo al día</b><br><span class="chico">No hay entregas, avisos ni papeles pendientes.</span></p></div>`}
-        </section>
         </div>
+        ${agenda.length || tareas.length ? `<div class="agenda">${listaAgenda(agenda)}${listaTareas(tareas)}</div>`
+          : `<div class="vacio-ok">${icono('ok')}<p><b>Todo al día</b><br><span class="chico">No hay clientes para contactar en los próximos 7 días, ni entregas, papeles o avisos pendientes.</span></p></div>`}
+      </section>
 
-        <aside class="panel-lateral">
+      <div class="panel-abajo">
           <section class="tarjeta">
             <h2>Accesos rápidos</h2>
             <div class="rapidos">
@@ -183,7 +179,6 @@ export default function panel(cont) {
               <a class="btn btn-chico" href="${esc(linkCatalogo())}" target="_blank" rel="noopener">Ver catálogo</a>
             </div>
           </section>
-        </aside>
       </div>`;
     cont.querySelector('#copiar-cat').onclick = async () => {
       if (await copiar(linkCatalogo())) aviso('Link copiado. Pegalo en WhatsApp para mandarlo.');

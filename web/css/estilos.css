@@ -335,13 +335,11 @@ a .dominio { text-decoration: none; }
 .stat-numero { font-size: 2rem; font-weight: 650; letter-spacing: -.03em; line-height: 1.15; color: var(--texto); }
 .stat-ayuda { font-size: .8rem; color: var(--texto-3); }
 @media (max-width: 960px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }
-.panel-grilla { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
-@media (max-width: 1100px) { .panel-grilla { grid-template-columns: minmax(0, 1fr); } }
-.panel-lateral .tarjeta { margin-bottom: 20px; }
-.tarjeta-lista { padding-bottom: 8px; }
-.panel-principal { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.panel-abajo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.panel-abajo .tarjeta { margin: 0; min-width: 0; }
+@media (max-width: 800px) { .panel-abajo { grid-template-columns: minmax(0, 1fr); } }
 .agenda-cab { align-items: center; flex-wrap: wrap; gap: 6px 16px; }
-.agenda-cab .acciones { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.agenda-cab .acciones { margin: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .agenda-cab select { width: auto; min-height: 34px; padding-top: .2rem; padding-bottom: .2rem; }
 .agenda-bloque + .agenda-bloque { margin-top: 18px; }
 .agenda-grupo { display: flex; align-items: center; gap: .5rem; padding: 4px 0; margin-bottom: 8px; font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
@@ -392,7 +390,6 @@ a .dominio { text-decoration: none; }
   .tarea .etiqueta { grid-column: 1 / -1; }
   .tarea-titulo, .tarea-detalle { white-space: normal; }
 }
-.pie-lista { padding: 10px 0 6px; }
 .vacio-ok { display: flex; gap: 14px; align-items: center; padding: 12px 0 14px; }
 .vacio-ok .ic { width: 36px; height: 36px; padding: 8px; border-radius: 50%; background: var(--verde-fondo); color: var(--verde); }
 .vacio-ok p { margin: 0; }

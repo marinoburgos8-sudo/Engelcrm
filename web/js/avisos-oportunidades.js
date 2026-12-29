@@ -19,7 +19,7 @@ export function crearAvisador(userId) {
   const registradas = new Set();
   const registrarAvisos = () => {
     if (document.hidden) return;
-    for (const op of oportunidades({ de: 'todas' })) {
+    for (const op of oportunidades()) {
       if (op.estado !== 'nueva' || op.fila?.avisado || registradas.has(op.clave) || !esMia(op, userId)) continue;
       registradas.add(op.clave);
       guardarOportunidad(op.clave, { avisado: new Date().toISOString(), avisado_a: userId });
