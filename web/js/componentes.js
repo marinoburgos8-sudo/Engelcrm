@@ -65,7 +65,7 @@ export function campoHTML(fila, f) {
   return `<div class="${clase}"><label for="${id}">${esc(f.e)}</label>${input}${f.ayuda ? `<small>${esc(f.ayuda)}</small>` : ''}</div>`;
 }
 
-function leerValor(el) {
+export function leerValor(el) {
   const t = el.dataset.t;
   if (t === 'checkbox') return el.checked;
   if (t === 'num' || t === 'plata' || t === 'anio') return leerNum(el.value);

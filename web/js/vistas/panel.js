@@ -1,8 +1,9 @@
 import { filas, porId } from '../datos.js';
-import { esc, fmtFecha, diasHasta, hoy, copiar, aviso, linkWhatsApp, DIAS_SEMANA, diaSemana, horaArgentina, ZONA } from '../util.js';
-import { agendaDe, queBusca } from '../agenda.js';
+import { esc, fmtFecha, diasHasta, hoy, copiar, aviso, horaArgentina, ZONA } from '../util.js';
+import { agendaDe, queBusca, cuandoContactar } from '../agenda.js';
+import { verCliente } from '../seguimiento.js';
 import {
-  etiquetaHTML, enStockPropio, ventaActivaDe, resumenDocs, linkCatalogo, nombreVehiculo,
+  etiquetaHTML, enStockPropio, ventaActivaDe, resumenDocs, linkCatalogo, esOferente,
 } from '../negocio.js';
 import { oportunidadesNuevasDe } from '../avisos-oportunidades.js';
 import { filtroVisibles, MEDIOS } from '../contactos.js';
@@ -25,58 +26,34 @@ function saludo() {
 
 let verTodos = false;
 
-// En que grupo cae cada fecha: atrasados, hoy, mañana o el dia
+// En que grupo cae cada fecha
 function grupo(fecha) {
   const d = diasHasta(fecha);
   if (d < 0) return { clave: 'vencido', texto: 'Atrasados' };
   if (d === 0) return { clave: 'hoy', texto: 'Hoy' };
-  if (d === 1) return { clave: 'manana', texto: 'Mañana' };
-  const dia = DIAS_SEMANA[diaSemana(fecha)];
-  return { clave: 'futuro', texto: `${dia.charAt(0).toUpperCase()}${dia.slice(1)} ${fmtFecha(fecha).slice(0, 5)}` };
+  return { clave: 'futuro', texto: 'Próximos días' };
 }
 
-// La razon, en una frase: por que hay que escribirle
-function porQue(f) {
-  const a = f.autos[0];
-  const atrasado = diasHasta(f.fecha) < 0 ? ` Había que escribirle el ${fmtFecha(f.fecha).slice(0, 5)}.` : '';
-  if (a?.nueva && a.comoVende) return `Hay un cliente que busca un auto como el que vende.${atrasado}`;
-  if (a?.nueva && a.vehiculo) return `Tenemos en stock un auto que le sirve.${atrasado}`;
-  if (a?.nueva) return `Un particular vende un auto que le sirve.${atrasado}`;
-  if (a) return `Quedaron en volver a hablar por este auto.${atrasado}`;
-  return `Quedaron en volver a hablar.${atrasado}`;
-}
-
-function autoHTML(a) {
-  const nombre = a.vehiculo ? `<a href="#/vehiculo/${esc(a.vehiculo.id)}">${etiquetaHTML(a.vehiculo)}</a>` : `<b>${esc(nombreVehiculo(a.auto))}</b>`;
-  return `<span class="agenda-auto-nombre">${a.comoVende ? 'Su auto: ' : ''}${nombre}</span>${a.nueva ? ' <span class="etiqueta etiqueta-verde">oportunidad nueva</span>' : ''}`;
-}
-
-function filaAgenda(f) {
+// Un cuadradito por cliente: quien es, que busca, en que quedo la charla, cuantos autos tiene y cuando le toca
+function cuadradito(f) {
   const i = f.persona;
-  const a = f.autos[0];
-  const sobre = a ? (a.comoVende ? `Comprador para su ${nombreVehiculo(a.auto)}` : nombreVehiculo(a.auto)) : '';
-  const ultimo = f.ultimo
-    ? `Última charla: ${esc(fmtFecha(f.ultimo.fecha).slice(0, 5))} por ${esc(MEDIOS[f.ultimo.medio] || f.ultimo.medio)}${f.ultimo.nota ? ` — “${esc(f.ultimo.nota)}”` : ''}`
-    : 'Todavía no le escribió nadie.';
-  return `<li class="agenda-fila" data-cuando="${grupo(f.fecha).clave}">
-    <div class="agenda-info">
-      <div class="agenda-quien">
-        <a class="agenda-nombre" href="#/interesado/${esc(i.id)}">${esc(i.nombre || 'Sin nombre')}</a>
-        ${i.telefono ? `<span class="agenda-tel">${esc(i.telefono)}</span>` : '<span class="naranja chico">sin teléfono</span>'}
-      </div>
-      <p class="agenda-porque">${esc(porQue(f))}</p>
-      <div class="agenda-auto">${a ? `${autoHTML(a)}${f.autos.length > 1 ? ` <span class="chico">y ${f.autos.length - 1} auto${f.autos.length > 2 ? 's' : ''} más</span>` : ''}${a.responsable && !a.comoVende ? `<span class="agenda-resp">Responsable del auto: <b>${esc(a.responsable.nombre)}</b>${a.responsable.id === app.usuario.userId ? ' (vos)' : ''}</span>` : ''}`
-        : `<span class="chico">${esc(queBusca(i))}</span>`}</div>
-      ${a?.notas ? `<p class="agenda-nota">Nota de la combinación: “${esc(a.notas)}”</p>` : ''}
-      <p class="agenda-nota">${ultimo}</p>
-    </div>
-    ${i.telefono ? `<a class="btn btn-wa btn-chico" data-contacto="${esc(i.id)}" data-sobre="${esc(sobre)}"${a?.clave ? ` data-op-clave="${esc(a.clave)}"` : ''} target="_blank" rel="noopener"
-      href="${esc(linkWhatsApp(i.telefono, f.mensaje))}">Escribir por WhatsApp</a>` : ''}
-  </li>`;
+  const vende = esOferente(i);
+  const n = f.coincidencias;
+  const clave = grupo(f.fecha).clave;
+  const cuando = clave === 'vencido' ? `Era el ${fmtFecha(f.fecha).slice(0, 5)}` : clave === 'hoy' ? (f.motivo === 'oportunidad' ? 'Nuevo' : 'Hoy') : cuandoContactar(f.fecha).texto;
+  const ultima = f.ultimo ? (f.ultimo.nota ? `“${f.ultimo.nota}”` : `Hablaron el ${fmtFecha(f.ultimo.fecha).slice(0, 5)} por ${MEDIOS[f.ultimo.medio] || f.ultimo.medio}`) : 'Todavía no le habló nadie';
+  const dueno = verTodos && i.vendedor_id ? filas('miembros').find(m => m.user_id === i.vendedor_id) : null;
+  return `<li><button type="button" class="cliente ${clave}" data-cliente="${esc(i.id)}" data-cuando="${clave}">
+    <span class="cliente-nombre">${esc(i.nombre || 'Sin nombre')}</span>
+    <span class="cliente-busca">${esc(queBusca(i))}</span>
+    <span class="cliente-ultima">${esc(ultima)}</span>
+    ${dueno ? `<span class="cliente-ultima">Lo atiende ${esc(dueno.nombre || dueno.email)}</span>` : ''}
+    <span class="cliente-pie"><span class="cliente-n ${n ? '' : 'sin'}">${n ? `${n} ${vende ? 'comprador' : 'auto'}${n === 1 ? '' : vende ? 'es' : 's'}` : `Ver si sigue ${vende ? 'vendiendo' : 'buscando'}`}</span>
+      <span class="cliente-cuando">${esc(cuando)}</span></span>
+  </button></li>`;
 }
 
-// Agrupada por dia, lo mas cercano primero
-const POR_GRUPO = 10;
+const POR_GRUPO = 12;
 const expandidos = new Set(); // grupos con "mostrar todos"
 // Que grupos quedan abiertos o cerrados (lo elige cada uno; se recuerda en este navegador)
 function gruposGuardados() {
@@ -88,25 +65,24 @@ function guardarGrupo(clave, abierto) {
   try { localStorage.setItem('engel-agenda-grupos', JSON.stringify(g)); } catch { /* sin almacenamiento */ }
 }
 
-// Agrupada por dia, lo mas cercano primero. Cada grupo se abre y se cierra; si hay muchos
-// atrasados ese grupo arranca cerrado, para que se vea enseguida a quien contactar hoy.
+// Lo mas cercano primero, en tres grupos que se abren y se cierran. Si hay muchos atrasados
+// ese grupo arranca cerrado, para que se vea enseguida a quien contactar hoy.
 function listaAgenda(filasAg) {
   const grupos = [];
   for (const f of filasAg) {
     const g = grupo(f.fecha);
-    const id = g.clave === 'futuro' ? `dia-${f.fecha}` : g.clave;
-    if (grupos.at(-1)?.id !== id) grupos.push({ ...g, id, filas: [] });
+    if (grupos.at(-1)?.clave !== g.clave) grupos.push({ ...g, filas: [] });
     grupos.at(-1).filas.push(f);
   }
   const guardados = gruposGuardados();
   return grupos.map(g => {
-    const abierto = guardados[g.id] ?? !(g.clave === 'vencido' && g.filas.length > 3);
-    const visibles = expandidos.has(g.id) ? g.filas : g.filas.slice(0, POR_GRUPO);
+    const abierto = guardados[g.clave] ?? !(g.clave === 'vencido' && g.filas.length > 8);
+    const visibles = expandidos.has(g.clave) ? g.filas : g.filas.slice(0, POR_GRUPO);
     const resto = g.filas.length - visibles.length;
-    return `<details class="agenda-bloque ${g.clave}" data-grupo="${esc(g.id)}" ${abierto ? 'open' : ''}>
-      <summary class="agenda-grupo ${g.clave}"><span class="agenda-flecha" aria-hidden="true"></span>${esc(g.texto)}<span class="agenda-cuenta">${g.filas.length}</span></summary>
-      <ul class="agenda-lista">${visibles.map(filaAgenda).join('')}</ul>
-      ${resto ? `<button class="btn btn-chico agenda-mas" data-mas="${esc(g.id)}">Mostrar ${resto} más</button>` : ''}
+    return `<details class="agenda-bloque ${g.clave}" data-grupo="${g.clave}" ${abierto ? 'open' : ''}>
+      <summary class="agenda-grupo ${g.clave}"><span class="agenda-flecha" aria-hidden="true"></span>${g.texto}<span class="agenda-cuenta">${g.filas.length}</span></summary>
+      <ul class="clientes">${visibles.map(cuadradito).join('')}</ul>
+      ${resto ? `<button class="btn btn-chico agenda-mas" data-mas="${g.clave}">Mostrar ${resto} más</button>` : ''}
     </details>`;
   }).join('');
 }
@@ -151,6 +127,19 @@ export default function panel(cont) {
         </div>
       </header>
 
+      <section class="tarjeta" id="agenda">
+        <div class="tarjeta-cabecera agenda-cab">
+          <h2>${verTodos && app.esAdmin ? 'Clientes para contactar' : 'Mis clientes para contactar'}</h2>
+          <div class="acciones">
+            ${paraHoy ? `<span class="chico">${paraHoy} para hoy</span>` : ''}
+            ${app.esAdmin ? `<select id="agenda-quien" aria-label="De quién">
+              <option value="mios">Míos y sin asignar</option><option value="todos" ${verTodos ? 'selected' : ''}>De todo el equipo</option></select>` : ''}
+          </div>
+        </div>
+        ${agenda.length ? `<div class="agenda">${listaAgenda(agenda)}</div>`
+          : `<div class="vacio-ok">${icono('ok')}<p><b>Nadie para contactar</b><br><span class="chico">Ni hoy ni en los próximos 7 días.</span></p></div>`}
+      </section>
+
       <section class="stats" aria-label="Resumen">
         ${stat('#/vehiculos/stock', stock.length, 'En stock', `${publicados.length} en el catálogo`)}
         ${stat('#/ventas/activas', activas.length, 'Ventas en curso', `${tareas.filter(t => t.tipo === 'vencida').length} con entrega vencida`)}
@@ -160,18 +149,6 @@ export default function panel(cont) {
 
       <div class="panel-grilla">
         <div class="panel-principal">
-        <section class="tarjeta tarjeta-lista" id="agenda">
-          <div class="tarjeta-cabecera agenda-cab">
-            <h2>A quién contactar</h2>
-            <div class="acciones">
-              ${paraHoy ? `<span class="chico">${paraHoy} para hoy</span>` : ''}
-              ${app.esAdmin ? `<select id="agenda-quien" aria-label="De quién">
-                <option value="mios">Míos y sin asignar</option><option value="todos" ${verTodos ? 'selected' : ''}>De todo el equipo</option></select>` : ''}
-            </div>
-          </div>
-          ${agenda.length ? `<div class="agenda">${listaAgenda(agenda)}</div>`
-            : `<div class="vacio-ok">${icono('ok')}<p><b>Nadie para contactar</b><br><span class="chico">Ni hoy ni en los próximos 7 días.</span></p></div>`}
-        </section>
         <section class="tarjeta tarjeta-lista">
           <div class="tarjeta-cabecera">
             <h2>Para hacer</h2>
@@ -215,6 +192,9 @@ export default function panel(cont) {
       if (e.target.matches('details[data-grupo]')) guardarGrupo(e.target.dataset.grupo, e.target.open);
     }, true);
     cont.querySelector('#agenda')?.addEventListener('click', e => {
+      const c = e.target.closest('[data-cliente]');
+      // El cliente de otro vendedor se abre solo para mirar
+      if (c) { const v = porId('interesados', c.dataset.cliente)?.vendedor_id; verCliente(c.dataset.cliente, { soloMirar: Boolean(v && v !== app.usuario.userId) }); return; }
       const mas = e.target.closest('[data-mas]');
       if (mas) { expandidos.add(mas.dataset.mas); dibujar(); }
     });

@@ -9,6 +9,7 @@ import { ventasParaEntregar, oportunidades as calcularOportunidades, esMia, cump
 import { hoy } from './util.js';
 import { crearAvisador } from './avisos-oportunidades.js';
 import { anotarWhatsApp, filtroVisibles } from './contactos.js';
+import { comoQuedo } from './seguimiento.js';
 
 import panel from './vistas/panel.js';
 import vehiculos from './vistas/vehiculos.js';
@@ -59,8 +60,8 @@ document.addEventListener('click', e => { if (e.target.closest('[data-recargar]'
 document.addEventListener('click', e => {
   const a = e.target.closest('[data-contacto]');
   if (!a) return;
-  anotarWhatsApp(a.dataset.contacto, a.dataset.sobre || '');
   const clave = a.dataset.opClave || a.closest('.oportunidad[data-clave]')?.dataset.clave;
+  anotarWhatsApp(a.dataset.contacto, a.dataset.sobre || '', () => comoQuedo(a.dataset.contacto, { claves: clave ? [clave] : null }));
   if (clave) cumplirFechaOportunidad(clave);
 });
 

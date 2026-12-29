@@ -12,6 +12,7 @@ import {
   textoSeguimiento, textoSeguimientoQuienVende,
 } from './negocio.js';
 import { insignia, campoHTML } from './componentes.js';
+import { comoQuedo } from './seguimiento.js';
 
 const nombreMiembro = id => {
   const m = buscar('miembros', x => x.user_id === id);
@@ -26,7 +27,7 @@ function botonWA(tel, texto, etiqueta, contacto = null) {
 }
 
 // A quien del equipo preguntarle por el auto
-function responsableHTML(op) {
+export function responsableHTML(op) {
   if (op.vehiculo && !llevaResponsable(op.vehiculo)) return '';
   const r = responsableDelAuto(op);
   const ficha = op.vehiculo ? `#/vehiculo/${op.vehiculo.id}` : `#/interesado/${op.oferente.id}`;
@@ -73,46 +74,67 @@ function resumenCoincidencia(ev) {
   return `${insignia(`${ev.si} de ${ev.total} coinciden`, ev.no ? 'pendiente' : 'ok')}<small class="op-coincide">${partes.join(' · ')}</small>`;
 }
 
+// Los WhatsApp listos de una combinacion: al comprador y a la otra parte (consignante, proveedor o quien vende).
+// Si ya se le escribio por este auto, sale como seguimiento y no repite el primer mensaje.
+export function mensajesDe(op) {
+  const c = op.comprador;
+  const auto = autoDeOportunidad(op);
+  const sobre = nombreVehiculo(auto);
+  const comprador = { telefono: c.telefono, etiqueta: 'WhatsApp al comprador', contacto: { id: c.id, sobre },
+    texto: yaContactadoPor(c.id, sobre) ? textoSeguimiento(c, auto)
+      : op.vehiculo ? textoParaInteresado(c, [op.vehiculo]) : textoCompradorOferta(c, op.oferente) };
+  const otra = contraparte(op);
+  if (!otra) return { comprador, otra: null };
+  if (op.oferente) {
+    const suTema = `Comprador para su ${sobre}`;
+    return { comprador, otra: { telefono: otra.telefono, etiqueta: 'WhatsApp a quien vende', contacto: { id: op.oferente.id, sobre: suTema },
+      texto: yaContactadoPor(op.oferente.id, suTema) ? textoSeguimientoQuienVende(op.oferente.nombre, auto) : textoParaQuienVende(op.oferente.nombre, auto) } };
+  }
+  return { comprador, otra: otra.tipo === 'Proveedor'
+    ? { telefono: otra.telefono, etiqueta: 'WhatsApp al proveedor', texto: textoParaProveedor(proveedorDe(op.vehiculo), auto) }
+    : { telefono: otra.telefono, etiqueta: 'WhatsApp al consignante', texto: textoParaQuienVende(otra.nombre, auto) } };
+}
+export const rolDelAuto = op => (!op.vehiculo ? 'Quiere vender (todavía no está en stock)' : esDeProveedor(op.vehiculo) ? 'De proveedor · reventa'
+  : op.vehiculo.tenencia === 'consigna' ? 'En stock · consigna' : 'En stock · propio');
+export const datosDelAuto = auto => [fmtKm(auto.km), auto.color, auto.precio != null && !auto.precio_consultar ? fmtPlata(auto.precio, auto.moneda) : '']
+  .filter(Boolean).join(' · ');
+
 export function tarjetaOportunidad(op) {
   const c = op.comprador;
   const auto = autoDeOportunidad(op);
   const otra = contraparte(op);
-  const sobre = nombreVehiculo(auto);
-  // Si ya se le escribio por este auto, el WhatsApp sale como seguimiento y no repite el primer mensaje
-  const msgComprador = yaContactadoPor(c.id, sobre) ? textoSeguimiento(c, auto)
-    : op.vehiculo ? textoParaInteresado(c, [op.vehiculo]) : textoCompradorOferta(c, op.oferente);
+  const wa = mensajesDe(op);
+  const boton = m => botonWA(m.telefono, m.texto, m.etiqueta, m.contacto);
   const vendedor = c.vendedor_id && nombreMiembro(c.vendedor_id);
-  const datosAuto = [fmtKm(auto.km), auto.color, auto.precio != null && !auto.precio_consultar ? fmtPlata(auto.precio, auto.moneda) : '']
-    .filter(Boolean).join(' · ');
+  const datosAuto = datosDelAuto(auto);
 
   const ladoComprador = `<div class="op-lado">
       <div class="op-rol">Quiere comprar</div>
       <a href="#/interesado/${c.id}"><strong>${esc(c.nombre || 'Sin nombre')}</strong></a>
       <small>Busca: ${esc(textoBusqueda(c))}</small>
-      ${botonWA(c.telefono, msgComprador, 'WhatsApp al comprador', { id: c.id, sobre })}
+      ${boton(wa.comprador)}
       ${ultimaCharla(c.id)}
     </div>`;
 
   let ladoAuto;
   if (op.vehiculo) {
     ladoAuto = `<div class="op-lado">
-      <div class="op-rol">${esDeProveedor(op.vehiculo) ? 'De proveedor · reventa' : op.vehiculo.tenencia === 'consigna' ? 'En stock · consigna' : 'En stock · propio'}</div>
+      <div class="op-rol">${rolDelAuto(op)}</div>
       <a href="#/vehiculo/${op.vehiculo.id}"><strong>${etiquetaHTML(op.vehiculo)}</strong></a>
       ${datosAuto ? `<small>${esc(datosAuto)}</small>` : ''}
       ${responsableHTML(op)}
       ${!otra ? '<small>Auto propio: solo hay que contactar al comprador.</small>'
         : otra.tipo === 'Proveedor' ? `<small>Lo tiene <a href="#/proveedor/${esc(otra.proveedorId || '')}">${esc(otra.nombre)}</a>: confirmá que siga disponible.</small>
-          ${botonWA(otra.telefono, textoParaProveedor(proveedorDe(op.vehiculo), auto), 'WhatsApp al proveedor')}`
-        : `<small>Consignante: ${esc(otra.nombre)}</small>${botonWA(otra.telefono, textoParaQuienVende(otra.nombre, auto), 'WhatsApp al consignante')}`}
+          ${boton(wa.otra)}`
+        : `<small>Consignante: ${esc(otra.nombre)}</small>${boton(wa.otra)}`}
     </div>`;
   } else {
     ladoAuto = `<div class="op-lado">
-      <div class="op-rol">Quiere vender (todavía no está en stock)</div>
+      <div class="op-rol">${rolDelAuto(op)}</div>
       <a href="#/interesado/${op.oferente.id}"><strong>${esc(op.oferente.nombre || 'Sin nombre')}</strong></a>
       <small>Ofrece: ${esc(nombreVehiculo(auto))}${datosAuto ? ` · ${esc(datosAuto)}` : ''}</small>
       ${responsableHTML(op)}
-      ${botonWA(op.oferente.telefono, yaContactadoPor(op.oferente.id, `Comprador para su ${sobre}`) ? textoSeguimientoQuienVende(op.oferente.nombre, auto)
-        : textoParaQuienVende(op.oferente.nombre, auto), 'WhatsApp a quien vende', { id: op.oferente.id, sobre: `Comprador para su ${sobre}` })}
+      ${boton(wa.otra)}
       ${ultimaCharla(op.oferente.id)}
     </div>`;
   }
@@ -141,7 +163,8 @@ export function tarjetaOportunidad(op) {
 }
 
 // Escucha los cambios de estado/notas de todas las tarjetas dentro de "cont"
-export function enlazarOportunidades(cont) {
+// persona: con quien se habla en esa pantalla (si no se dice, el comprador)
+export function enlazarOportunidades(cont, { persona = null } = {}) {
   cont.addEventListener('change', e => {
     // Fecha de volver a contactar: es de esta combinacion (cada auto con su fecha)
     const prox = e.target.closest('[data-c=proximo_contacto]');
@@ -165,6 +188,8 @@ export function enlazarOportunidades(cont) {
     for (const k of Object.keys(OPORTUNIDAD_ESTADOS)) card.classList.remove(`op-${k}`);
     card.classList.add(`op-${sel.value}`);
     guardarOportunidad(card.dataset.clave, { estado: sel.value });
+    // Se contacto y se sigue: contar en que termino y cuando volver a hablarle
+    if (['contactado', 'negociando'].includes(sel.value)) comoQuedo(persona || card.dataset.comprador, { claves: [card.dataset.clave] });
   });
   const demoras = new Map();
   cont.addEventListener('input', e => {
@@ -174,7 +199,7 @@ export function enlazarOportunidades(cont) {
     if (!demoras.has(clave)) demoras.set(clave, debounce(v => guardarOportunidad(clave, { notas: v }), 700));
     demoras.get(clave)(el.value);
   });
-  // Cuando se escribio a todos los de una oportunidad nueva, pasa sola a "Contacté a ambos"
+  // Cuando se escribio a todos los de una oportunidad nueva, pasa sola a "Contactado"
   // (se recuerda fuera de la pantalla: la lista se puede redibujar entre un WhatsApp y el otro)
   const usados = new Map();
   cont.addEventListener('click', e => {
@@ -188,7 +213,7 @@ export function enlazarOportunidades(cont) {
     if (sel.value === 'nueva' && $$('[data-wa]', card).every(b => hechos.has(b.textContent.trim()))) {
       sel.value = 'contactado';
       guardarOportunidad(card.dataset.clave, { estado: 'contactado' });
-      aviso('Marcada como "Contacté a ambos"');
+      aviso('Marcada como "Contactado"');
     }
   });
 }

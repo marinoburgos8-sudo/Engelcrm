@@ -61,7 +61,7 @@ export const INTERESADO_ESTADOS = {
 export const estadoInteresado = i => (i.estado === 'compro' ? (i.tipo === 'vende' ? 'Vendió / consignó' : 'Compró') : INTERESADO_ESTADOS[i.estado]);
 
 export const OPORTUNIDAD_ESTADOS = {
-  nueva: 'Nueva: hay que contactar', contactado: 'Contacté a ambos', negociando: 'Negociando',
+  nueva: 'Nueva: hay que contactar', contactado: 'Contactado', negociando: 'Negociando',
   concretada: 'Concretada', descartada: 'Descartada',
 };
 export const OPORTUNIDAD_PENDIENTES = ['nueva', 'contactado', 'negociando'];

@@ -31,7 +31,7 @@ el modo oscuro ni lo que pasa al guardar: eso lo cubren `tests/recorrido.mjs` y 
 
 | Menú | Qué se ve | Archivo (`web/js/vistas/`) |
 |---|---|---|
-| **Panel** | Resumen, a quién contactar, para hacer, accesos rápidos, link del catálogo | `panel.js` |
+| **Panel** | Clientes para contactar (un cuadradito cada uno), resumen, para hacer, accesos rápidos, link del catálogo | `panel.js` |
 | **Vehículos** | Lista del stock propio y en consigna, con filtros y CSV | `vehiculos.js` |
 | Ficha de un auto | Datos, Papeles, Catálogo y publicación, Interesados | `vehiculo.js` |
 | **Ventas** | Lista de ventas; ficha con entrega, papeles y permutas | `ventas.js`, `venta.js` |
@@ -40,7 +40,7 @@ el modo oscuro ni lo que pasa al guardar: eso lo cubren `tests/recorrido.mjs` y 
 | Control (solo administradores) | Si cada vendedor vio y atendió sus oportunidades | `control-oportunidades.js` |
 | **Interesados** | Lista de clientes que compran o venden, con la fecha para contactar | `interesados.js` |
 | Ficha del cliente | 1° autos que coinciden, 2° historial, 3° datos, 4° qué busca | `interesado.js` |
-| **Equipo** | Qué hizo y qué tiene para hacer cada persona | `equipo.js` |
+| **Equipo** | Día por día, qué tiene para hacer y qué hizo cada persona | `equipo.js` |
 | **Infracciones** | Multas por dominio y municipio; lectura de PDF | `infracciones.js` |
 | **Catálogo** | Qué está publicado y dónde | `catalogo.js` |
 | **Historial** | Quién cambió qué y cuándo | `historial.js` |
@@ -60,7 +60,8 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 | `css/estilos.css` | Colores, tamaños y formas | **Todas** las pantallas |
 | `negocio.js` | Qué coincide con qué, estados de los autos, mensajes de WhatsApp, responsable del auto | Casi todas |
 | `oportunidad-ui.js` | La tarjeta cliente ↔ auto | Oportunidades, ficha del cliente, ficha del auto (Interesados), Proveedores |
-| `agenda.js` | A quién contactar y cuándo | Panel y la fecha en Interesados |
+| `seguimiento.js` | La ventana de un cliente y la de "¿Cómo quedó?" | Panel, Equipo (solo mirar), ficha del cliente y toda tarjeta de coincidencia al pasarla a "Contactado" o "Negociando" |
+| `agenda.js` | A quién contactar y cuándo | Panel, Equipo y la fecha en Interesados |
 | `contactos.js` | Historial de contactos y descartar clientes | Panel, Interesados, ficha del cliente, Oportunidades, Equipo |
 | `equipo.js` | Qué hizo y qué tiene para hacer cada persona | Equipo y los avisos de actividad |
 | `componentes.js` | Campos, calendario, papeles y fotos | Todas las fichas |
@@ -85,6 +86,10 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 - Un cliente descartado desaparece hasta que haya una coincidencia nueva.
 - Una coincidencia descartada **se elimina**: no se ve en ninguna pantalla y no hay filtro ni botón para verla. Solo se puede
   tocar "Deshacer" en el momento. En la base queda la marca `descartada`, porque si se borrara volvería a aparecer sola.
+- Después de hablar con un cliente, la ventana "¿Cómo quedó?" deja **siempre** escribir en qué terminó la charla y poner fecha,
+  tenga o no autos que coincidan. Corregir qué busca va después y es opcional.
+- Se puede seguir con uno o varios autos; los que no se eligen se eliminan de ese cliente.
+- Que ningún auto le sirva **no** borra al cliente ("Le sigo buscando"). Solo sale de Interesados con "Ya no busca".
 - La fecha se pone en cada combinación. El recordatorio general se ofrece solo si no hay coincidencias pendientes.
 
 **Ficha del cliente**
@@ -97,6 +102,7 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 **Equipo**
 - Se llama Equipo, no "supervisión". Muestra qué hizo y qué tiene que hacer cada uno, sin tono de control.
 - Sin rankings ni métricas para comparar vendedores.
+- Al tocar un cliente se abre una vista previa **solo para mirar**: sin WhatsApp, sin "Ya lo contacté" y sin acceso a la ficha.
 
 **Proveedores**
 - Dominio siempre vacío, menos de US$ 35.000, un solo precio, sin repetidos.
@@ -120,7 +126,7 @@ Lo más nuevo arriba. En cada uno: qué se pidió, qué cambió y qué pantallas
   de interesados en Vehículos y en Proveedores, Oportunidades de Proveedores.
 - **Auditoría:** cambiaron Vehículos (contador), Oportunidades, Seguimiento por vendedor y ficha del cliente. Ninguna no prevista.
 
-### 29/12/2026 — Ventana al contactar, panel con cuadraditos y Equipo por día · **EN ESPERA**
+### 29/12/2026 — Ventana al contactar, panel con cuadraditos y Equipo por día
 - **Pedido:** al marcar que se contactó a alguien y se sigue, que se abra una ventana en el centro para anotar cómo terminó
   la charla y cuándo volver a contactar. En el Panel, un cuadradito por cliente que al tocarlo muestre sus coincidencias.
   Que el administrador vea qué tiene que hacer cada vendedor cada día y qué hizo.
@@ -133,8 +139,14 @@ Lo más nuevo arriba. En cada uno: qué se pidió, qué cambió y qué pantallas
   "Ya no busca", con plazos más largos (1 semana, 15 días, 1 mes).
   **Tenga o no autos, siempre** se puede escribir en qué quedó la charla y poner fecha para volver a contactar: van primero
   en la ventana, y corregir qué busca va después y es opcional.
-- **Estado:** se mandaron las ideas en imágenes, tres veces. Falta el OK del dueño; todavía no se cambió nada de esto.
-- **Pantallas previstas:** Panel, Equipo, Oportunidades, ficha del cliente y ficha del auto (Interesados).
+- **Aprobado** por el dueño ("Aplicar todo") después de ver las ideas en imágenes, y aplicado completo.
+- **Cambio:** pieza nueva `seguimiento.js` con las dos ventanas. Se abren desde el Panel, desde "Registrar contacto" en la
+  ficha del cliente y al pasar una coincidencia a "Contactado" o "Negociando". Después de guardar se puede tocar "Deshacer"
+  por 10 segundos. El estado "Contacté a ambos" pasó a llamarse "Contactado". No cambió la base de datos.
+- **Pantallas previstas:** Panel, Equipo, Oportunidades, ficha del cliente y ficha del auto (Interesados). Por el nombre del
+  estado, también Proveedores (oportunidades) y Seguimiento por vendedor.
+- **Auditoría:** al abrirlas cambiaron Panel, Equipo y ficha del cliente; las otras 23 quedaron iguales. En Oportunidades, ficha
+  del auto y Proveedores solo cambia el nombre del estado en la lista y la ventana al elegirlo. Ninguna no prevista.
 
 ### 29/12/2026 — Archivo de cambios y auditoría
 - **Pedido:** tener un archivo con los pedidos, los cambios y cómo se compone la página, y auditar en cada cambio.

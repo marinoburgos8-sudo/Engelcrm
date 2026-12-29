@@ -411,6 +411,17 @@ export function textoSeguimiento(i, auto) {
   return `Hola${nombre ? ' ' + nombre : ''}! ¿Cómo estás? Te escribo de nuevo de ${config('nombre') || 'la concesionaria'} por el ${nombreVehiculo(auto)}. ` +
     '¿Pudiste pensarlo? Si querés coordinamos para que lo veas.';
 }
+// Cuando no hay autos que coincidan: saber si sigue en la busqueda (o si sigue vendiendo)
+export function textoSigueBuscando(i) {
+  const nombre = (i.nombre || '').split(' ')[0];
+  const hola = `Hola${nombre ? ' ' + nombre : ''}! ¿Cómo estás? Te escribo de ${config('nombre') || 'la concesionaria'}. `;
+  if (esOferente(i)) {
+    const auto = autoDeOferente(i);
+    return `${hola}¿Seguís vendiendo ${auto.marca || auto.modelo ? `tu ${nombreVehiculo(auto)}` : 'tu auto'}?`;
+  }
+  const mm = [i.b_marca, i.b_modelo].filter(Boolean).join(' ');
+  return `${hola}¿Seguís buscando ${mm ? `un ${mm}` : 'auto'}? Si cambió algo de lo que querés, contame y te aviso apenas entre uno.`;
+}
 export function textoSeguimientoQuienVende(nombreDueño, auto) {
   const nombre = (nombreDueño || '').split(' ')[0];
   return `Hola${nombre ? ' ' + nombre : ''}! Te escribo de nuevo de ${config('nombre') || 'la concesionaria'} por tu ${nombreVehiculo(auto)}. ` +

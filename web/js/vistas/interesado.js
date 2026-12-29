@@ -11,7 +11,8 @@ import { etiquetaHTML,
 import { camposHTML, enlazar, refrescarCampos, redibujarSiLibre, autocompletarMarcaModelo } from '../componentes.js';
 import { tarjetaOportunidad, enlazarOportunidades } from '../oportunidad-ui.js';
 import { app } from '../estado-app.js';
-import { contactosDe, registrarContacto, descartarInteresado, reactivarInteresado, filtroVisibles, MEDIOS } from '../contactos.js';
+import { comoQuedo } from '../seguimiento.js';
+import { contactosDe, textoTemas, descartarInteresado, reactivarInteresado, filtroVisibles, MEDIOS } from '../contactos.js';
 
 const opc = arr => ({ '': 'Cualquiera', ...Object.fromEntries(arr.map(x => [x, x])) });
 const opcVacia = arr => ({ '': '—', ...Object.fromEntries(arr.map(x => [x, x])) });
@@ -39,7 +40,7 @@ export default function interesado(cont, [id]) {
     <section class="tarjeta" id="historial">
       <div class="cabecera-seccion"><h2>Historial de contactos</h2>
         <div class="acciones"><button class="btn btn-primario btn-chico" id="nuevo-contacto">+ Registrar contacto</button></div></div>
-      <p class="chico">Cada vez que hablás con esta persona, anotá en qué terminó la charla. Los WhatsApp que mandes desde el CRM se anotan solos.</p>
+      <p class="chico">Cada vez que hablás con esta persona, tocá <b>Registrar contacto</b> y contá en qué terminó la charla. Los WhatsApp que mandes desde el CRM se anotan solos.</p>
       <div id="contactos"></div>
     </section>
     <section class="tarjeta" id="contacto"><h2>Datos del cliente</h2><div id="f-contacto"></div>
@@ -164,7 +165,7 @@ export default function interesado(cont, [id]) {
       <li class="${c.medio === 'descarte' ? 'contacto-descarte' : ''}" data-id="${esc(c.id)}">
         <div class="contacto-cab"><strong>${esc(fechaLarga(c.fecha, false))}</strong>
           <span class="insignia ${c.medio === 'descarte' ? 'cancelado' : 'contactado'}">${esc(MEDIOS[c.medio] || c.medio)}</span>
-          ${c.sobre ? `<small>${esc(c.sobre)}</small>` : ''}
+          ${c.sobre ? `<small>${esc(textoTemas(c))}</small>` : ''}
           ${c.creado_por ? `<small>· ${esc(quien(c.creado_por))}</small>` : ''}</div>
         <textarea data-nota rows="2" aria-label="En qué terminó" placeholder="${c.medio === 'descarte' ? 'Motivo del descarte' : '¿En qué terminó? Ej: lo viene a ver el sábado, le pareció caro…'}">${esc(c.nota)}</textarea>
       </li>`).join('')}</ul>` : '<p class="vacio">Todavía no hay contactos anotados.</p>';
@@ -178,28 +179,13 @@ export default function interesado(cont, [id]) {
     if (!demoras.has(cid)) demoras.set(cid, debounce(v => guardar('contactos', { id: cid, nota: v }), 700));
     demoras.get(cid)(t.value);
   });
-  cont.querySelector('#nuevo-contacto').onclick = async () => {
-    const r = await dialogo({
-      titulo: 'Registrar contacto',
-      aceptar: 'Guardar',
-      campos: [
-        { nombre: 'fecha', etiqueta: 'Fecha', tipo: 'date', valor: hoy(), requerido: true },
-        { nombre: 'medio', etiqueta: '¿Por dónde?', tipo: 'select', opciones: Object.fromEntries(Object.entries(MEDIOS).filter(([k]) => k !== 'descarte')), valor: 'llamada' },
-        { nombre: 'nota', etiqueta: '¿En qué terminó la charla?', tipo: 'textarea' },
-        { nombre: 'proximo', etiqueta: '¿Cuándo volver a contactarlo?', tipo: 'select', valor: '',
-          opciones: { '': 'Sin fecha', 2: 'En 2 días', 7: 'En 1 semana', 30: 'En 1 mes' } },
-      ],
-    });
-    if (!r) return;
-    registrarContacto({ interesadoId: id, medio: r.medio, nota: r.nota, fecha: r.fecha || hoy() });
-    if (r.proximo) {
-      const fecha = sumarDias(hoy(), Number(r.proximo));
-      guardar('interesados', { id, proximo_contacto: fecha });
-      refrescarCampos(fContacto, porId('interesados', id));
-      coinciden();
-    }
-    aviso('Contacto anotado');
-  };
+  cont.querySelector('#nuevo-contacto').onclick = () => comoQuedo(id, { alGuardar: () => {
+    const i = porId('interesados', id);
+    refrescarCampos(fContacto, i);
+    refrescarCampos(fDatos, i);
+    cab();
+    coinciden();
+  } });
 
   const coinciden = () => {
     const i = porId('interesados', id);
@@ -270,7 +256,7 @@ export default function interesado(cont, [id]) {
   enlazar(fDatos, 'interesados', { id }, () => coinciden());
   if (vende) autocompletarMarcaModelo(fDatos, { marca: '[data-c=v_marca]', modelo: '[data-c=v_modelo]', version: '[data-c=v_version]', tipo: '[data-c=v_tipo]', tabla: 'interesados', clave: { id } });
   else autocompletarMarcaModelo(fDatos, { marca: '[data-c=b_marca]', modelo: '[data-c=b_modelo]', tipo: '[data-c=b_tipo]', tabla: 'interesados', clave: { id } });
-  enlazarOportunidades(coincidenCont);
+  enlazarOportunidades(coincidenCont, { persona: id });
   // Ir a una parte de la ficha (en los hijos de la pantalla: "cont" se reutiliza entre pantallas)
   for (const el of cont.children) {
     el.addEventListener('click', e => {

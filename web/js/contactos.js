@@ -12,8 +12,17 @@ export function contactosDe(interesadoId) {
     .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || String(b.creado || '').localeCompare(String(a.creado || '')));
 }
 export const ultimoContacto = interesadoId => contactosDe(interesadoId).find(c => c.medio !== 'descarte') || null;
+// Una charla puede ser por varios autos: los temas quedan unidos en "sobre"
+const UNION = ' + ';
+export const unirTemas = temas => [...new Set(temas.filter(Boolean))].join(UNION);
+export const temasDe = c => (c.sobre ? c.sobre.split(UNION) : []);
+export function textoTemas(c) {
+  const t = temasDe(c);
+  return t.length > 3 ? `${t.slice(0, 2).join(', ')} y ${t.length - 2} más` : t.length > 1 ? `${t.slice(0, -1).join(', ')} y ${t.at(-1)}` : t[0] || '';
+}
 // ¿Ya se le escribio a este cliente por este auto?
-export const yaContactadoPor = (interesadoId, sobre) => filas('contactos').some(c => c.interesado_id === interesadoId && c.medio !== 'descarte' && c.sobre === sobre);
+export const yaContactadoPor = (interesadoId, sobre) => filas('contactos').some(c => c.interesado_id === interesadoId && c.medio !== 'descarte'
+  && (c.sobre === sobre || temasDe(c).includes(sobre)));
 
 export function registrarContacto({ interesadoId, medio = 'whatsapp', sobre = '', nota = '', fecha = hoy() }) {
   const id = uuid();
@@ -28,13 +37,16 @@ export function registrarContacto({ interesadoId, medio = 'whatsapp', sobre = ''
 }
 
 // Cada WhatsApp que se toca queda en el historial (uno por dia y por tema, aunque se toque dos veces)
-export function anotarWhatsApp(interesadoId, sobre = '') {
+// contar: abre la ventana para decir como quedo
+export function anotarWhatsApp(interesadoId, sobre = '', contar = null) {
   const i = porId('interesados', interesadoId);
   if (!i) return;
-  const ya = filas('contactos').some(c => c.interesado_id === interesadoId && c.medio === 'whatsapp' && c.fecha === hoy() && c.sobre === sobre);
+  const ya = filas('contactos').some(c => c.interesado_id === interesadoId && c.medio === 'whatsapp' && c.fecha === hoy()
+    && (c.sobre === sobre || temasDe(c).includes(sobre)));
   if (ya) return;
   registrarContacto({ interesadoId, medio: 'whatsapp', sobre });
-  aviso(`WhatsApp anotado en el historial de ${i.nombre || 'el cliente'}. Después contá en qué terminó.`, 'info', 6000);
+  if (document.querySelector('dialog[open]')) return; // la ventana del cliente ya lo dice
+  aviso(`WhatsApp anotado en el historial de ${i.nombre || 'el cliente'}.`, 'info', 10000, contar && { texto: 'Contar cómo quedó', hacer: contar });
 }
 
 // Oportunidades donde participa (como comprador o como quien vende)
@@ -42,9 +54,11 @@ const opsDe = id => oportunidades({ de: 'todas' }).filter(op => op.comprador.id 
 
 // Descartar: se descartan todas sus combinaciones de hoy y el cliente sale de la lista
 export function descartarInteresado(id, motivo = '') {
+  const contacto = uuid();
   for (const op of opsDe(id)) if (op.estado !== 'concretada') guardarOportunidad(op.clave, { estado: 'descartada' });
-  guardar('interesados', { id, descartado: new Date().toISOString() });
-  guardar('contactos', { id: uuid(), interesado_id: id, fecha: hoy(), medio: 'descarte', sobre: '', nota: motivo, creado: new Date().toISOString(), creado_por: app.usuario?.userId });
+  guardar('interesados', { id, descartado: new Date().toISOString(), proximo_contacto: null });
+  guardar('contactos', { id: contacto, interesado_id: id, fecha: hoy(), medio: 'descarte', sobre: '', nota: motivo, creado: new Date().toISOString(), creado_por: app.usuario?.userId });
+  return contacto;
 }
 // Al reactivarlo vuelven las combinaciones que se fueron junto con el cliente (no las que se habian
 // descartado antes una por una). La hora la pone la base: se dan 2 minutos de margen.

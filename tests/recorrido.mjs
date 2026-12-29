@@ -363,14 +363,19 @@ async function correr(viewport) {
   const db = await page.evaluate(() => JSON.parse(localStorage.getItem('engel-demo-db')).oportunidades);
   assert.ok(db.length === 2 && db.every(o => o.avisado && o.avisado_a), 'queda guardado cuándo se le mostró al vendedor');
   await enMenu('Panel');
-  // A quien contactar: la persona, el auto enlazado y el WhatsApp listo
-  await page.waitForSelector('#agenda .agenda-fila:has-text("Carlos Pérez")');
-  const filaCarlos = page.locator('#agenda .agenda-fila:has-text("Carlos Pérez")');
-  assert.equal(await filaCarlos.getAttribute('data-cuando'), 'hoy', 'una oportunidad nueva se contacta hoy');
-  assert.match(await filaCarlos.locator('.agenda-porque').textContent(), /Tenemos en stock un auto que le sirve/, 'dice por qué hay que escribirle');
-  assert.match(await filaCarlos.locator('.agenda-auto').textContent(), /Corolla/, 'muestra con qué auto está enlazado');
-  assert.match(await filaCarlos.locator('a.btn-wa').getAttribute('href'), /wa\.me\/5491167890123/);
-  assert.match(await filaCarlos.locator('.agenda-nombre').getAttribute('href'), /^#\/interesado\/[^/]+$/, 'lleva al perfil del cliente');
+  // A quien contactar: un cuadradito por cliente; al tocarlo, sus autos con el WhatsApp listo
+  const enPanel = nombre => page.locator(`#agenda .cliente:has-text("${nombre}")`);
+  await enPanel('Carlos Pérez').waitFor();
+  assert.equal(await enPanel('Carlos Pérez').getAttribute('data-cuando'), 'hoy', 'una oportunidad nueva se contacta hoy');
+  assert.match(await enPanel('Carlos Pérez').textContent(), /Busca: Toyota[\s\S]*2 autos[\s\S]*Nuevo/, 'dice qué busca y cuántos autos hay');
+  await enPanel('Carlos Pérez').click();
+  assert.equal(await page.locator('dialog .flot-item').count(), 2, 'la ventana muestra cada auto que coincide');
+  const itemCorolla = page.locator('dialog .flot-item:has-text("Corolla")');
+  assert.match(await itemCorolla.locator('a:has-text("Escribir por WhatsApp")').getAttribute('href'), /wa\.me\/5491167890123/);
+  assert.match(await itemCorolla.locator('a:has-text("WhatsApp al consignante")').getAttribute('href'), /wa\.me\/5491122229999/);
+  await sinScroll('ventana del cliente');
+  await page.click('dialog .flot-x');
+  await page.waitForSelector('dialog', { state: 'detached' });
   // Orden por cercanía: un contacto vencido va arriba de los de hoy y los de mañana al final
   await page.evaluate(([ayer, manana]) => {
     const d = JSON.parse(localStorage.getItem('engel-demo-db'));
@@ -380,19 +385,19 @@ async function correr(viewport) {
     localStorage.setItem('engel-demo-db', JSON.stringify(d));
   }, [iso(enDias(-1)), iso(enDias(1))]);
   await page.reload();
-  await page.waitForSelector('#agenda .agenda-fila:has-text("Abel Mañana")');
-  const orden = (await page.locator('#agenda .agenda-nombre').allTextContents()).map(t => t.trim());
+  await enPanel('Abel Mañana').waitFor();
+  const orden = (await page.locator('#agenda .cliente-nombre').allTextContents()).map(t => t.trim());
   assert.deepEqual(orden.filter(n => ['Zulema Vencida', 'Carlos Pérez', 'Abel Mañana'].includes(n)), ['Zulema Vencida', 'Carlos Pérez', 'Abel Mañana'], `orden: ${orden.join(', ')}`);
-  assert.equal(await page.locator('#agenda .agenda-fila:has-text("Zulema")').getAttribute('data-cuando'), 'vencido');
-  assert.match(await page.locator('#agenda .agenda-fila:has-text("Zulema") .agenda-porque').textContent(), /Había que escribirle el/);
-  assert.deepEqual((await page.locator('#agenda .agenda-grupo').allTextContents()).map(t => t.replace(/\d+$/, '').trim()), ['Atrasados', 'Hoy', 'Mañana'], 'agrupado por día');
+  assert.equal(await enPanel('Zulema').getAttribute('data-cuando'), 'vencido');
+  assert.match(await enPanel('Zulema').textContent(), /Ver si sigue buscando\s*Era el/);
+  assert.deepEqual((await page.locator('#agenda .agenda-grupo').allTextContents()).map(t => t.replace(/\d+$/, '').trim()), ['Atrasados', 'Hoy', 'Próximos días'], 'agrupado por día');
   // Los grupos se cierran y se abren (y se recuerda)
   await page.click('#agenda summary.agenda-grupo.vencido');
   await page.waitForFunction(() => !document.querySelector('#agenda details.vencido').open);
-  assert.equal(await page.locator('#agenda .agenda-fila:has-text("Zulema")').isVisible(), false, 'cerrado no se ve');
+  assert.equal(await enPanel('Zulema').isVisible(), false, 'cerrado no se ve');
   await page.click('#agenda summary.agenda-grupo.vencido');
   await page.waitForFunction(() => document.querySelector('#agenda details.vencido').open);
-  assert.equal(await page.locator('#agenda .agenda-fila:has-text("Abel")').getAttribute('data-cuando'), 'manana');
+  assert.equal(await enPanel('Abel').getAttribute('data-cuando'), 'futuro');
   await page.goto(`${BASE}/index.html?demo#/interesados`);
   await page.waitForSelector('#lista a:has-text("Zulema Vencida")');
   const ordenI = (await page.locator('#lista a:has-text("Zulema Vencida"), #lista a:has-text("Abel Mañana")').allTextContents()).map(t => t.trim());
@@ -404,20 +409,23 @@ async function correr(viewport) {
   });
   await page.reload();
   await enMenu('Panel');
-  await page.waitForSelector('#agenda .agenda-fila:has-text("Carlos Pérez")');
+  await enPanel('Carlos Pérez').waitFor();
   for (const href of ['#/ventas/activas', '#/oportunidades/nueva/mias', '#/vehiculos/stock', '#/interesados/activos']) {
     assert.equal(await page.locator(`.stats a[href="${href}"]`).count(), 1, `el resumen tiene ${href}`);
   }
-  await page.click('#agenda .agenda-fila:has-text("Carlos Pérez") .agenda-nombre');
+  await enPanel('Carlos Pérez').click();
+  await page.click('dialog a:has-text("Ver ficha completa")');
   await page.waitForURL(/#\/interesado\//);
   await page.waitForSelector('#app a.volver[href="#/interesados"]');
   // Una vez que se le escribio, deja de aparecer para contactar hoy
   await enMenu('Panel');
-  await page.click('#agenda .agenda-fila:has-text("Carlos Pérez") a.btn-wa');
+  await enPanel('Carlos Pérez').click();
+  await page.click('dialog .flot-item:has-text("Corolla") a:has-text("Escribir por WhatsApp")');
+  await page.waitForSelector('dialog .flot-anotado:has-text("contá cómo quedó")');
   await guardado();
   await page.reload();
   await page.waitForSelector('#agenda');
-  assert.equal(await page.locator('#agenda .agenda-fila:has-text("Carlos Pérez")').count(), 0, 'ya contactado: sale del panel');
+  assert.equal(await enPanel('Carlos Pérez').count(), 0, 'ya contactado: sale del panel');
   await page.click('.stats a[href="#/ventas/activas"]');
   await page.waitForSelector('#lista');
   assert.equal(await page.inputValue('#estado'), 'activas', 'el resumen abre las ventas en curso');
@@ -821,6 +829,9 @@ async function correr(viewport) {
   const waProv = await page.getAttribute('#ops a:has-text("WhatsApp al proveedor")', 'href');
   assert.match(decodeURIComponent(waProv), /^https:\/\/wa\.me\/5491144445555\?text=.*Peugeot 208.*Sigue disponible/s);
   await page.selectOption('#ops [data-op=estado]', 'contactado');
+  // Al marcar que se contactó se abre la ventana; "Ahora no" deja solo el estado
+  await page.waitForSelector('dialog h2:has-text("¿Cómo quedó con Marta Ruiz?")');
+  await page.click('dialog button:has-text("Ahora no")');
   await guardado();
   // Los autos con más interesados van arriba, aunque se hayan cargado antes
   const ordenAutos = () => page.locator('.tabla-prov .auto-nombre').allTextContents();
@@ -943,15 +954,16 @@ Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automátic
   await page.fill('#contactos li [data-nota]', 'Le pareció cara');
   await page.waitForFunction(id => JSON.parse(localStorage.getItem('engel-demo-db')).contactos.find(c => c.interesado_id === id)?.nota === 'Le pareció cara', lucia.id);
   await page.click('#nuevo-contacto');
-  await page.selectOption('dialog select[name=medio]', 'visita');
-  await page.fill('dialog textarea[name=nota]', 'Vino a verla, lo piensa');
-  await page.selectOption('dialog select[name=proximo]', '7');
-  await page.click('dialog button[value=ok]');
+  await page.click('dialog .cq-medio summary');
+  await page.selectOption('#cq-medio', 'visita');
+  await page.fill('#cq-nota', 'Vino a verla, lo piensa');
+  await page.click('dialog [data-dias="7"]');
+  await page.click('dialog button:has-text("Guardar")');
   await page.waitForFunction(() => document.querySelectorAll('#contactos li').length === 2);
   assert.match(await page.textContent('#contactos li >> nth=0'), /Visita al salón/, 'lo más nuevo arriba');
   await guardado();
   d = await leerDb();
-  assert.equal(d.interesados.find(i => i.id === lucia.id).proximo_contacto, iso(enDias(7)));
+  assert.ok([d.interesados.find(i => i.id === lucia.id), ...d.oportunidades.filter(o => o.comprador_id === lucia.id)].some(x => x.proximo_contacto === iso(enDias(7))));
   assert.equal(d.interesados.find(i => i.id === lucia.id).estado, 'contactado', 'al contactarlo deja de ser nuevo');
 
   paso = 'descartar cliente';
@@ -1016,23 +1028,33 @@ Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automátic
   await page.goto(`${BASE}/index.html?demo#/equipo`);
   await page.waitForSelector('.act-persona:has-text("Juan Vendedor")');
   const textoEquipo = await page.textContent('.act-persona');
-  assert.match(textoEquipo, /No hay actividad en este período/);
-  assert.match(textoEquipo, /Lo que tiene para hacer \(1 para hoy\)\s*Del \d\d\/\d\d\/\d{4}\s*Contactar a Cliente de Juan/);
-  assert.doesNotMatch(textoEquipo, /hizo su trabajo|atrasad|supervis/i, 'sin lenguaje de control');
+  assert.match(textoEquipo, /1 para hacer · 0 hechos/);
+  assert.match(textoEquipo, /Preguntarle a Cliente de Juan si sigue buscando/);
+  assert.doesNotMatch(textoEquipo, /hizo su trabajo|supervis/i, 'sin lenguaje de control');
+  assert.equal(await page.locator('.tabla-equipo').count(), 0, 'sin números por vendedor');
+  // Vista previa: lo mismo que ve Juan, pero solo para mirar
+  await page.click('.eq-item:has-text("Cliente de Juan")');
+  await page.waitForSelector('dialog .flot-solo:has-text("Cliente de Juan Vendedor · Vista previa")');
+  assert.deepEqual((await page.locator('dialog button:not(.flot-x)').allTextContents()), ['Cerrar']);
+  assert.equal(await page.locator('dialog a, dialog input, dialog textarea, dialog select').count(), 0, 'no se puede hacer nada');
+  await page.click('dialog button:has-text("Cerrar")');
   // Juan anota un contacto: llega el aviso y aparece en "Lo que hizo"
   await page.evaluate(async () => {
     const datos = await import('/js/datos.js');
     datos.guardar('contactos', { id: crypto.randomUUID(), interesado_id: '00000000-0000-4000-8000-0000000000c1', fecha: new Date().toLocaleDateString('sv-SE'),
       medio: 'llamada', sobre: '', nota: 'Pasa el lunes', creado_por: '00000000-0000-4000-8000-0000000000b2', creado: new Date().toISOString() });
+    datos.guardar('interesados', { id: '00000000-0000-4000-8000-0000000000c1', proximo_contacto: null });
   });
   await page.waitForSelector('.aviso:has-text("Juan Vendedor contactó a Cliente de Juan (Llamada)")');
-  await page.waitForSelector('.act-persona .act-evento:has-text("Contactó a Cliente de Juan por Llamada"):has-text("Pasa el lunes")');
-  assert.match(await page.textContent('.act-persona .act-dia h4'), /^Hoy$/);
-  assert.deepEqual((await page.locator('.tabla-equipo tr:has-text("Juan Vendedor") td').allTextContents()).map(t => t.trim()), ['Juan Vendedor', '1', '0', '0', '0']);
-  // Tocar a una persona en el resumen muestra solo a esa persona
-  await page.click('.tabla-equipo tr:has-text("Juan Vendedor")');
-  await page.waitForSelector('.tabla-equipo tr.elegida');
-  assert.equal(await page.inputValue('#eq-quien'), '00000000-0000-4000-8000-0000000000b2');
+  await page.waitForSelector('.act-persona .eq-item.hecho:has-text("Contactó a Cliente de Juan"):has-text("Pasa el lunes")');
+  assert.match(await page.textContent('.act-resumen'), /0 para hacer · 1 hecho$/, 'al contactarlo pasa de pendiente a hecho');
+  // Día por día
+  assert.match(await page.textContent('.eq-dia b'), /^Hoy, /);
+  await page.click('.eq-dia button:has-text("Ayer")');
+  await page.waitForFunction(() => document.querySelector('.eq-dia b').textContent.startsWith('Ayer, '));
+  assert.equal(await page.locator('.eq-item.hecho:has-text("Pasa el lunes")').count(), 0, 'cada día muestra lo suyo');
+  await page.click('.eq-dia button:has-text("Hoy")');
+  await page.waitForSelector('.eq-item.hecho:has-text("Pasa el lunes")');
 
   paso = 'responsable del auto';
   const nuevoId = n => `00000000-0000-4000-8000-0000000000${n}`;
@@ -1083,7 +1105,83 @@ Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automátic
   await page.waitForSelector('#subtitulo:has-text("Responsable: Juan Vendedor")');
   await guardado();
   await enMenu('Panel');
-  await page.waitForSelector('.agenda-fila:has-text("Cliente Nissan") .agenda-resp:has-text("Responsable del auto: Juan Vendedor")', { state: 'attached' });
+  await enPanel('Cliente Nissan').click();
+  await page.waitForSelector('dialog .flot-item:has-text("Murano") .op-responsable:has-text("Juan Vendedor")');
+
+  paso = '¿cómo quedó?';
+  const idNissan = nuevoId('d2');
+  const opsNissan = async () => Object.fromEntries((await leerDb()).oportunidades.filter(o => o.comprador_id === idNissan).map(o => [o.vehiculo_id.slice(-2), `${o.estado} ${o.proximo_contacto || ''}`.trim()]));
+  const datoNissan = async () => (await leerDb()).interesados.find(i => i.id === idNissan);
+  const charlas = async () => (await leerDb()).contactos.filter(c => c.interesado_id === idNissan);
+  const guardarCharla = async () => { await page.click('dialog button:has-text("Guardar")'); await page.waitForSelector('dialog', { state: 'detached' }); await guardado(); };
+  await page.click('dialog .flot-item:has-text("Kicks") button:has-text("Ya lo contacté")');
+  await page.waitForSelector('dialog h2:has-text("¿Cómo quedó con Cliente Nissan?")');
+  assert.equal(await page.locator('.cq-auto').count(), 3);
+  assert.equal(await page.isChecked('.cq-auto:has-text("Kicks") input'), true, 'queda tildado el auto por el que se habló');
+  assert.match(await page.textContent('.cq-auto:has-text("Murano")'), /Se elimina/);
+  await sinScroll('ventana cómo quedó');
+  await page.uncheck('.cq-auto:has-text("Kicks") input');
+  await page.click('dialog button:has-text("Guardar")');
+  await page.waitForSelector('.cq-error:has-text("Tildá con qué auto seguimos")');
+  // Se puede seguir con varios
+  await page.check('.cq-auto:has-text("Kicks") input');
+  await page.check('.cq-auto:has-text("Murano") input');
+  await page.fill('#cq-nota', 'Le gustaron los dos');
+  await page.click('dialog [data-dias="2"]'); // estaba elegido: se saca
+  await page.waitForSelector('.cq-cuando:has-text("Sin fecha")');
+  await page.click('dialog [data-dias="2"]');
+  await guardarCharla();
+  assert.deepEqual(await opsNissan(), { d1: `contactado ${iso(enDias(2))}`, d3: `contactado ${iso(enDias(2))}`, d4: 'descartada' }, 'siguen los dos, con la fecha, y el otro se elimina');
+  assert.deepEqual((await charlas()).map(c => c.nota), ['Le gustaron los dos'], 'una sola charla por los dos autos');
+  await page.waitForSelector('#agenda .cliente[data-cuando=futuro]:has-text("Cliente Nissan")'); // pasa a los próximos días
+  await page.click('.aviso-boton:has-text("Deshacer")');
+  await page.waitForSelector('#agenda .cliente[data-cuando=hoy]:has-text("Cliente Nissan")');
+  await guardado();
+  assert.equal((await charlas()).length, 0, 'deshacer saca también la charla');
+  // Seguir con uno solo elimina el otro
+  await enPanel('Cliente Nissan').click();
+  await page.click('dialog .flot-item:has-text("Kicks") button:has-text("Ya lo contacté")');
+  await guardarCharla();
+  assert.deepEqual(await opsNissan(), { d1: `contactado ${iso(enDias(2))}`, d3: 'descartada', d4: 'descartada' });
+  // No contestó: no se elimina nada
+  await page.goto(`${BASE}/index.html?demo#/interesado/${idNissan}`);
+  await page.click('#nuevo-contacto');
+  await page.click('dialog [data-que=nada]');
+  await page.click('dialog [data-dias="1"]');
+  await guardarCharla();
+  assert.equal((await opsNissan()).d1, `contactado ${iso(enDias(1))}`);
+  // Le sigo buscando: se van los autos, el cliente queda en Interesados con fecha
+  await page.click('#nuevo-contacto');
+  await page.click('dialog [data-que=busco]');
+  await page.waitForSelector('.cq-nota:has-text("Cliente Nissan sigue en Interesados")');
+  await page.fill('#cq-nota', 'Quiere algo más grande');
+  await guardarCharla();
+  assert.deepEqual(await opsNissan(), { d1: 'descartada', d3: 'descartada', d4: 'descartada' });
+  assert.equal((await datoNissan()).descartado ?? null, null, 'el cliente no se borra');
+  assert.equal((await datoNissan()).proximo_contacto, iso(enDias(7)));
+  await page.waitForSelector('#coinciden .oportunidad', { state: 'detached' });
+  // Sin autos: igual se anota la charla, la fecha y (si quiere) lo que cambió
+  await page.click('#nuevo-contacto');
+  await page.waitForSelector('dialog .flot-bajada:has-text("sin autos por ahora")');
+  assert.deepEqual((await page.locator('dialog [data-que]').allTextContents()).map(t => t.replace(/(Le avisamos|Probás|Compró).*/, '')), ['Sigue buscando', 'No contestó', 'Ya no busca']);
+  await page.fill('#cq-nota', 'Ahora mira pickups');
+  await page.click('dialog [data-dias=otra]');
+  await page.fill('dialog [data-otra] .fecha-texto', ddmm(enDias(20)));
+  await page.keyboard.press('Tab');
+  await page.fill('.cq-busca [data-c=b_modelo]', 'Frontier');
+  await guardarCharla();
+  assert.equal((await datoNissan()).proximo_contacto, iso(enDias(20)));
+  assert.equal((await datoNissan()).b_modelo, 'Frontier');
+  assert.equal(await page.inputValue('#f-busca [data-c=b_modelo]'), 'Frontier', 'la ficha muestra el cambio');
+  assert.ok((await charlas()).some(c => c.nota === 'Ahora mira pickups'));
+  // Ya no busca: sale de Interesados y queda el historial
+  await page.click('#nuevo-contacto');
+  await page.click('dialog [data-que=fin]');
+  assert.equal(await page.locator('dialog .cq-plazos').isVisible(), false, 'no pide fecha');
+  await page.fill('#cq-nota', 'Compró en otro lado');
+  await guardarCharla();
+  assert.ok((await datoNissan()).descartado);
+  assert.ok((await charlas()).some(c => c.nota === 'Compró en otro lado'));
 
   paso = 'mi cuenta: seguridad';
   await page.goto(`${BASE}/index.html?demo#/cuenta`);
