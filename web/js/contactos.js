@@ -12,6 +12,7 @@ export function contactosDe(interesadoId) {
     .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || String(b.creado || '').localeCompare(String(a.creado || '')));
 }
 export const ultimoContacto = interesadoId => contactosDe(interesadoId).find(c => c.medio !== 'descarte') || null;
+export const NO_CONTESTO = 'No contestó';
 // Una charla puede ser por varios autos: los temas quedan unidos en "sobre"
 const UNION = ' + ';
 export const unirTemas = temas => [...new Set(temas.filter(Boolean))].join(UNION);

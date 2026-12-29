@@ -1080,6 +1080,23 @@ Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automátic
   assert.equal(await page.locator('.eq-item.hecho:has-text("Pasa el lunes")').count(), 0, 'cada día muestra lo suyo');
   await page.click('.eq-dia button:has-text("Hoy")');
   await page.waitForSelector('.eq-item.hecho:has-text("Pasa el lunes")');
+  // Mapa: persona, cliente y lo que hizo con él; las coincidencias no se dibujan
+  await page.click('.eq-vista button:has-text("Mapa")');
+  const rama = page.locator('.mapa-ramas li:has-text("Cliente de Juan")');
+  await rama.waitFor();
+  assert.equal(await rama.getAttribute('class'), 'hecho');
+  assert.match(await rama.textContent(), /^\s*Cliente de Juan[\s\S]*Llamada[\s\S]*Pasa el lunes/, 'primero el nombre y después lo que hizo');
+  assert.equal(await page.locator('.eq-item').count(), 0);
+  await sinScroll('mapa de Equipo');
+  await rama.locator('.mapa-cliente').click();
+  await page.waitForSelector('dialog .flot-solo:has-text("Vista previa")');
+  await page.click('dialog button:has-text("Cerrar")');
+  await page.click('.eq-dia button:has-text("Mañana")');
+  await page.waitForSelector('.mapa .eq-vacio:has-text("Sin clientes para ese día")');
+  await page.click('.eq-dia button:has-text("Hoy")');
+  await rama.waitFor();
+  await page.click('.eq-vista button:has-text("Lista")');
+  await page.waitForSelector('.eq-item.hecho:has-text("Pasa el lunes")');
 
   paso = 'responsable del auto';
   const nuevoId = n => `00000000-0000-4000-8000-0000000000${n}`;
@@ -1172,9 +1189,11 @@ Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automátic
   await page.goto(`${BASE}/index.html?demo#/interesado/${idNissan}`);
   await page.click('#nuevo-contacto');
   await page.click('dialog [data-que=nada]');
+  await page.fill('#cq-nota', 'Le dejé un mensaje');
   await page.click('dialog [data-dias="1"]');
   await guardarCharla();
   assert.equal((await opsNissan()).d1, `contactado ${iso(enDias(1))}`);
+  assert.ok((await charlas()).some(c => c.nota === 'No contestó. Le dejé un mensaje'));
   // Le sigo buscando: se van los autos, el cliente queda en Interesados con fecha
   await page.click('#nuevo-contacto');
   await page.click('dialog [data-que=busco]');

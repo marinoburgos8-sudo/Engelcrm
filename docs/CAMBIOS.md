@@ -40,7 +40,7 @@ el modo oscuro ni lo que pasa al guardar: eso lo cubren `tests/recorrido.mjs` y 
 | Control (solo administradores) | Si cada vendedor vio y atendió sus oportunidades | `control-oportunidades.js` |
 | **Interesados** | Lista de clientes que compran o venden, con la fecha para contactar | `interesados.js` |
 | Ficha del cliente | 1° autos que coinciden, 2° historial, 3° datos, 4° qué busca | `interesado.js` |
-| **Equipo** | Día por día, qué tiene para hacer y qué hizo cada persona | `equipo.js` |
+| **Equipo** | Día por día, qué tiene para hacer y qué hizo cada persona, como lista o como mapa | `equipo.js` |
 | **Infracciones** | Multas por dominio y municipio; lectura de PDF | `infracciones.js` |
 | **Catálogo** | Qué está publicado y dónde | `catalogo.js` |
 | **Historial** | Quién cambió qué y cuándo | `historial.js` |
@@ -104,6 +104,7 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 **Equipo**
 - Se llama Equipo, no "supervisión". Muestra qué hizo y qué tiene que hacer cada uno, sin tono de control.
 - Sin rankings ni métricas para comparar vendedores.
+- El mapa es un agregado: la lista no se saca. En el mapa no se dibujan las coincidencias; se ven al tocar el cliente.
 - Al tocar un cliente se abre una vista previa **solo para mirar**: sin WhatsApp, sin "Ya lo contacté" y sin acceso a la ficha.
 
 **Proveedores**
@@ -121,6 +122,16 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 ## 5. Registro de pedidos y cambios
 
 Lo más nuevo arriba. En cada uno: qué se pidió, qué cambió y qué pantallas toca.
+
+### 29/12/2026 — Mapa en Equipo
+- **Pedido:** agregar en Equipo un mapa conceptual: qué debe hacer cada persona, y que cada flecha diga lo que hizo con cada
+  cliente. Las coincidencias, ocultas. Después: primero el nombre del cliente y después lo que hizo, en qué quedó y si eligió
+  un auto para avanzar. Se **agrega**: lo que ya está no se reemplaza.
+- **Cambio:** en Equipo, botones "Lista" (lo de siempre, se abre así) y "Mapa". El orden es persona → cliente → qué hizo
+  con él, en qué quedó, con qué auto siguen y cuándo vuelve a hablarle; punteada si falta contactarlo. Se ven hasta 12 clientes por persona y el resto con un botón. Cada uno elige la
+  vista y queda recordada en ese navegador. No cambió la base de datos.
+- **Pantallas previstas:** Equipo.
+- **Auditoría:** cambió solo Equipo (los dos botones nuevos); las otras 27 quedaron iguales.
 
 ### 29/12/2026 — Orden del Panel
 - **Pedido:** que el Panel tenga un orden lógico: los 4 recuadros no van debajo de los clientes, y "Para hacer" no tiene que ser

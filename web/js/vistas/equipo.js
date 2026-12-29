@@ -1,14 +1,19 @@
 // Equipo: dia por dia, lo que tiene para hacer cada persona y lo que ya hizo.
+// Se puede mirar como lista o como mapa (persona -> cliente -> que hizo con el y en que quedo).
 // Al tocar un cliente se ve lo mismo que ve quien lo atiende, solo para mirar.
 import { seguidosPor, hechoPor, paraHacer, nombreMiembro } from '../equipo.js';
-import { etiquetaHTML, esOferente, textoBusqueda, textoOferta } from '../negocio.js';
-import { fechasDeContacto } from '../agenda.js';
+import { etiquetaHTML, esOferente, textoBusqueda, textoOferta, nombreVehiculo, autoDeOportunidad } from '../negocio.js';
+import { ultimoContacto, NO_CONTESTO } from '../contactos.js';
+import { fechasDeContacto, coincidenciasDe, queBusca } from '../agenda.js';
 import { verCliente } from '../seguimiento.js';
 import { redibujarSiLibre } from '../componentes.js';
 import { esc, fmtFecha, hoy, sumarDias, diasHasta, DIAS_SEMANA, diaSemana } from '../util.js';
 import { app } from '../estado-app.js';
 
-const filtro = { dia: null, quien: 'todos' }; // dia null = hoy
+const VISTA = 'engel-equipo-vista'; // lista o mapa: se recuerda en este navegador
+const vistaGuardada = () => { try { return localStorage.getItem(VISTA) === 'mapa' ? 'mapa' : 'lista'; } catch { return 'lista'; } };
+const filtro = { dia: null, quien: 'todos', vista: vistaGuardada() }; // dia null = hoy
+const enteros = new Set(); // personas con el mapa completo ("Mostrar todos")
 const iniciales = n => n.split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0].toUpperCase()).join('');
 const corta = f => fmtFecha(f).slice(0, 5);
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
@@ -75,6 +80,73 @@ function persona(m, dia, fechas) {
   </section>`;
 }
 
+// ---------------------------------------------------------------------
+// Mapa: persona -> cliente -> que hizo con el, en que quedo, con que auto siguen y cuando vuelve a hablarle.
+// Las coincidencias no se dibujan (serian miles): se ven al tocar el cliente.
+// ---------------------------------------------------------------------
+const POR_PERSONA = 12;
+
+function ramasDe(hechos, falta) {
+  const ramas = new Map();
+  const rama = c => { if (!ramas.has(c.id)) ramas.set(c.id, { cliente: c, pendiente: null, eventos: [] }); return ramas.get(c.id); };
+  for (const f of falta) rama(f.persona).pendiente = f;
+  for (const e of hechos) if (e.cliente) rama(e.cliente).eventos.unshift(e); // en el orden en que paso
+  return [...ramas.values()];
+}
+
+// Con que se decidio avanzar (autos, o compradores si el cliente vende). Si en la ultima charla no contesto, con nada.
+function siguenCon(i) {
+  if (ultimoContacto(i.id)?.nota?.startsWith(NO_CONTESTO)) return '';
+  const ops = coincidenciasDe(i.id).filter(op => op.estado !== 'nueva');
+  const nombres = [...new Set(ops.map(op => (op.oferente?.id === i.id ? op.comprador.nombre || 'Sin nombre' : nombreVehiculo(autoDeOportunidad(op)))))];
+  return nombres.length > 3 ? `${nombres.slice(0, 2).join(', ')} y ${nombres.length - 2} más` : nombres.join(', ');
+}
+
+// Lo que paso con el cliente ese dia, en orden; si falta contactarlo, tambien lo dice
+function resultado({ cliente, pendiente, eventos }, dia, fechas) {
+  const charlo = eventos.some(e => e.tipo === 'contacto');
+  // Lo que se decidio se muestra en el dia de la ultima charla, no en los anteriores
+  const siguen = charlo && ultimoContacto(cliente.id)?.fecha === dia ? siguenCon(cliente) : '';
+  const vuelve = fechas.get(cliente.id);
+  const lineas = eventos.map(e => {
+    const que = e.tipo === 'cliente' ? 'Lo cargó' : e.tipo === 'descarte' ? 'Ya no sigue' : esc(e.medio);
+    const tema = e.tipo === 'contacto' && e.sobre && !siguen ? `<small>${esc(e.sobre)}</small>` : '';
+    return `<p><b>${que}</b>${e.hora ? ` · ${esc(e.hora)}` : ''}${e.nota ? `<i>“${esc(e.nota)}”</i>` : ''}${tema}</p>`;
+  });
+  if (siguen) lineas.push(`<p class="mapa-siguen">Siguen con <b>${esc(siguen)}</b></p>`);
+  if (charlo && vuelve && vuelve > hoy()) lineas.push(`<p>Vuelve a hablarle el <b>${corta(vuelve)}</b></p>`);
+  if (pendiente) {
+    const d = diasHasta(pendiente.fecha);
+    lineas.push(`<p class="mapa-falta"><b>${diasHasta(dia) < 0 ? 'Quedó sin contactar' : 'Falta contactarlo'}</b>${d < 0 && diasHasta(dia) === 0 ? ` · era el ${corta(pendiente.fecha)}` : ''}</p>`);
+  }
+  return `<div class="mapa-paso">${lineas.join('')}</div>`;
+}
+
+function mapaPersona(m, dia, fechas) {
+  const hechos = hechoPor(m.user_id, dia);
+  const falta = paraHacer(m.user_id, dia);
+  const ramas = ramasDe(hechos, falta);
+  const visibles = enteros.has(m.user_id) ? ramas : ramas.slice(0, POR_PERSONA);
+  const otras = hechos.filter(e => !e.cliente && ['auto', 'autos', 'venta'].includes(e.tipo)).length;
+  const nombre = nombreMiembro(m.user_id);
+  const d = diasHasta(dia);
+  const cliente = i => {
+    const n = coincidenciasDe(i.id).length;
+    const que = esOferente(i) ? plural(n, 'comprador', 'compradores') : plural(n, 'auto', 'autos');
+    return `<button type="button" class="mapa-cliente" data-cliente="${esc(i.id)}" title="Ver el cliente y sus coincidencias">
+      <b>${esc(i.nombre || 'Sin nombre')}</b><small>${esc(queBusca(i))}</small>
+      <small class="${n ? 'mapa-pie' : ''}">${n ? `Ver ${que}` : 'Sin coincidencias por ahora'}</small></button>`;
+  };
+  return `<section class="tarjeta act-persona mapa" data-persona="${esc(m.user_id)}">
+    <div class="mapa-persona"><span class="act-avatar">${esc(iniciales(nombre) || '?')}</span><h2>${esc(nombre)}</h2>
+      <span class="act-resumen">${falta.length} ${d < 0 ? 'sin hacer' : 'para hacer'}${d <= 0 ? ` · ${plural(hechos.length, 'hecho', 'hechos')}` : ''}</span></div>
+    ${ramas.length ? `<ul class="mapa-ramas">${visibles.map(r => `<li class="${r.pendiente ? (r.pendiente.fecha < hoy() ? 'falta vencido' : 'falta') : 'hecho'}">${cliente(r.cliente)}<span class="mapa-flecha" aria-hidden="true"></span>${resultado(r, dia, fechas)}</li>`).join('')}</ul>`
+      : `<p class="eq-vacio">${d < 0 ? 'No hay clientes anotados ese día.' : `Sin clientes para ${d === 0 ? 'hoy' : 'ese día'}.`}</p>`}
+    ${ramas.length > visibles.length || otras ? `<p class="mapa-mas">${ramas.length > visibles.length ? `<button type="button" class="btn btn-chico" data-todos="${esc(m.user_id)}">Mostrar ${ramas.length - visibles.length} clientes más</button>` : ''}
+      ${otras ? `<small>Además cargó autos o ventas: se ven en Lista.</small>` : ''}</p>` : ''}
+  </section>`;
+}
+
 export default function vistaEquipo(cont) {
   const dibujar = () => {
     const gente = seguidosPor(app.usuario.userId);
@@ -92,16 +164,31 @@ export default function vistaEquipo(cont) {
           <button class="btn btn-chico" data-mover="1">${esc(nombreDia(sumarDias(dia, 1), false))} ›</button>
           ${Math.abs(diasHasta(dia)) > 1 ? '<button class="btn btn-chico" data-mover="0">Ir a hoy</button>' : ''}
         </div>
+        <div class="eq-derecha">
+        <div class="eq-vista" role="group" aria-label="Cómo verlo">${[['lista', 'Lista'], ['mapa', 'Mapa']].map(([k, t]) =>
+      `<button type="button" data-vista="${k}" aria-pressed="${filtro.vista === k}">${t}</button>`).join('')}</div>
         ${gente.length > 1 ? `<select id="eq-quien" aria-label="Persona"><option value="todos">Todas las personas</option>
           ${gente.map(m => `<option value="${esc(m.user_id)}" ${m.user_id === filtro.quien ? 'selected' : ''}>${esc(nombreMiembro(m.user_id))}</option>`).join('')}</select>` : ''}
+        </div>
       </div>
-      ${visibles.map(m => persona(m, dia, fechas)).join('')}`
+      ${filtro.vista === 'mapa' ? `<p class="mapa-leyenda"><span class="hecho">Lo que hizo</span><span class="falta">Lo que falta</span></p>` : ''}
+      ${visibles.map(m => (filtro.vista === 'mapa' ? mapaPersona : persona)(m, dia, fechas)).join('')}`
     : '<p class="vacio">Todavía no hay otras personas activas en el CRM.</p>'}`;
     cont.querySelector('#eq-quien')?.addEventListener('change', e => { filtro.quien = e.target.value; dibujar(); });
     for (const el of cont.children) {
       el.addEventListener('click', e => {
         const c = e.target.closest('[data-cliente]');
         if (c) { verCliente(c.dataset.cliente, { soloMirar: true }); return; }
+        const vista = e.target.closest('[data-vista]');
+        if (vista) {
+          filtro.vista = vista.dataset.vista;
+          try { localStorage.setItem(VISTA, filtro.vista); } catch { /* sin almacenamiento */ }
+          dibujar();
+          cont.querySelector(`[data-vista=${filtro.vista}]`)?.focus();
+          return;
+        }
+        const todos = e.target.closest('[data-todos]');
+        if (todos) { enteros.add(todos.dataset.todos); dibujar(); return; }
         const mover = e.target.closest('[data-mover]');
         if (!mover) return;
         const nuevo = Number(mover.dataset.mover) ? sumarDias(dia, Number(mover.dataset.mover)) : hoy();

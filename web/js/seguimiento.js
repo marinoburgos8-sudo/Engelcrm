@@ -8,7 +8,7 @@ import {
   esOferente, nombreVehiculo,
 } from './negocio.js';
 import { coincidenciasDe, queBusca, situacion, sobreDe, yaHablaron, cuandoContactar } from './agenda.js';
-import { registrarContacto, descartarInteresado, ultimoContacto, contactosDe, opsDe, unirTemas, temasDe, yaContactadoPor, MEDIOS } from './contactos.js';
+import { registrarContacto, descartarInteresado, ultimoContacto, contactosDe, opsDe, unirTemas, temasDe, yaContactadoPor, MEDIOS, NO_CONTESTO } from './contactos.js';
 import { mensajesDe, responsableHTML, rolDelAuto, datosDelAuto } from './oportunidad-ui.js';
 import { campoHTML, camposHTML, leerValor } from './componentes.js';
 import { marcaCanonica, marcasSugeridas } from './marcas.js';
@@ -255,7 +255,8 @@ function guardarComoQuedo(i, { deProveedor, que, ops, seguimos, cambios, volver,
   else {
     const hablado = que === 'sigue' ? seguimos : que === 'nada' ? ops : [];
     const temas = hablado.length ? hablado.map(op => sobreDe(op, op.oferente?.id === id)) : [temaBusqueda(i)];
-    const texto = nota || (que === 'nada' ? 'No contestó' : '');
+    // "No contestó" queda siempre escrito: asi se distingue de una charla en la que se eligio con que auto seguir
+    const texto = que === 'nada' && !nota.toLowerCase().startsWith(NO_CONTESTO.toLowerCase()) ? [NO_CONTESTO, nota].filter(Boolean).join('. ') : nota;
     if (previa) guardar('contactos', { id: previa.id, nota: texto, medio, fecha: dia, sobre: unirTemas([...temasDe(previa), ...temas]) });
     else nuevo = registrarContacto({ interesadoId: id, medio, nota: texto, fecha: dia, sobre: unirTemas(temas) });
     // Un auto de un particular: si con la otra persona todavia no se hablo, la combinacion sigue nueva para ella
