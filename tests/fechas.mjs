@@ -26,6 +26,14 @@ assert.equal(u.diaSemana('2026-12-16'), 3, 'miércoles');
 assert.match(u.fechaLarga('2027-01-03', false), /^domingo 3 de enero de 2027$/);
 assert.equal(u.leerFecha('29/2/2028'), '2028-02-29');
 assert.equal(u.leerFecha('29/2/2027'), undefined);
+// Proximo dia habil: sin sabados, domingos ni feriados nacionales
+assert.equal(u.proximoHabil('2026-12-29'), '2026-12-30');
+assert.equal(u.proximoHabil('2026-12-31'), '2027-01-04', '1 de enero y fin de semana');
+assert.equal(u.proximoHabil('2027-02-05'), '2027-02-10', 'carnaval');
+assert.equal(u.proximoHabil('2027-03-23'), '2027-03-25', '24 de marzo');
+assert.equal(u.proximoHabil('2027-03-25'), '2027-03-29', 'viernes santo');
+assert.equal(u.proximoHabil('2027-08-13'), '2027-08-17', '17 de agosto (martes) pasa al lunes 16');
+assert.equal(u.esHabil('2026-10-12'), false);
 // "Hoy" es el de Argentina
 const ar = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date());
 assert.equal(u.hoy(), ar);

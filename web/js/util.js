@@ -64,6 +64,30 @@ export function diasHasta(iso) {
 }
 // 0 = domingo ... 6 = sabado
 export const diaSemana = iso => new Date(enUTC(iso)).getUTCDay();
+// Feriados nacionales (Ley 27.399): los fijos, los que dependen de la Pascua y los trasladables, que si caen
+// martes o miercoles pasan al lunes anterior y si caen jueves o viernes al lunes siguiente. Sin dias puente.
+const FIJOS = ['01-01', '03-24', '04-02', '05-01', '05-25', '06-20', '07-09', '12-08', '12-25'];
+const TRASLADABLES = ['06-17', '08-17', '10-12', '11-20'];
+const feriadosDe = new Map();
+function feriados(anio) {
+  if (!feriadosDe.has(anio)) {
+    const a = anio % 19; const b = Math.floor(anio / 100); const c = anio % 100;
+    const h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+    const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - (c % 4)) % 7;
+    const n = h + l - 7 * Math.floor((a + 11 * h + 22 * l) / 451) + 114;
+    const pascua = `${anio}-${String(Math.floor(n / 31)).padStart(2, '0')}-${String((n % 31) + 1).padStart(2, '0')}`;
+    feriadosDe.set(anio, new Set([...FIJOS.map(d => `${anio}-${d}`), ...[-48, -47, -2].map(d => sumarDias(pascua, d)),
+      ...TRASLADABLES.map(d => { const f = `${anio}-${d}`; return sumarDias(f, { 2: -1, 3: -2, 4: 4, 5: 3 }[diaSemana(f)] || 0); })]));
+  }
+  return feriadosDe.get(anio);
+}
+export const esHabil = iso => ![0, 6].includes(diaSemana(iso)) && !feriados(Number(iso.slice(0, 4))).has(iso);
+// El primer dia habil despues de esa fecha
+export function proximoHabil(iso) {
+  let d = sumarDias(iso, 1);
+  while (!esHabil(d)) d = sumarDias(d, 1);
+  return d;
+}
 export function fmtFecha(iso) {
   if (!iso) return '';
   const [a, m, d] = String(iso).slice(0, 10).split('-');

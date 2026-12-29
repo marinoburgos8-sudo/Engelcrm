@@ -82,8 +82,11 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 **Contactos y panel**
 - El Panel va en este orden: los 4 recuadros, un **único** "Para hacer" y, al final, los accesos. No volver a separar los clientes
   de las otras tareas. Si no hay entregas, papeles ni avisos, esa parte no aparece.
-- Lo más cercano en el tiempo va primero. Los grupos (atrasados, hoy…) se abren y se cierran.
-- Quien ya fue contactado, o tiene fecha para más adelante, **no** sigue apareciendo para hoy.
+- Lo más cercano en el tiempo va primero. Al entrar solo está abierto el de hoy; los demás se abren al tocarlos.
+- Quien ya fue contactado, o tiene fecha para más adelante, **no** sigue apareciendo para hoy. Vuelve solo si después de la charla
+  entró otro auto que le sirve.
+- Una coincidencia nueva se programa sola para el **próximo día hábil** (lunes a viernes, sin feriados nacionales), nunca para el
+  mismo día. Al cargar un auto salta un aviso con todos los clientes que coinciden.
 - Cada contacto queda en el historial con su fecha y la nota de cómo terminó.
 - Un cliente descartado desaparece hasta que haya una coincidencia nueva.
 - Una coincidencia descartada **se elimina**: no se ve en ninguna pantalla y no hay filtro ni botón para verla. Solo se puede
@@ -124,6 +127,17 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 ## 5. Registro de pedidos y cambios
 
 Lo más nuevo arriba. En cada uno: qué se pidió, qué cambió y qué pantallas toca.
+
+### 29/12/2026 — El Panel abre solo "Clientes para hoy"
+- **Pedido:** al entrar se abrían todos los grupos; que se abra solo el de hoy y los otros cuando se los toca.
+- **Pantallas previstas:** Panel.
+
+### 29/12/2026 — Aviso al cargar un auto y contacto programado
+- **Pedido:** que no aparezca para contactar hoy alguien recién cargado, o con el que se habló ayer sin que hayan entrado más autos.
+  Al agregar un auto, que salte una notificación con quiénes coincide y se programe solo el contacto para el próximo día hábil.
+  Después aclaró: si no se le puso fecha para volver a contactarlo, no vuelve a aparecer; si se le puso, aparece ese día.
+- **Pantallas previstas:** Panel, Interesados (la fecha programada), Equipo y Control (el texto), y la ventana "¿Cómo quedó?" (botón "Sin fecha").
+- **Auditoría** (junto con el pedido de los grupos): cambiaron Panel, Interesados y Control, las previstas; 25 iguales. No cambió la base de datos.
 
 ### 29/12/2026 — Un solo contacto por cliente
 - **Pedido:** no hay que contactar a alguien por cada una de sus coincidencias: un botón para contactarlo y después los 4 botones

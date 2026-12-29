@@ -1,11 +1,50 @@
 // Le avisa al vendedor cuando aparece una oportunidad nueva para el:
 // contador en el menu, aviso en pantalla y notificacion del navegador.
 import { oportunidades, esMia, autoDeOportunidad, nombreVehiculo, guardarOportunidad, responsableDelAuto } from './negocio.js';
-import { aviso, hoy } from './util.js';
-import { agendaDe } from './agenda.js';
+import { aviso, hoy, fmtFecha, diasHasta, diaSemana, DIAS_SEMANA } from './util.js';
+import { agendaDe, programada } from './agenda.js';
+import { nombreMiembro } from './equipo.js';
 
 export function oportunidadesNuevasDe(userId) {
   return oportunidades().filter(op => op.estado === 'nueva' && esMia(op, userId));
+}
+
+// Al que acaba de cargar el auto (o el cliente) se le avisa con quienes coincide, aunque los atienda otro
+const reciente = x => Date.now() - Date.parse(x.creado) < 600000;
+const cargadoPor = (x, userId) => reciente(x) && (x.creado_por ?? userId) === userId; // recien cargado aca: todavia sin creado_por
+const lista = (nombres, max = 4) => {
+  const n = [...new Set(nombres)];
+  return n.length > max ? `${n.slice(0, max).join(', ')} y ${n.length - max} más` : n.length > 1 ? `${n.slice(0, -1).join(', ')} y ${n.at(-1)}` : n[0];
+};
+function cuandoSera(f) {
+  const d = diasHasta(f);
+  return d === 0 ? 'hoy' : d === 1 ? 'mañana' : `el ${DIAS_SEMANA[diaSemana(f)]} ${fmtFecha(f).slice(0, 5)}`;
+}
+
+// Un solo aviso por auto cargado, con todos los clientes que coinciden (o por cliente cargado, con sus autos)
+function avisosDe(ops, userId) {
+  const grupos = new Map();
+  for (const op of ops) {
+    const auto = op.vehiculo || op.oferente;
+    const porCliente = Date.parse(op.comprador.creado) > Date.parse(auto.creado);
+    const k = porCliente ? op.comprador.id : auto.id;
+    if (!grupos.has(k)) grupos.set(k, { porCliente, ops: [] });
+    grupos.get(k).ops.push(op);
+  }
+  return [...grupos.values()].map(({ porCliente, ops: suyas }) => {
+    const op = suyas[0];
+    const n = suyas.length;
+    const programado = `Quedó programado contactar${n > 1 && !porCliente ? 'los' : 'lo'} ${cuandoSera(programada(op))}.`;
+    if (porCliente) {
+      return { destino: `#/interesado/${op.comprador.id}`,
+        texto: `${op.comprador.nombre || 'El cliente'} coincide con ${n === 1 ? '1 auto' : `${n} autos`}: ${lista(suyas.map(o => nombreVehiculo(autoDeOportunidad(o))))}. ${programado}` };
+    }
+    const resp = responsableDelAuto(op);
+    const cliente = ({ comprador: c }) => `${c.nombre || 'Sin nombre'}${c.vendedor_id && c.vendedor_id !== userId ? ` (lo atiende ${nombreMiembro(c.vendedor_id)})` : ''}`;
+    return { destino: op.vehiculo ? `#/vehiculo/${op.vehiculo.id}/interesados` : `#/interesado/${op.oferente.id}`,
+      texto: `${nombreVehiculo(autoDeOportunidad(op))}${op.oferente ? ` (lo vende ${op.oferente.nombre || 'un particular'})` : ''} coincide con ${n === 1 ? '1 cliente' : `${n} clientes`}: ${lista(suyas.map(cliente))}. ${programado}${
+        resp && resp.id !== userId ? ` Responsable del auto: ${resp.nombre}.` : ''}` };
+  });
 }
 
 export function crearAvisador(userId) {
@@ -30,17 +69,17 @@ export function crearAvisador(userId) {
   return function revisar() {
     setTimeout(registrarAvisos, 0);
     const nuevas = oportunidadesNuevasDe(userId);
-    const sinVer = nuevas.filter(op => !vistas.has(op.clave));
+    const sinVer = oportunidades().filter(op => op.estado === 'nueva' && !vistas.has(op.clave)
+      && (esMia(op, userId) || cargadoPor(op.vehiculo || op.oferente, userId) || cargadoPor(op.comprador, userId)));
     if (primera) avisoDelDia(userId);
     if (sinVer.length) {
       if (!primera) {
-        for (const op of sinVer.slice(0, 3)) {
-          const quien = op.comprador.nombre || 'un cliente';
-          const resp = responsableDelAuto(op);
-          const texto = `Contactá a ${quien}: busca ${nombreVehiculo(autoDeOportunidad(op))}${op.oferente ? ` (lo vende ${op.oferente.nombre || 'un particular'})` : ' (lo tenemos en stock)'}${resp && resp.id !== userId ? `. Responsable del auto: ${resp.nombre}` : ''}`;
-          aviso(`Oportunidad nueva. ${texto}`, 'info', 9000);
-          notificar('Oportunidad nueva', texto, `#/interesado/${op.comprador.id}`);
+        const avisos = avisosDe(sinVer, userId);
+        for (const { texto, destino } of avisos.slice(0, 3)) {
+          aviso(texto, 'info', 15000, { texto: 'Ver', hacer: () => { location.hash = destino; } });
+          notificar('Coincidencia nueva', texto, destino);
         }
+        if (avisos.length > 3) aviso(`Hay ${avisos.length - 3} más con coincidencias.`, 'info', 15000, { texto: 'Ver todas', hacer: () => { location.hash = '#/oportunidades'; } });
       }
       sinVer.forEach(op => vistas.add(op.clave));
       try { localStorage.setItem(clave, JSON.stringify([...vistas].slice(-3000))); } catch { /* sin espacio */ }

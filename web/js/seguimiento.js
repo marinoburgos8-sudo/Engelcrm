@@ -168,7 +168,7 @@ export function comoQuedo(id, { claves = null, que = '', alGuardar = null } = {}
       ${campoHTML({ dia: hoy() }, { c: 'dia', e: '¿Qué día?', tipo: 'date' })}</div></details>
     <div data-solo="sigue busco nada"><p class="cq-titulo">¿Cuándo lo volvemos a contactar?</p>
       <div class="cq-plazos" role="group" aria-label="Cuándo volver a contactarlo">${Object.entries(ops.length ? PLAZOS_CON : PLAZOS_SIN).map(([k, t]) =>
-        `<button type="button" data-dias="${k}">${t}</button>`).join('')}<button type="button" data-dias="otra">Elegir fecha</button></div>
+        `<button type="button" data-dias="${k}">${t}</button>`).join('')}<button type="button" data-dias="otra">Elegir fecha</button><button type="button" data-dias="">Sin fecha</button></div>
       <div data-otra hidden>${campoHTML({ volver: null }, { c: 'volver', e: 'Fecha para volver a contactarlo', tipo: 'date' })}</div>
       <p class="cq-cuando"></p></div>
     <div data-solo="busco" class="cq-busca"><p class="cq-titulo">${vende ? '¿Cambió lo que pide?' : '¿Cambió lo que busca?'} <span>(opcional)</span></p>
@@ -197,7 +197,7 @@ export function comoQuedo(id, { claves = null, que = '', alGuardar = null } = {}
     $d('[data-otra]').hidden = est.dias !== 'otra';
     const f = volver();
     const otro = i.vendedor_id && i.vendedor_id !== app.usuario?.userId ? filas('miembros').find(m => m.user_id === i.vendedor_id) : null;
-    $d('.cq-cuando').textContent = !f ? (est.dias === 'otra' ? 'Elegí el día.' : 'Sin fecha: no te va a aparecer en el Panel para volver a hablarle.')
+    $d('.cq-cuando').textContent = !f ? (est.dias === 'otra' ? 'Elegí el día.' : `No te va a aparecer en el Panel, salvo que entre ${vende ? 'un comprador nuevo' : 'un auto nuevo que le sirva'}.`)
       : `${mayuscula(fechaLarga(f, false))}. ${otro ? `Le va a aparecer ese día a ${otro.nombre || otro.email}` : 'Te va a aparecer ese día en el Panel'}.`;
     const dia = $d('[data-c=dia]').value || hoy();
     $d('.cq-medio summary').innerHTML = `<b>${esc(MEDIOS[$d('#cq-medio').value])}</b>, ${dia === hoy() ? 'hoy' : `el ${esc(fmtFecha(dia))}`} · <span>Cambiar</span>`;

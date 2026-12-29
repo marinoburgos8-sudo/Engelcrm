@@ -53,7 +53,7 @@ export function dibujarControl(cont) {
   const vendedores = filas('miembros').filter(m => m.activo).sort((a, b) => (a.nombre || a.email).localeCompare(b.nombre || b.email));
   cont.innerHTML = `
     <p class="chico">Para cada oportunidad: cuándo se cargó, cuándo el CRM se la mostró al vendedor responsable y cuándo la contactó
-      (cuando dejó de estar en "Nueva"). Lo ideal es que las dos cosas pasen <b>el mismo día</b> que se cargó.</p>
+      (cuando dejó de estar en "Nueva"). Cada una se programa sola para contactar el <b>próximo día hábil</b>.</p>
     <div class="filtros">
       <select id="ctl-periodo" aria-label="Período">
         <option value="7">Cargadas en los últimos 7 días</option>

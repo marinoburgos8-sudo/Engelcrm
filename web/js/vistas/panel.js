@@ -40,7 +40,7 @@ function cuadradito(f) {
   const vende = esOferente(i);
   const n = f.coincidencias;
   const clave = grupo(f.fecha).clave;
-  const cuando = clave === 'vencido' ? `Era el ${fmtFecha(f.fecha).slice(0, 5)}` : clave === 'hoy' ? (f.motivo === 'oportunidad' ? 'Nuevo' : 'Hoy') : cuandoContactar(f.fecha).texto;
+  const cuando = clave === 'vencido' ? `Era el ${fmtFecha(f.fecha).slice(0, 5)}` : cuandoContactar(f.fecha).texto;
   const ultima = f.ultimo ? (f.ultimo.nota ? `“${f.ultimo.nota}”` : `Hablaron el ${fmtFecha(f.ultimo.fecha).slice(0, 5)} por ${MEDIOS[f.ultimo.medio] || f.ultimo.medio}`) : 'Todavía no le habló nadie';
   const dueno = verTodos && i.vendedor_id ? filas('miembros').find(m => m.user_id === i.vendedor_id) : null;
   return `<li><button type="button" class="cliente ${clave}" data-cliente="${esc(i.id)}" data-cuando="${clave}">
@@ -48,51 +48,41 @@ function cuadradito(f) {
     <span class="cliente-busca">${esc(queBusca(i))}</span>
     <span class="cliente-ultima">${esc(ultima)}</span>
     ${dueno ? `<span class="cliente-ultima">Lo atiende ${esc(dueno.nombre || dueno.email)}</span>` : ''}
-    <span class="cliente-pie"><span class="cliente-n ${n ? '' : 'sin'}">${n ? `${n} ${vende ? 'comprador' : 'auto'}${n === 1 ? '' : vende ? 'es' : 's'}` : `Ver si sigue ${vende ? 'vendiendo' : 'buscando'}`}</span>
+    <span class="cliente-pie"><span class="cliente-n ${n ? '' : 'sin'}">${n ? `${n} ${vende ? 'comprador' : 'auto'}${n === 1 ? '' : vende ? 'es' : 's'}${f.nuevas ? ` · ${f.nuevas} nuevo${f.nuevas === 1 ? '' : 's'}` : ''}` : `Ver si sigue ${vende ? 'vendiendo' : 'buscando'}`}</span>
       <span class="cliente-cuando">${esc(cuando)}</span></span>
   </button></li>`;
 }
 
 const POR_GRUPO = 12;
 const expandidos = new Set(); // grupos con "mostrar todos"
-// Que grupos quedan abiertos o cerrados (lo elige cada uno; se recuerda en este navegador)
-function gruposGuardados() {
-  try { return JSON.parse(localStorage.getItem('engel-agenda-grupos')) || {}; } catch { return {}; }
-}
-function guardarGrupo(clave, abierto) {
-  const g = gruposGuardados();
-  g[clave] = abierto;
-  try { localStorage.setItem('engel-agenda-grupos', JSON.stringify(g)); } catch { /* sin almacenamiento */ }
-}
 
-// Lo mas cercano primero, en tres grupos que se abren y se cierran. Si hay muchos atrasados
-// ese grupo arranca cerrado, para que se vea enseguida a quien contactar hoy.
-function listaAgenda(filasAg) {
+// Lo mas cercano primero, en tres grupos. Al entrar solo esta abierto el de hoy (por eso va siempre,
+// aunque no haya nadie); los demas se abren al tocarlos y quedan asi hasta salir del Panel.
+function listaAgenda(filasAg, abiertos) {
   const grupos = [];
   for (const f of filasAg) {
     const g = grupo(f.fecha);
     if (grupos.at(-1)?.clave !== g.clave) grupos.push({ ...g, filas: [] });
     grupos.at(-1).filas.push(f);
   }
-  const guardados = gruposGuardados();
+  if (!grupos.some(g => g.clave === 'hoy')) grupos.splice(grupos[0]?.clave === 'vencido' ? 1 : 0, 0, { ...grupo(hoy()), filas: [] });
   return grupos.map(g => {
-    const abierto = guardados[g.clave] ?? !(g.clave === 'vencido' && g.filas.length > 8);
     const visibles = expandidos.has(g.clave) ? g.filas : g.filas.slice(0, POR_GRUPO);
     const resto = g.filas.length - visibles.length;
-    return `<details class="agenda-bloque ${g.clave}" data-grupo="${g.clave}" ${abierto ? 'open' : ''}>
+    return `<details class="agenda-bloque ${g.clave}" data-grupo="${g.clave}" ${abiertos.has(g.clave) ? 'open' : ''}>
       <summary class="agenda-grupo ${g.clave}"><span class="agenda-flecha" aria-hidden="true"></span>${g.texto}<span class="agenda-cuenta">${g.filas.length}</span></summary>
-      <ul class="clientes">${visibles.map(cuadradito).join('')}</ul>
+      ${visibles.length ? `<ul class="clientes">${visibles.map(cuadradito).join('')}</ul>` : '<p class="chico">No tenés clientes para contactar hoy.</p>'}
       ${resto ? `<button class="btn btn-chico agenda-mas" data-mas="${g.clave}">Mostrar ${resto} más</button>` : ''}
     </details>`;
   }).join('');
 }
 
 // Lo que no es de un cliente (entregas, papeles, avisos de autos vendidos): otro grupo de la misma lista, solo si hay
-function listaTareas(tareas) {
+function listaTareas(tareas, abiertos) {
   if (!tareas.length) return '';
   const visibles = expandidos.has('autos') ? tareas : tareas.slice(0, POR_GRUPO);
   const resto = tareas.length - visibles.length;
-  return `<details class="agenda-bloque autos" data-grupo="autos" ${gruposGuardados().autos ?? true ? 'open' : ''}>
+  return `<details class="agenda-bloque autos" data-grupo="autos" ${abiertos.has('autos') ? 'open' : ''}>
     <summary class="agenda-grupo autos"><span class="agenda-flecha" aria-hidden="true"></span>Entregas y papeles<span class="agenda-cuenta">${tareas.length}</span></summary>
     <ul class="tareas">${visibles.map(t => `<li><a class="tarea" href="${t.href}">
       <span class="etiqueta etiqueta-${TIPOS_TAREA[t.tipo].clase}">${TIPOS_TAREA[t.tipo].texto}</span>
@@ -103,6 +93,7 @@ function listaTareas(tareas) {
 }
 
 export default function panel(cont) {
+  const abiertos = new Set(['hoy']);
   const dibujar = () => {
     const activas = filas('ventas').filter(s => s.estado === 'en_proceso' || s.estado === 'lista');
     const stock = filas('vehiculos').filter(enStockPropio);
@@ -157,7 +148,7 @@ export default function panel(cont) {
               <option value="mios">Clientes míos y sin asignar</option><option value="todos" ${verTodos ? 'selected' : ''}>Clientes de todo el equipo</option></select>` : ''}
           </div>
         </div>
-        ${agenda.length || tareas.length ? `<div class="agenda">${listaAgenda(agenda)}${listaTareas(tareas)}</div>`
+        ${agenda.length || tareas.length ? `<div class="agenda">${listaAgenda(agenda, abiertos)}${listaTareas(tareas, abiertos)}</div>`
           : `<div class="vacio-ok">${icono('ok')}<p><b>Todo al día</b><br><span class="chico">No hay clientes para contactar en los próximos 7 días, ni entregas, papeles o avisos pendientes.</span></p></div>`}
       </section>
 
@@ -184,7 +175,7 @@ export default function panel(cont) {
       if (await copiar(linkCatalogo())) aviso('Link copiado. Pegalo en WhatsApp para mandarlo.');
     };
     cont.querySelector('#agenda')?.addEventListener('toggle', e => {
-      if (e.target.matches('details[data-grupo]')) guardarGrupo(e.target.dataset.grupo, e.target.open);
+      if (e.target.isConnected && e.target.matches('details[data-grupo]')) abiertos[e.target.open ? 'add' : 'delete'](e.target.dataset.grupo);
     }, true);
     cont.querySelector('#agenda')?.addEventListener('click', e => {
       const c = e.target.closest('[data-cliente]');
