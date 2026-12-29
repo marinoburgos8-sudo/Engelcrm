@@ -13,13 +13,10 @@ import { fechasDeContacto, cuandoContactar } from '../agenda.js';
 const filtro = { texto: '', estado: 'activos', tipo: 'todos' };
 
 // Cuantas coincidencias tiene (autos/vendedores para un comprador, compradores para quien vende)
-// (sin contar las combinaciones descartadas)
 export function cantidadCoincidencias(i) {
   if (!interesadoActivo(i)) return 0;
-  const descartadas = new Set(filas('oportunidades').filter(o => o.estado === 'descartada').map(o => o.clave));
-  const claves = esOferente(i) ? (i.vehiculo_id ? [] : compradoresPara(i).map(c => `${c.id}:o:${i.id}`))
-    : [...autosPara(i).map(v => `${i.id}:v:${v.id}`), ...oferentesPara(i).map(o => `${i.id}:o:${o.id}`)];
-  return claves.filter(k => !descartadas.has(k)).length;
+  if (esOferente(i)) return i.vehiculo_id ? 0 : compradoresPara(i).length;
+  return autosPara(i).length + oferentesPara(i).length;
 }
 
 export default function interesados(cont, [estado] = []) {

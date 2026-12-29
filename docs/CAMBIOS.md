@@ -82,7 +82,9 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 - Lo más cercano en el tiempo va primero. Los grupos (atrasados, hoy…) se abren y se cierran.
 - Quien ya fue contactado, o tiene fecha para más adelante, **no** sigue apareciendo para hoy.
 - Cada contacto queda en el historial con su fecha y la nota de cómo terminó.
-- Un cliente o una combinación descartada desaparece hasta que haya una coincidencia nueva.
+- Un cliente descartado desaparece hasta que haya una coincidencia nueva.
+- Una coincidencia descartada **se elimina**: no se ve en ninguna pantalla y no hay filtro ni botón para verla. Solo se puede
+  tocar "Deshacer" en el momento. En la base queda la marca `descartada`, porque si se borrara volvería a aparecer sola.
 - La fecha se pone en cada combinación. El recordatorio general se ofrece solo si no hay coincidencias pendientes.
 
 **Ficha del cliente**
@@ -110,11 +112,21 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 
 Lo más nuevo arriba. En cada uno: qué se pidió, qué cambió y qué pantallas toca.
 
+### 29/12/2026 — Las coincidencias descartadas se eliminan
+- **Pedido:** que las coincidencias descartadas se eliminen directamente, sin filtro para verlas.
+- **Cambio:** al elegir "Descartada" la tarjeta se va en el momento, con "Deshacer" por 8 segundos. Dejan de verse y de contarse
+  en todos lados. Si se vuelve a activar un cliente descartado, vuelven los autos que se habían ido con él.
+- **Pantallas previstas:** Oportunidades, Seguimiento por vendedor, ficha del cliente, ficha del auto (Interesados), contador
+  de interesados en Vehículos y en Proveedores, Oportunidades de Proveedores.
+- **Auditoría:** cambiaron Vehículos (contador), Oportunidades, Seguimiento por vendedor y ficha del cliente. Ninguna no prevista.
+
 ### 29/12/2026 — Ventana al contactar, panel con cuadraditos y Equipo por día · **EN ESPERA**
 - **Pedido:** al marcar que se contactó a alguien y se sigue, que se abra una ventana en el centro para anotar cómo terminó
   la charla y cuándo volver a contactar. En el Panel, un cuadradito por cliente que al tocarlo muestre sus coincidencias.
   Que el administrador vea qué tiene que hacer cada vendedor cada día y qué hizo.
-- **Estado:** se mandaron las ideas en imágenes. Falta que el dueño elija; todavía no se cambió nada.
+- **Agregado:** en la ventana, elegir con qué auto o autos se sigue (los no elegidos se eliminan de ese cliente), o "Le sigo
+  buscando" (ninguno le sirve, pero el cliente sigue activo), o "Ya no busca" (recién ahí sale de Interesados).
+- **Estado:** se mandaron las ideas en imágenes, dos veces. Falta el OK del dueño; todavía no se cambió nada de esto.
 - **Pantallas previstas:** Panel, Equipo, Oportunidades, ficha del cliente y ficha del auto (Interesados).
 
 ### 29/12/2026 — Archivo de cambios y auditoría

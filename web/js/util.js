@@ -176,7 +176,8 @@ export async function copiar(texto) {
 }
 
 // Avisos flotantes
-export function aviso(msg, tipo = 'ok', ms = 3500) {
+// boton: { texto, hacer } para poder deshacer lo que se acaba de tocar
+export function aviso(msg, tipo = 'ok', ms = 3500, boton = null) {
   let cont = document.getElementById('avisos');
   if (!cont) {
     cont = document.createElement('div');
@@ -187,6 +188,11 @@ export function aviso(msg, tipo = 'ok', ms = 3500) {
   el.className = `aviso aviso-${tipo}`;
   el.setAttribute('role', 'status');
   el.textContent = msg;
+  if (boton) {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'aviso-boton', textContent: boton.texto });
+    b.onclick = () => { el.remove(); boton.hacer(); };
+    el.appendChild(b);
+  }
   cont.appendChild(el);
   setTimeout(() => el.remove(), ms);
 }

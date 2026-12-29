@@ -22,7 +22,7 @@ function todas() {
   const ops = oportunidades({ de: 'todas' });
   const ya = new Set(ops.map(o => o.clave));
   for (const f of filas('oportunidades')) {
-    if (ya.has(f.clave)) continue;
+    if (ya.has(f.clave) || f.estado === 'descartada') continue;
     const comprador = porId('interesados', f.comprador_id);
     const vehiculo = f.vehiculo_id ? porId('vehiculos', f.vehiculo_id) : null;
     const oferente = f.oferente_id ? porId('interesados', f.oferente_id) : null;

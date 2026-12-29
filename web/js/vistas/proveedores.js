@@ -27,7 +27,7 @@ const ESTADOS = {
   todos: ['Todos', () => true],
 };
 
-// Coincidencias de cada auto disponible con los interesados, sin contar las descartadas ni las concretadas
+// Coincidencias de cada auto disponible con los interesados, sin contar las concretadas
 function coincidenciasPorAuto() {
   const m = new Map();
   for (const op of oportunidades({ de: 'proveedores' })) {
@@ -99,7 +99,7 @@ function opsHTML(ops, vacio) {
       <option value="pendientes" ${filtro.ops === 'pendientes' ? 'selected' : ''}>Pendientes</option>
       <option value="todas" ${filtro.ops === 'todas' ? 'selected' : ''}>Todas</option></select></div>
     ${lista.length ? lista.map(op => tarjetaOportunidad(op)).join('') : `<p class="vacio">${esc(vacio)}</p>`}
-    ${ocultas ? `<p class="chico">Hay ${ocultas} más ya descartada${ocultas > 1 ? 's' : ''} o concretada${ocultas > 1 ? 's' : ''}: elegí "Todas" para verlas.</p>` : ''}`;
+    ${ocultas ? `<p class="chico">Hay ${ocultas} más ya concretada${ocultas > 1 ? 's' : ''}: elegí "Todas" para verlas.</p>` : ''}`;
 }
 
 async function nuevoProveedor() {

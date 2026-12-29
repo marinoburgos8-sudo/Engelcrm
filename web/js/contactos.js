@@ -42,11 +42,21 @@ const opsDe = id => oportunidades({ de: 'todas' }).filter(op => op.comprador.id 
 
 // Descartar: se descartan todas sus combinaciones de hoy y el cliente sale de la lista
 export function descartarInteresado(id, motivo = '') {
-  for (const op of opsDe(id)) if (op.estado !== 'concretada' && op.estado !== 'descartada') guardarOportunidad(op.clave, { estado: 'descartada' });
+  for (const op of opsDe(id)) if (op.estado !== 'concretada') guardarOportunidad(op.clave, { estado: 'descartada' });
   guardar('interesados', { id, descartado: new Date().toISOString() });
   guardar('contactos', { id: uuid(), interesado_id: id, fecha: hoy(), medio: 'descarte', sobre: '', nota: motivo, creado: new Date().toISOString(), creado_por: app.usuario?.userId });
 }
-export const reactivarInteresado = id => guardar('interesados', { id, descartado: null });
+// Al reactivarlo vuelven las combinaciones que se fueron junto con el cliente (no las que se habian
+// descartado antes una por una). La hora la pone la base: se dan 2 minutos de margen.
+export function reactivarInteresado(id) {
+  const desde = Date.parse(porId('interesados', id)?.descartado) - 120000;
+  for (const f of filas('oportunidades')) {
+    if (f.estado === 'descartada' && (f.comprador_id === id || f.oferente_id === id) && Date.parse(f.actualizado) >= desde) {
+      guardarOportunidad(f.clave, { estado: f.contactado ? 'contactado' : 'nueva' });
+    }
+  }
+  guardar('interesados', { id, descartado: null });
+}
 
 // Un descartado vuelve a verse solo cuando aparece una coincidencia NUEVA (estado "nueva")
 export function filtroVisibles() {

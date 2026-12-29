@@ -226,13 +226,23 @@ function mismoModelo(marca, buscado, delAuto, textoAuto) {
 export function coincide(i, v) {
   return esComprador(i) && tieneBusqueda(i) && enStock(v) && coincideDatos(i, v);
 }
+// Combinaciones descartadas: no vuelven a mostrarse en ningun lado. En la base queda solo la marca,
+// porque las coincidencias se calculan solas y sin ella volverian a aparecer como nuevas.
+const memoDesc = { version: -1, claves: new Set() };
+function descartada(comprador, tipo, id) {
+  if (memoDesc.version !== versionDatos()) {
+    memoDesc.version = versionDatos();
+    memoDesc.claves = new Set(filas('oportunidades').filter(o => o.estado === 'descartada').map(o => o.clave));
+  }
+  return memoDesc.claves.has(`${comprador.id}:${tipo}:${id}`);
+}
 // Autos propios/consigna que le sirven (los de proveedores van aparte: autosDeProveedoresPara)
-export const autosPara = i => filas('vehiculos').filter(v => !esDeProveedor(v) && coincide(i, v)).sort((a, b) => evaluar(i, b).puntaje - evaluar(i, a).puntaje);
-export const autosDeProveedoresPara = i => filas('vehiculos').filter(v => esDeProveedor(v) && coincide(i, v)).sort((a, b) => evaluar(i, b).puntaje - evaluar(i, a).puntaje);
-export const interesadosPara = v => filas('interesados').filter(i => interesadoActivo(i) && coincide(i, v)).sort((a, b) => evaluar(b, v).puntaje - evaluar(a, v).puntaje);
-export const oferentesPara = i => (compradorActivo(i) ? filas('interesados').filter(o => oferenteActivo(o) && o.id !== i.id && coincideDatos(i, autoDeOferente(o)))
+export const autosPara = i => filas('vehiculos').filter(v => !esDeProveedor(v) && coincide(i, v) && !descartada(i, 'v', v.id)).sort((a, b) => evaluar(i, b).puntaje - evaluar(i, a).puntaje);
+export const autosDeProveedoresPara = i => filas('vehiculos').filter(v => esDeProveedor(v) && coincide(i, v) && !descartada(i, 'v', v.id)).sort((a, b) => evaluar(i, b).puntaje - evaluar(i, a).puntaje);
+export const interesadosPara = v => filas('interesados').filter(i => interesadoActivo(i) && coincide(i, v) && !descartada(i, 'v', v.id)).sort((a, b) => evaluar(b, v).puntaje - evaluar(a, v).puntaje);
+export const oferentesPara = i => (compradorActivo(i) ? filas('interesados').filter(o => oferenteActivo(o) && o.id !== i.id && coincideDatos(i, autoDeOferente(o)) && !descartada(i, 'o', o.id))
   .sort((a, b) => evaluar(i, autoDeOferente(b)).puntaje - evaluar(i, autoDeOferente(a)).puntaje) : []);
-export const compradoresPara = o => (esOferente(o) ? filas('interesados').filter(i => compradorActivo(i) && i.id !== o.id && coincideDatos(i, autoDeOferente(o)))
+export const compradoresPara = o => (esOferente(o) ? filas('interesados').filter(i => compradorActivo(i) && i.id !== o.id && coincideDatos(i, autoDeOferente(o)) && !descartada(i, 'o', o.id))
   .sort((a, b) => evaluar(b, autoDeOferente(o)).puntaje - evaluar(a, autoDeOferente(o)).puntaje) : []);
 
 // ---------------------------------------------------------------------
@@ -259,8 +269,8 @@ function calcularOportunidades(de) {
   const stock = filas('vehiculos').filter(v => enStock(v) && (de === 'todas' || (de === 'proveedores') === esDeProveedor(v)));
   const oferentes = de === 'proveedores' ? [] : filas('interesados').filter(oferenteActivo);
   for (const c of filas('interesados').filter(compradorActivo)) {
-    for (const v of stock) if (coincideDatos(c, v)) lista.push(armarOportunidad(c, { vehiculo: v }));
-    for (const o of oferentes) if (o.id !== c.id && coincideDatos(c, autoDeOferente(o))) lista.push(armarOportunidad(c, { oferente: o }));
+    for (const v of stock) if (coincideDatos(c, v) && !descartada(c, 'v', v.id)) lista.push(armarOportunidad(c, { vehiculo: v }));
+    for (const o of oferentes) if (o.id !== c.id && coincideDatos(c, autoDeOferente(o)) && !descartada(c, 'o', o.id)) lista.push(armarOportunidad(c, { oferente: o }));
   }
   // Primero las que coinciden en mas cosas
   return lista.sort((a, b) => b.ev.puntaje - a.ev.puntaje);

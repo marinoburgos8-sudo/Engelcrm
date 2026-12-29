@@ -593,6 +593,8 @@ a .dominio { text-decoration: none; }
 .dialogo .botones { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--borde); }
 #avisos { position: fixed; bottom: max(20px, env(safe-area-inset-bottom)); right: 20px; z-index: 100; display: flex; flex-direction: column; gap: .5rem; width: min(400px, calc(100vw - 40px)); pointer-events: none; }
 .aviso { background: #1d2230; color: #fff; padding: .75rem 1rem; border-radius: var(--radio); box-shadow: var(--sombra-md); font-size: .9rem; animation: entrar .18s ease-out; border-left: 3px solid var(--verde); }
+.aviso-boton { pointer-events: auto; margin-left: .8rem; padding: .15rem .5rem; border: 1px solid rgba(255, 255, 255, .45); border-radius: var(--radio-sm); background: none; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.aviso-boton:hover { background: rgba(255, 255, 255, .14); }
 .aviso-error { border-left-color: #f97066; }
 .aviso-info { border-left-color: var(--marca-celeste); }
 @keyframes entrar { from { opacity: 0; transform: translateY(6px); } }

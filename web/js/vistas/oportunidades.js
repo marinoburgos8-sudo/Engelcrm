@@ -10,7 +10,7 @@ import { aviso } from '../util.js';
 import { app } from '../estado-app.js';
 
 const filtro = { estado: 'pendientes', quien: 'todas' };
-const ORDEN = { nueva: 0, contactado: 1, negociando: 2, concretada: 3, descartada: 4 };
+const ORDEN = { nueva: 0, contactado: 1, negociando: 2, concretada: 3 };
 
 const pestanas = control => (app.esAdmin ? `<nav class="pestanas" aria-label="Secciones de oportunidades">
     <a href="#/oportunidades" class="${control ? '' : 'activa'}" ${control ? '' : 'aria-current="page"'}>Oportunidades</a>
@@ -24,7 +24,7 @@ export default function vistaOportunidades(cont, [estado, quien] = []) {
     return { actualizar: dibujarControl(cont.querySelector('#control')) };
   }
   if (estado === 'control') estado = undefined;
-  if (estado) filtro.estado = estado;
+  if (estado) filtro.estado = estado === 'descartada' ? 'pendientes' : estado;
   if (quien) filtro.quien = quien;
   cont.innerHTML = `
     <h1>Oportunidades</h1>
@@ -35,7 +35,7 @@ export default function vistaOportunidades(cont, [estado, quien] = []) {
     <div class="filtros">
       <select id="estado" aria-label="Estado">
         <option value="pendientes">Pendientes</option>
-        ${Object.entries(OPORTUNIDAD_ESTADOS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}
+        ${Object.entries(OPORTUNIDAD_ESTADOS).filter(([k]) => k !== 'descartada').map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}
         <option value="todas">Todas</option>
       </select>
       <select id="quien" aria-label="De quién"><option value="todas">De todos los vendedores</option><option value="mias">Solo mías (y sin responsable)</option>

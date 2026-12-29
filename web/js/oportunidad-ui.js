@@ -1,5 +1,5 @@
 // Tarjeta de una oportunidad (comprador <-> auto) y sus acciones.
-import { buscar } from './datos.js';
+import { buscar, filas } from './datos.js';
 import { etiquetaHTML } from './negocio.js';
 import { icono } from './iconos.js';
 import { esc, linkWhatsApp, debounce, fmtKm, fmtPlata, fmtFecha, diasHasta, aviso, $$ } from './util.js';
@@ -153,6 +153,15 @@ export function enlazarOportunidades(cont) {
     const sel = e.target.closest('[data-op=estado]');
     if (!sel) return;
     const card = sel.closest('[data-clave]');
+    // Descartada: se va enseguida y no se vuelve a ver; por si fue sin querer, se puede deshacer en el momento
+    if (sel.value === 'descartada') {
+      const { clave } = card.dataset;
+      const antes = filas('oportunidades').find(o => o.clave === clave)?.estado || 'nueva';
+      card.remove();
+      guardarOportunidad(clave, { estado: 'descartada' });
+      aviso('Coincidencia eliminada', 'info', 8000, { texto: 'Deshacer', hacer: () => guardarOportunidad(clave, { estado: antes }) });
+      return;
+    }
     for (const k of Object.keys(OPORTUNIDAD_ESTADOS)) card.classList.remove(`op-${k}`);
     card.classList.add(`op-${sel.value}`);
     guardarOportunidad(card.dataset.clave, { estado: sel.value });

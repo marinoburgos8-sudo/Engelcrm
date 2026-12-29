@@ -201,8 +201,6 @@ export default function interesado(cont, [id]) {
     aviso('Contacto anotado');
   };
 
-  let verDescartadas = false;
-  let descartadas = 0;
   const coinciden = () => {
     const i = porId('interesados', id);
     let html;
@@ -217,25 +215,19 @@ export default function interesado(cont, [id]) {
       else {
         const todas = compradores.map(c => armarOportunidad(c, { oferente: i }));
         contar(todas);
-        descartadas = todas.filter(op => op.estado === 'descartada').length;
-        html += todas.filter(op => verDescartadas || op.estado !== 'descartada').map(op => tarjetaOportunidad(op)).join('');
-        if (descartadas) html += `<p class="chico"><button class="btn btn-chico" id="ver-descartadas">${verDescartadas ? 'Ocultar' : 'Ver'} ${descartadas === 1 ? 'la combinación descartada' : `las ${descartadas} combinaciones descartadas`}</button></p>`;
+        html += todas.map(op => tarjetaOportunidad(op)).join('');
       }
     } else {
-      const todas = [
+      const ops = [
         ...autosPara(i).map(v => armarOportunidad(i, { vehiculo: v })),
         ...oferentesPara(i).map(o => armarOportunidad(i, { oferente: o })),
       ];
-      if (tieneBusqueda(i) && interesadoActivo(i)) contar(todas);
-      // Las combinaciones descartadas no se muestran (se pueden ver con un toque)
-      const ops = verDescartadas ? todas : todas.filter(op => op.estado !== 'descartada');
-      descartadas = todas.length - todas.filter(op => op.estado !== 'descartada').length;
+      if (tieneBusqueda(i) && interesadoActivo(i)) contar(ops);
       html = '<h2>Autos que coinciden</h2>';
       if (!tieneBusqueda(i)) html += '<p class="chico">Cargá qué busca para ver coincidencias.</p>';
       else if (!interesadoActivo(i)) html += '<p class="chico">Este interesado no está activo, no se buscan coincidencias.</p>';
       else if (!ops.length) html += '<p class="chico">Por ahora no hay nada que coincida, ni en stock ni de gente que quiera vender. Cuando aparezca, se le avisa al vendedor.</p>';
       else html += ops.map(op => tarjetaOportunidad(op)).join('');
-      if (descartadas) html += `<p class="chico"><button class="btn btn-chico" id="ver-descartadas">${verDescartadas ? 'Ocultar' : 'Ver'} ${descartadas === 1 ? 'la combinación descartada' : `las ${descartadas} combinaciones descartadas`}</button></p>`;
       const deProv = tieneBusqueda(i) && interesadoActivo(i) ? autosDeProveedoresPara(i).length : 0;
       if (deProv) html += `<p class="nota">Además, ${deProv === 1 ? 'hay 1 auto' : `hay ${deProv} autos`} de proveedores que coincide${deProv === 1 ? '' : 'n'}.
         <a href="#/proveedores/oportunidades">Ver en Proveedores</a></p>`;
@@ -257,7 +249,6 @@ export default function interesado(cont, [id]) {
     const hay = cont.querySelector('#hay-coincidencias');
     hay.hidden = !n;
     hay.innerHTML = `${n === 1 ? 'Hay 1 coincidencia' : `Hay ${n} coincidencias`} <button type="button" class="btn btn-chico" data-ir="coinciden">Ver arriba</button>`;
-    coincidenCont.querySelector('#ver-descartadas')?.addEventListener('click', () => { verDescartadas = !verDescartadas; coinciden(); });
     coincidenCont.querySelector('#copiar-cat')?.addEventListener('click', async () => { if (await copiar(linkCatalogo())) aviso('Link copiado'); });
     if (vende) ingreso();
   };

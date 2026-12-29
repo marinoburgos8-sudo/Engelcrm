@@ -40,6 +40,7 @@ function datos() {
     vehiculos: [auto({ id: id('a1'), dominio: 'AB123CD', marca: 'Toyota', modelo: 'Corolla', anio: 2019, km: 78000, precio: 17500, tenencia: 'consigna', titular: 'Consignante Uno', consignante_contacto: '11 5555 0202' }),
       auto({ id: id('a2'), dominio: 'AC456EF', marca: 'Toyota', modelo: 'Corolla', anio: 2020, km: 61000, precio: 19800, tenencia: 'propio' }),
       auto({ id: id('a3'), dominio: 'AD789GH', marca: 'Fiat', modelo: 'Cronos', anio: 2021, km: 30000, precio: 14000, tenencia: 'propio' }),
+      auto({ id: id('a5'), dominio: 'AA321BC', marca: 'Toyota', modelo: 'Corolla', anio: 2016, km: 120000, precio: 11000, tenencia: 'propio' }),
       auto({ id: id('a4'), marca: 'Toyota', modelo: 'Corolla', anio: 2018, km: 90000, precio: 15000, tenencia: 'proveedor', proveedor_id: id('e1'), publicado: false })],
     interesados: [persona({ id: id('c1'), tipo: 'compra', nombre: 'Cliente Comprador', b_marca: 'Toyota', b_modelo: 'Corolla' }),
       persona({ id: id('c2'), tipo: 'compra', nombre: 'Cliente Sin Autos', b_marca: 'Ford', b_modelo: 'Ranger', vendedor_id: juan, proximo_contacto: '2026-12-17' }),
@@ -50,7 +51,8 @@ function datos() {
     contactos: [{ id: id('f1'), interesado_id: id('c4'), fecha: '2026-12-10', medio: 'llamada', sobre: 'Fiat Cronos 2021', nota: 'Lo piensa', creado, creado_por: juan }],
     infracciones: [{ id: id('g1'), dominio: 'AB123CD', municipio: 'Ciudad de Buenos Aires', cantidad: 2, estado: 'impaga', responsable: 'Gestor', detalles: '', creado }],
     proveedores: [{ id: id('e1'), nombre: 'Proveedor Uno', telefono: '11 5555 0404', notas: '', archivado: false, creado }],
-    permutas: [], documentos: [], archivos: [], fotos: [], auditoria: [], oportunidades: [],
+    permutas: [], documentos: [], archivos: [], fotos: [], auditoria: [],
+    oportunidades: [{ clave: `${id('c1')}:v:${id('a5')}`, comprador_id: id('c1'), vehiculo_id: id('a5'), oferente_id: null, estado: 'descartada', notas: '', proximo_contacto: null, creado, actualizado: creado }],
     municipios: [{ id: id('h1'), nombre: 'Ciudad de Buenos Aires', url: 'https://buenosaires.gob.ar/', orden: 1 }], config: [],
   };
 }

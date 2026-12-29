@@ -836,7 +836,14 @@ async function correr(viewport) {
   // Una combinación descartada no cuenta: vuelve a quedar primero el más nuevo
   await page.click('a:has-text("Oportunidades con interesados")');
   await page.selectOption('#ops article:has-text("Marta Ruiz") [data-op=estado]', 'descartada');
+  // Se va en el momento y no hay filtro para verla; si fue sin querer, se puede deshacer enseguida
+  await page.waitForSelector('#ops article:has-text("Marta Ruiz")', { state: 'detached' });
+  await page.click('.aviso:has-text("Coincidencia eliminada") button:has-text("Deshacer")');
+  await page.selectOption('#ops article:has-text("Marta Ruiz") [data-op=estado]', 'descartada');
+  await page.waitForSelector('#ops article:has-text("Marta Ruiz")', { state: 'detached' });
   await guardado();
+  await page.selectOption('[data-filtro-ops]', 'todas');
+  assert.equal(await page.locator('#ops article:has-text("Marta Ruiz")').count(), 0, 'lo descartado no se ve ni en "Todas"');
   await page.click('a:has-text("Autos de proveedores")');
   await page.waitForSelector('#lista .tabla-prov');
   assert.deepEqual((await ordenAutos()).map(t => /208|Polo/.exec(t)[0]), ['Polo', '208'], 'lo descartado no cuenta');
@@ -954,7 +961,7 @@ Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automátic
   await page.waitForSelector('#descarte .nota:has-text("no aparece en Interesados")');
   await page.waitForFunction(() => document.querySelectorAll('#contactos li').length === 3);
   assert.equal(await page.locator('#coinciden .oportunidad').count(), 0, 'la combinación descartada no se muestra');
-  await page.waitForSelector('#ver-descartadas');
+  assert.equal(await page.locator('#coinciden button:has-text("descartada")').count(), 0, 'no hay forma de verlas');
   await guardado();
   d = await leerDb();
   assert.ok(d.interesados.find(i => i.id === lucia.id).descartado);
@@ -964,6 +971,16 @@ Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automátic
   assert.equal(await page.locator('#lista a:has-text("Lucía Gómez")').count(), 0, 'el descartado sale de la lista');
   await page.selectOption('#estado', 'descartados');
   await page.waitForSelector('#lista a:has-text("Lucía Gómez")');
+  // Al reactivar al cliente vuelven las combinaciones que se fueron con él
+  await page.click('#lista a:has-text("Lucía Gómez")');
+  await page.click('#reactivar');
+  await page.waitForSelector('#coinciden .oportunidad');
+  await page.click('#descartar');
+  await page.click('dialog button[value=ok]');
+  await page.waitForSelector('#coinciden .oportunidad', { state: 'detached' });
+  await guardado();
+  await page.goto(`${BASE}/index.html?demo#/oportunidades`);
+  assert.equal(await page.locator('#estado option[value=descartada]').count(), 0, 'no hay filtro de descartadas');
   // Aparece otra persona que vende un Renault: combinación nueva, Lucía vuelve
   await nuevaPersona('vende', 'Marta Díaz', '11 5555 3333');
   await page.fill('#f-auto [data-c=v_marca]', 'Renault');
