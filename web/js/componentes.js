@@ -268,7 +268,8 @@ export function buscadorDominio(input, { alElegir, filtro = () => true } = {}) {
   };
   input.addEventListener('input', mostrar);
   input.addEventListener('focus', mostrar);
-  input.addEventListener('blur', () => setTimeout(() => { lista.hidden = true; }, 150));
+  // Si en ese instante volvio al campo, la lista queda abierta
+  input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input) lista.hidden = true; }, 150));
   input.addEventListener('keydown', e => {
     if (lista.hidden) return;
     if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, opciones.length - 1); e.preventDefault(); }
@@ -578,7 +579,8 @@ function sugerir(input, opciones) {
   };
   input.addEventListener('input', e => { if (e.isTrusted) mostrar(); });
   input.addEventListener('focus', mostrar);
-  input.addEventListener('blur', () => setTimeout(() => { lista.hidden = true; }, 150));
+  // Si en ese instante volvio al campo, la lista queda abierta
+  input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input) lista.hidden = true; }, 150));
   input.addEventListener('keydown', e => {
     if (lista.hidden) return;
     if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, items.length - 1); pintar(); e.preventDefault(); }

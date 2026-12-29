@@ -692,7 +692,8 @@ async function correr(viewport) {
   await page.goto(`${BASE}/index.html?demo#/vehiculos`);
   await page.click('.tabla-autos tbody tr:has-text("AE901ZZ")');
   assert.equal(await page.inputValue('[data-c=marca]'), 'KYC');
-  assert.equal(await page.inputValue('[data-c=modelo]'), 'Mamut Box Refrigerado');
+  assert.equal(await page.inputValue('[data-c=modelo]'), 'Mamut');
+  assert.equal((await page.inputValue('[data-c=version]')).toLowerCase(), 'box refrigerado');
   assert.equal(await page.inputValue('[data-c=anio]'), '2023');
   assert.equal(await page.inputValue('[data-c=km]'), '82.000');
   assert.equal(await page.inputValue('[data-c=tipo]'), 'pickup', 'PICK UP del archivo queda como Pick-up');
@@ -749,9 +750,18 @@ async function correr(viewport) {
   assert.equal(await page.inputValue('[data-c=modelo]'), 'Corolla');
   await page.fill('[data-c=modelo]', '');
   await page.type('[data-c=modelo]', 'Hil');
+  // Salir y volver enseguida al campo no cierra la lista
+  await page.evaluate(() => { const c = document.querySelector('[data-c=modelo]'); c.blur(); c.focus(); });
+  await page.waitForTimeout(250);
   await page.waitForSelector('.sugerencias li:has-text("Hilux")');
   await page.click('.sugerencias li:has-text("Hilux")');
   assert.equal(await page.inputValue('[data-c=modelo]'), 'Hilux', 'sugiere modelos de la marca');
+  await page.fill('[data-c=marca]', '');
+  await page.type('[data-c=marca]', 'ky');
+  await page.click('.sugerencias li:has-text("KYC")');
+  await page.fill('[data-c=modelo]', '');
+  assert.deepEqual(await page.locator('.sugerencias:visible li').allTextContents(), ['Mamut', 'V7'], 'KYC con sus modelos');
+  await page.fill('[data-c=marca]', 'Toyota');
   await page.fill('[data-c=modelo]', 'Corolla');
   await page.click('main h1');
   await guardado();

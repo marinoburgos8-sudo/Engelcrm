@@ -131,6 +131,13 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 
 Lo más nuevo arriba. En cada uno: qué se pidió, qué cambió y qué pantallas toca.
 
+### 29/12/2026 — Marca KYC
+- **Pedido:** agregar KYC con sus modelos. Se venden acá el Mamut (pick-up; cabina simple, doble y box son versiones) y el furgón V7.
+- **Pantallas previstas:** ninguna al abrirlas; cambian las sugerencias de marca y modelo. En Vehículos, un "Mamut Box Refrigerado" que
+  se cargue o importe desde ahora queda con modelo "Mamut" y versión "Box Refrigerado". Los ya cargados no se tocan.
+- **De paso:** la lista de sugerencias (marca, modelo y buscador de dominio) se cerraba sola al salir y volver enseguida al campo.
+- **Auditoría:** 28 iguales. No cambió la base de datos.
+
 ### 29/12/2026 — El grupo nuevo se ve siempre
 - **Pedido:** el dueño no veía "Con coincidencias, sin contactar" en su Panel. Se escondía si estaba vacío; ahora va siempre, aunque diga 0.
 - **Pantallas previstas:** Panel.
