@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.window = { addEventListener() {} };
-const { leerListaML, leerAvisoML, superaTope, PEDIDO_CLAUDE } = await import('../web/js/aviso-ml.js');
+const { leerListaML, leerAvisoML, superaTope, pedidoClaude } = await import('../web/js/aviso-ml.js');
 
 const sinDominio = lista => lista.forEach(a => assert.ok(!('dominio' in a), `no debe tener dominio: ${JSON.stringify(a)}`));
 
@@ -62,11 +62,21 @@ assert.deepEqual([d.marca, d.modelo, d.anio, d.km, d.precio, d.moneda, d.combust
 assert.equal(leerListaML(aviso).length, 1, 'un aviso suelto se lee igual');
 assert.deepEqual(leerListaML(''), []);
 
+// Lo que Claude aclara debajo de la tabla (avisos sin fecha, cuántos quedaron afuera) no se lee como autos
+assert.equal(leerListaML(`${md}
+Avisos sin fecha de publicación:
+- Fiat Cronos 1.3 Drive 2022: https://auto.mercadolibre.com.ar/MLA-789
+
+Dejé afuera 4 avisos por viejos.`).length, leerListaML(md).length);
+assert.equal(leerListaML('Marca,Modelo,Versión,Año,Km,Precio,Moneda\nFiat,Cronos,Drive,2022,30000,15000,USD\n\nDejé afuera 4 avisos, todos por viejos.').length, 1);
+
 // Solo autos de menos de US$ 35.000 (los de pesos ya vienen filtrados por Claude)
 assert.equal(superaTope({ precio: 34999, moneda: 'USD' }), false);
 assert.equal(superaTope({ precio: 35000, moneda: 'USD' }), true);
 assert.equal(superaTope({ precio: 52000 }), true, 'sin moneda se toma como dólares');
 assert.equal(superaTope({ precio: 55000000, moneda: 'ARS' }), false);
+const PEDIDO_CLAUDE = pedidoClaude('2026-12-30');
+assert.match(PEDIDO_CLAUDE, /desde el 02\/08\/2026 inclusive \(150 días/);
 assert.match(PEDIDO_CLAUDE, /SOLO los autos de menos de US\$ 35\.000/);
 assert.match(PEDIDO_CLAUDE, /en pesos, pasalo a dólares/);
 

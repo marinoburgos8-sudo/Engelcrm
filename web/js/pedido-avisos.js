@@ -4,6 +4,10 @@ import { hoy, sumarDias, fmtFecha } from './util.js';
 
 // Decision del dueño: las publicaciones mas viejas no entran al CRM
 export const DIAS_AVISO = 150;
+// La misma regla para nuestros avisos y para los de los proveedores
+export const reglaAntiguedad = dia => `- Hoy es ${fmtFecha(dia)}. Solo sirven los avisos publicados desde el ${fmtFecha(sumarDias(dia, -DIAS_AVISO))} inclusive (${DIAS_AVISO} días como máximo). Los más viejos quedan afuera de la planilla.
+- Mirá la fecha en cada aviso ("Publicado hace..." o "Publicado el..."). No la confundas con el año del auto.
+- Si dice el tiempo aproximado: hasta 21 semanas o hasta 4 meses, entra; 22 semanas o más, o 5 meses o más, queda afuera.`;
 export const COLUMNAS_AVISOS = 'Dominio;Tenencia;Tipo;Marca;Modelo;Version;Año;Kilometros;Color;Combustible;Transmision;Precio;Moneda;Notas';
 export const EJEMPLO_AVISOS = `;;SUV;Mercedes-Benz;GLA;200 Urban;2019;62000;Blanco;Nafta;Automática;33900;USD;
 ;Consigna;Pick-up;RAM;Rampage;2.0 Rebel AT9 4x4;2024;7793;Blanco;Diésel;Automática;35600;USD;`;
@@ -15,9 +19,7 @@ MercadoLibre: ${ml || '[PEGAR LINK]'}
 Marketplace: ${mp || '[PEGAR LINK]'}
 
 ANTIGÜEDAD DE LA PUBLICACIÓN
-- Hoy es ${fmtFecha(dia)}. Solo sirven los avisos publicados desde el ${fmtFecha(sumarDias(dia, -DIAS_AVISO))} inclusive (${DIAS_AVISO} días como máximo). Los más viejos quedan afuera de la planilla.
-- Mirá la fecha en cada aviso ("Publicado hace..." o "Publicado el..."). No la confundas con el año del auto.
-- Si dice el tiempo aproximado: hasta 21 semanas o hasta 4 meses, entra; 22 semanas o más, o 5 meses o más, queda afuera.
+${reglaAntiguedad(dia)}
 - Descartá los avisos viejos antes de buscar repetidos, y no uses sus datos. Si un auto tiene un aviso viejo y otro dentro del plazo, entra con el que está dentro del plazo.
 - Si un aviso no muestra la fecha, no la adivines: incluilo y escribí en Notas "Revisar: sin fecha de publicación".
 

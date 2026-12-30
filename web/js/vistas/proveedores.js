@@ -4,7 +4,8 @@
 import { filas, guardar, porId, borrar } from '../datos.js';
 import { icono } from '../iconos.js';
 import { esc, fmtKm, fmtPlata, leerNum, normTexto, normDominio, dialogo, uuid, aviso, confirmar, linkWhatsApp, copiar } from '../util.js';
-import { leerListaML, PEDIDO_CLAUDE, superaTope, TOPE_USD } from '../aviso-ml.js';
+import { DIAS_AVISO } from '../pedido-avisos.js';
+import { leerListaML, pedidoClaude, superaTope, TOPE_USD } from '../aviso-ml.js';
 import { compararLista } from '../lista-proveedor.js';
 import { MONEDAS, OPORTUNIDAD_ESTADOS, OPORTUNIDAD_PENDIENTES } from '../constantes.js';
 import { estadoVehiculo, nombreVehiculo, dominioHTML, esDeProveedor, proveedorDe, oportunidades } from '../negocio.js';
@@ -226,7 +227,7 @@ export function proveedor(cont, [id] = []) {
         <li>Tocá <b>Elegir archivo</b> y buscá el CSV que te dio, o pegá la tabla acá abajo y tocá <b>Ver autos</b>.</li>
         <li>Revisá la lista. <b>Reemplazar</b> deja al proveedor solo con esos autos; <b>Solo agregar</b> suma los nuevos.</li>
       </ol>
-      <p class="chico">Los avisos repetidos y los de US$ 35.000 o más no se cargan. El dominio queda vacío (no lo sabemos).</p>
+      <p class="chico">El pedido trae solo publicaciones de los últimos <b>${DIAS_AVISO} días</b>. Los avisos repetidos y los de US$ 35.000 o más no se cargan. El dominio queda vacío (no lo sabemos).</p>
       <div class="acciones acciones-ml">
         <button type="button" class="btn" id="copiar-pedido">${icono('adjunto')} Copiar pedido para Claude</button>
         <label class="btn">${icono('subir')} Elegir archivo<input type="file" id="archivo-ml" accept=".csv,.tsv,.txt,text/csv" hidden></label>
@@ -431,7 +432,7 @@ export function proveedor(cont, [id] = []) {
   });
   cont.querySelector('#ver-ml').onclick = () => verMl(cont.querySelector('#pegar-ml').value);
   cont.querySelector('#copiar-pedido').onclick = async () => {
-    if (await copiar(PEDIDO_CLAUDE)) aviso('Pedido copiado: pegalo en Claude y agregá los links de los avisos');
+    if (await copiar(pedidoClaude())) aviso('Pedido copiado: pegalo en Claude y agregá los links de los avisos');
   };
 
   // Borrar: solo sus autos, o el proveedor con sus autos. Los que estan en una venta o permuta quedan.

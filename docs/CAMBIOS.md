@@ -118,7 +118,7 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 **Proveedores**
 - Sus coincidencias se ven **solo en el menú Proveedores**. No cuentan para contactar clientes: ni en el Panel, ni en Equipo,
   ni en la ficha del cliente, ni en Oportunidades y su Control. Tampoco hacen volver a un cliente descartado.
-- Dominio siempre vacío, menos de US$ 35.000, un solo precio, sin repetidos.
+- Dominio siempre vacío, menos de US$ 35.000, publicaciones de hasta 150 días, un solo precio, sin repetidos.
 - Arriba, los autos con más coincidencias.
 
 **Nuestros avisos (MercadoLibre y Marketplace)**
@@ -133,6 +133,13 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 ## 5. Registro de pedidos y cambios
 
 Lo más nuevo arriba. En cada uno: qué se pidió, qué cambió y qué pantallas toca.
+
+### 30/12/2026 — También 150 días en proveedores
+- **Pedido:** el mismo límite de 150 días en el pedido para sacar los autos de los proveedores.
+- **Pantallas previstas:** solo la ficha de un **proveedor** (la línea que explica qué se carga).
+- **Cambió:** **Copiar pedido para Claude** incluye la fecha límite del día. La regla es una sola, en `web/js/pedido-avisos.js`.
+  Al pegar la respuesta entera, los comentarios de abajo de la tabla ya no se leen como autos.
+- **Auditoría:** cambió solo la ficha de un proveedor; 27 iguales. No cambió la base de datos.
 
 ### 30/12/2026 — Solo avisos de hasta 150 días
 - **Pedido:** que la extracción tome publicaciones de 150 días como máximo, para que no entren autos viejos al CRM.

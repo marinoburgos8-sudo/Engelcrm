@@ -2,8 +2,9 @@
 // y saca marca, modelo, versión, año, km, precio, combustible, etc.
 // NUNCA saca el dominio: los proveedores no lo publican y los números de la versión
 // (caballos de fuerza, "MSI 110", "150 CV") se confundían con una patente.
-import { normTexto, leerNum } from './util.js';
+import { normTexto, leerNum, hoy } from './util.js';
 import { marcaEnTexto, marcaCanonica, marcaConocida } from './marcas.js';
+import { reglaAntiguedad } from './pedido-avisos.js';
 
 const RE_LINK = /https?:\/\/[^\s"'<>]*mercadoli(?:bre|vre)\.com\.ar[^\s"'<>]*/i;
 const RE_ANIO_KM = /\b(19[5-9]\d|20[0-4]\d)\s*[|·•-]\s*(\d{1,3}(?:[.,]\d{3})+|\d+)\s*km\b/i;
@@ -127,10 +128,12 @@ export function leerAvisoML(texto) {
 // Solo se trabajan autos de proveedores por debajo de este precio (dolares)
 export const TOPE_USD = 35000;
 
-export const PEDIDO_CLAUDE = `Sacá los datos de estos avisos de MercadoLibre y armá UNA tabla con estas columnas exactas, una fila por auto:
+export const pedidoClaude = (dia = hoy()) => `Sacá los datos de estos avisos de MercadoLibre y armá UNA tabla con estas columnas exactas, una fila por auto:
 Marca | Modelo | Versión | Año | Km | Precio | Moneda | Combustible | Transmisión | Color | Carrocería | Link
 Reglas:
 - Incluí SOLO los autos de menos de US$ 35.000. Si el aviso está en pesos, pasalo a dólares con la cotización del día para decidir; si da US$ 35.000 o más, dejalo afuera.
+${reglaAntiguedad(dia)}
+- Si un aviso no muestra la fecha, no la adivines: incluilo igual y nombralo debajo de la tabla, en una lista común (no en otra tabla). Ahí mismo decime cuántos avisos dejaste afuera por viejos.
 - NO pongas dominio ni patente (no los sabemos). No confundas los caballos de fuerza (CV, HP) con nada.
 - Año y Km solo con números (ej. 2020 y 62000). Precio solo el número (ej. 20500) y en Moneda "USD" o "ARS", como está en el aviso.
 - Si un dato no está en el aviso, dejá la celda vacía.
@@ -223,8 +226,9 @@ export function leerListaML(texto) {
     const sep = l.includes('\t') ? '\t' : (l.match(/\|/g) || []).length >= 2 ? '|' : (l.split(';').length > l.split(',').length ? ';' : ',');
     const tit = celdas(l, sep).map(columnaDe);
     if (tit.filter(Boolean).length < 2 || !(tit.includes('marca') || tit.includes('modelo'))) continue;
-    return lineas.slice(i + 1).map(f => {
-      const vals = celdas(f, sep);
+    // Los comentarios de abajo de la tabla ("Dejé afuera 4 avisos...") no tienen las celdas de una fila
+    const minimo = Math.max(2, Math.ceil(tit.length / 2));
+    return lineas.slice(i + 1).map(f => celdas(f, sep)).filter(vals => vals.length >= minimo).map(vals => {
       const o = {};
       tit.forEach((c, k) => { if (c && vals[k] && !/^(—|–|-|n\/?a|sin dato)$/i.test(vals[k])) o[c] = vals[k]; });
       return filaAAuto(o);
