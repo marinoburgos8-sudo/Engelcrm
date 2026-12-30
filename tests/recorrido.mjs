@@ -1,7 +1,8 @@
 // Recorrido completo en un navegador real (modo prueba, sin Supabase).
 // Uso: node tests/recorrido.mjs
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -769,6 +770,59 @@ async function correr(viewport) {
   await page.waitForSelector('#resumen:has-text("2 recién importados de este archivo")');
   assert.equal(await page.locator('#parecidos li').count(), 1, 'lo recién importado no figura como repetido');
   assert.ok(await page.isDisabled('#importar'), 'importar de nuevo el mismo archivo no carga nada');
+
+  paso = 'fotos de varios autos juntos';
+  await page.goto(`${BASE}/index.html?demo#/catalogo`);
+  await page.click('main a:has-text("Cargar fotos de varios autos")');
+  await page.waitForSelector('#fl-copiar');
+  await page.selectOption('#fl-cuantos', 'todos');
+  await page.click('#fl-copiar');
+  await page.waitForSelector('text=Prompt copiado. Pegalo en la IA.');
+  const pedidoFotos = await page.evaluate(() => navigator.clipboard.readText());
+  assert.match(pedidoFotos, /MercadoLibre: https:\/\/ml\.example\/tienda/);
+  const carpeta208 = pedidoFotos.match(/^(engel-[0-9a-f]{8} Peugeot 208 Allure 2021) → /m)[1];
+  const distinta = await page.evaluate(() => { // otra foto de verdad, distinta a la anterior
+    const c = document.createElement('canvas'); c.width = 40; c.height = 30; c.getContext('2d').fillRect(5, 5, 9, 9);
+    return c.toDataURL('image/png').split(',')[1];
+  });
+  const modZip = { exports: {} }; // JSZip es para el navegador: se carga a mano
+  new Function('module', 'exports', await readFile(new URL('../web/vendor/jszip-3.10.1.min.js', import.meta.url), 'utf8'))(modZip, modZip.exports);
+  const zipFotos = new modZip.exports();
+  zipFotos.file(`fotos-engel/${carpeta208}/01.png`, PNG);
+  zipFotos.file(`fotos-engel/${carpeta208}/02.png`, distinta, { base64: true });
+  zipFotos.file(`fotos-engel/${carpeta208}/03.png`, PNG); // repetida
+  zipFotos.file('fotos-engel/Auto misterioso/1.png', PNG);
+  zipFotos.file('fotos-engel/lista.txt', 'nada');
+  await page.setInputFiles('#fl-archivos', { name: 'fotos-engel.zip', mimeType: 'application/zip', buffer: await zipFotos.generateAsync({ type: 'nodebuffer' }) });
+  await page.waitForSelector('.fl-lista li:has-text("Auto misterioso")');
+  assert.equal(await page.locator('.fl-lista li').count(), 2);
+  assert.ok(await page.isDisabled('.fl-lista li:has-text("Auto misterioso") [data-subir]'), 'sin auto elegido no se puede subir');
+  await page.waitForFunction(() => document.querySelectorAll('.fl-mini img').length === 2);
+  assert.equal(await page.textContent('#fl-subir'), 'Subir 3 fotos de 1 auto');
+  await page.check('#fl-publicar');
+  await page.click('#fl-subir');
+  await page.waitForSelector('#fl-previa:has-text("Se subieron 2 fotos de 1 auto")');
+  await page.waitForSelector('#fl-previa:has-text("1 estaba repetida y no se subió")');
+  await guardado();
+  const con208 = await page.evaluate(() => {
+    const db = JSON.parse(localStorage.getItem('engel-demo-db'));
+    const v = db.vehiculos.find(x => x.dominio === 'AF123GH');
+    return [v.publicado, db.fotos.filter(f => f.vehiculo_id === v.id).length];
+  });
+  assert.deepEqual(con208, [true, 2]);
+  assert.ok(!(await page.inputValue('#fl-prompt')).includes(carpeta208), 'el que ya tiene fotos sale del pedido');
+  // Una carpeta de la compu, con la patente en el nombre
+  const carpetaPc = await mkdtemp(join(tmpdir(), 'fotos-'));
+  await mkdir(join(carpetaPc, 'Gol ABC987'));
+  await writeFile(join(carpetaPc, 'Gol ABC987', 'IMG_1.png'), PNG);
+  await page.setInputFiles('#fl-carpeta', carpetaPc);
+  await page.waitForSelector('.fl-lista li:has-text("Gol ABC987 · 1 foto")');
+  assert.equal(await page.textContent('#fl-subir'), 'Subir 1 foto de 1 auto');
+  await rm(carpetaPc, { recursive: true });
+  // Subir otra vez lo mismo: viene sin tildar
+  await page.setInputFiles('#fl-archivos', { name: `${carpeta208} 01.png`, mimeType: 'image/png', buffer: PNG });
+  await page.waitForSelector('.fl-lista li:has-text("ya tiene 2 fotos")');
+  assert.ok(await page.isDisabled('#fl-subir'));
 
   paso = 'marca y modelo';
   await page.goto(`${BASE}/index.html?demo#/vehiculos`);

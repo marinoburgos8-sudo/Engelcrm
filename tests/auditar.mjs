@@ -23,7 +23,7 @@ const PANTALLAS = {
   Proveedores: 'proveedores', 'Un proveedor': `proveedor/${id('e1')}`, 'Oportunidades de proveedores': 'proveedores/oportunidades',
   Oportunidades: 'oportunidades', 'Control de oportunidades': 'oportunidades/control', Interesados: 'interesados',
   'Cliente que compra': `interesado/${id('c1')}`, 'Cliente sin coincidencias': `interesado/${id('c2')}`, 'Cliente que vende': `interesado/${id('c3')}`,
-  Equipo: 'equipo', Infracciones: 'infracciones', Catálogo: 'catalogo', Historial: 'historial', Importar: 'importar', Ajustes: 'ajustes', Usuarios: 'usuarios', 'Mi cuenta': 'cuenta',
+  Equipo: 'equipo', Infracciones: 'infracciones', Catálogo: 'catalogo', 'Fotos de varios autos': 'fotos', Historial: 'historial', Importar: 'importar', Ajustes: 'ajustes', Usuarios: 'usuarios', 'Mi cuenta': 'cuenta',
   'Catálogo público': '*catalogo.html?demo',
 };
 const AHORA = new Date('2026-12-15T15:00:00Z'); // hora fija: "hoy" es siempre el mismo dia

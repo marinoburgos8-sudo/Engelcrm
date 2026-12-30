@@ -43,6 +43,7 @@ el modo oscuro ni lo que pasa al guardar: eso lo cubren `tests/recorrido.mjs` y 
 | **Equipo** | Día por día, qué tiene para hacer y qué hizo cada persona, como lista o como mapa | `equipo.js` |
 | **Infracciones** | Multas por dominio y municipio; lectura de PDF | `infracciones.js` |
 | **Catálogo** | Qué está publicado y dónde | `catalogo.js` |
+| Fotos de varios autos | Prompt para bajar las fotos de los avisos y subida de todas las carpetas juntas | `fotos.js` |
 | **Historial** | Quién cambió qué y cuándo | `historial.js` |
 | **Ajustes** | Datos de la concesionaria, municipios, copia completa, importar | `ajustes.js`, `importar.js` |
 | **Usuarios** | Altas, roles y a quién ve cada uno en Equipo | `usuarios.js` |
@@ -133,6 +134,15 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 ## 5. Registro de pedidos y cambios
 
 Lo más nuevo arriba. En cada uno: qué se pidió, qué cambió y qué pantallas toca.
+
+### 30/12/2026 — Fotos de varios autos juntos
+- **Pedido:** sacar las fotos de los avisos para armar el catálogo (eligió: bajarlas desde su navegador y subirlas todas juntas).
+- **Pantallas previstas:** **Catálogo** (un botón nuevo) y una pantalla nueva, **Fotos de varios autos** (`fotos.js`).
+- **Cómo:** el CRM arma el prompt con los autos propios y en consigna que no tienen fotos; cada uno lleva el nombre de su carpeta con un
+  código (`engel-xxxxxxxx`). Al subir las carpetas o el ZIP, se reconoce el auto por ese código o por la patente; si no, se elige a mano.
+- **Cuidados:** nada se sube sin ver la vista previa. Los que ya tienen fotos vienen sin tildar. Mostrar en el catálogo es opcional.
+  Los autos de proveedores no entran: sus fotos son de ellos.
+- **Prueba nueva:** `tests/fotos.mjs`. **Auditoría:** cambiaron Catálogo y la pantalla nueva; 27 iguales. No cambió la base de datos.
 
 ### 30/12/2026 — También 150 días en proveedores
 - **Pedido:** el mismo límite de 150 días en el pedido para sacar los autos de los proveedores.

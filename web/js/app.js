@@ -23,6 +23,7 @@ import equipo from './vistas/equipo.js';
 import { crearAvisadorEquipo } from './equipo.js';
 import infracciones from './vistas/infracciones.js';
 import catalogo from './vistas/catalogo.js';
+import fotos from './vistas/fotos.js';
 import historial from './vistas/historial.js';
 import ajustes from './vistas/ajustes.js';
 import usuarios from './vistas/usuarios.js';
@@ -30,7 +31,7 @@ import cuenta from './vistas/cuenta.js';
 import proveedores, { proveedor } from './vistas/proveedores.js';
 import importar from './vistas/importar.js';
 
-const RUTAS = { panel, vehiculos, vehiculo, ventas, venta, interesados, interesado, oportunidades, equipo, infracciones, catalogo, historial, ajustes, usuarios, cuenta, importar, proveedores, proveedor };
+const RUTAS = { panel, vehiculos, vehiculo, ventas, venta, interesados, interesado, oportunidades, equipo, infracciones, catalogo, fotos, historial, ajustes, usuarios, cuenta, importar, proveedores, proveedor };
 const SOLO_ADMIN = ['ajustes', 'usuarios', 'importar'];
 
 let vistaActual = null;

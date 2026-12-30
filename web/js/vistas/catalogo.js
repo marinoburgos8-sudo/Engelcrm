@@ -4,6 +4,7 @@ import { esc, copiar, aviso, fmtPlata, fmtKm, linkWhatsApp } from '../util.js';
 import { PUBLI_ESTADOS } from '../constantes.js';
 import { dominioHTML, etiquetaHTML, enStock, nombreVehiculo, linkCatalogo, ventaActivaDe } from '../negocio.js';
 import { fotosDe, insignia } from '../componentes.js';
+import { icono } from '../iconos.js';
 import { app } from '../estado-app.js';
 
 export default function catalogo(cont) {
@@ -25,6 +26,7 @@ export default function catalogo(cont) {
         <ul class="lista-simple">${vendidosPublicados.map(v => `<li><a href="#/vehiculo/${v.id}/publicar">${etiquetaHTML(v)}</a>
         — ${[v.ml_estado === 'publicado' && 'MercadoLibre', v.mp_estado === 'publicado' && 'Marketplace'].filter(Boolean).join(' y ')}</li>`).join('')}</ul></section>` : ''}
       <p class="chico">Tildá "Catálogo" para mostrarlo a los clientes. Para fotos, precio y textos de MercadoLibre/Marketplace, tocá el vehículo.</p>
+      <div class="acciones"><a class="btn" href="#/fotos">${icono('foto')} Cargar fotos de varios autos</a></div>
       ${stock.length ? `<div class="tabla-cont"><table class="tabla">
         <thead><tr><th></th><th>Vehículo</th><th>Precio</th><th>Fotos</th><th>Catálogo</th><th>MercadoLibre</th><th>Marketplace</th></tr></thead>
         <tbody>${stock.map(v => {

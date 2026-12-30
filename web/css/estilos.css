@@ -411,6 +411,16 @@ a .dominio { text-decoration: none; }
 .lista-simple li:first-child { border-top: 0; padding-top: 0; }
 .lista-simple a { font-weight: 500; text-decoration: none; }
 .lista-simple a:hover { text-decoration: underline; }
+/* Fotos de varios autos: miniatura + auto elegido */
+.fl-cuantos { max-width: 320px; }
+.fl-lista li { display: flex; gap: .9rem; align-items: flex-start; }
+.fl-mini { flex: 0 0 104px; height: 78px; border-radius: var(--radio-sm); background: var(--borde); color: var(--texto-3); display: grid; place-items: center; overflow: hidden; }
+.fl-mini img { width: 100%; height: 100%; object-fit: cover; }
+.fl-datos { flex: 1 1 0; min-width: 0; display: grid; gap: .45rem; }
+.fl-datos .campo { max-width: 520px; }
+.fl-datos select { width: 100%; }
+.fl-datos small:empty { display: none; }
+@media (max-width: 700px) { .fl-mini { flex-basis: 72px; height: 60px; } }
 .bloque h2 { flex-wrap: nowrap; justify-content: space-between; }
 .bloque.alerta { border-left: 3px solid var(--rojo); }
 .bloque.bueno { border-left: 3px solid var(--verde); }
