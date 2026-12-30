@@ -15,7 +15,7 @@ CRM interno de la concesionaria más un **catálogo público** para mandarle a l
 
 ## Probarlo ya, sin instalar nada
 
-Agregando `?demo` a la dirección (ej. `https://engelcrm.pages.dev/?demo`), o mientras `web/js/config.js` no tenga los datos de Supabase, el sistema funciona en **modo prueba**: los datos se guardan solo en ese navegador. En **Ajustes → Cargar datos de ejemplo** se cargan autos, una venta e interesados para ver cómo funciona.
+Agregando `?demo` a la dirección (ej. `https://engelcrm.pages.dev/crm?demo`), o mientras `web/js/config.js` no tenga los datos de Supabase, el sistema funciona en **modo prueba**: los datos se guardan solo en ese navegador. En **Ajustes → Cargar datos de ejemplo** se cargan autos, una venta e interesados para ver cómo funciona.
 
 ---
 
@@ -63,8 +63,8 @@ Para correrla a mano: GitHub → pestaña **Actions** → **Base de datos** → 
 2. Elegir este repositorio y la rama `main`.
 3. Build command: `node scripts/build.mjs` — Build output directory: `dist`.
 4. **Save and Deploy**. Queda una dirección tipo `https://engel-crm.pages.dev`.
-   - El CRM: `https://engel-crm.pages.dev`
-   - El catálogo para clientes: `https://engel-crm.pages.dev/catalogo`
+   - El CRM: `https://engel-crm.pages.dev/crm`
+   - El catálogo para clientes: `https://engel-crm.pages.dev/catalogo` (también en la dirección pelada)
 
 ### Paso 6 bis — Mail de "¿Olvidaste tu contraseña?"
 

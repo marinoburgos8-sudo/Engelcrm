@@ -174,6 +174,7 @@ La idea es la misma (CRM interno), sumando cada vez mas cosas. Lo primero:
   WhatsApp armado.
 - **Catalogo publico** `catalogo.html` alimentado por `catalogo_publico()`
   (security definer, unico acceso anon). Fotos en bucket publico `fotos`.
+  La direccion pelada redirige al catalogo (`_redirects`); el CRM es `crm.html` (`/crm`).
 - MercadoLibre / Marketplace: carga manual asistida (copiar textos, ZIP de
   fotos, link + estado del aviso, aviso si un vendido sigue publicado).
 - Usuarios: el primero es admin; los demas se crean desde el CRM (signUp con

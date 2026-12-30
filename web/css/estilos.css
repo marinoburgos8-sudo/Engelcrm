@@ -424,6 +424,7 @@ a .dominio { text-decoration: none; }
 .bloque h2 { flex-wrap: nowrap; justify-content: space-between; }
 .bloque.alerta { border-left: 3px solid var(--rojo); }
 .bloque.bueno { border-left: 3px solid var(--verde); }
+.catalogo-fotos { margin-bottom: 1rem; }
 .catalogo-link { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; }
 .catalogo-link small { word-break: break-all; }
 .catalogo-link .acciones { margin-top: 0; }

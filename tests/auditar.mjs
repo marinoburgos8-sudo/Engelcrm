@@ -73,14 +73,16 @@ async function capturar(carpeta, cual, ancho, [nombre, ruta]) {
   try {
     await ctx.route('**/*', async r => {
       const arch = normalize(decodeURIComponent(new URL(r.request().url()).pathname)).replace(/^\/+/, '') || 'index.html';
-      try { await r.fulfill({ body: await readFile(join(carpeta, arch)), contentType: TIPOS[extname(arch)] || 'application/octet-stream' }); } catch { await r.fulfill({ status: 404, body: 'no' }).catch(() => {}); }
+      // En las versiones viejas el CRM estaba en index.html
+      const leer = () => readFile(join(carpeta, arch)).catch(e => { if (arch !== 'crm.html') throw e; return readFile(join(carpeta, 'index.html')); });
+      try { await r.fulfill({ body: await leer(), contentType: TIPOS[extname(arch)] || 'application/octet-stream' }); } catch { await r.fulfill({ status: 404, body: 'no' }).catch(() => {}); }
     });
     await ctx.clock.setFixedTime(AHORA);
     await ctx.addInitScript(d => { localStorage.setItem('engel-demo-db', d); localStorage.setItem('engel-demo-sesion', '1'); }, JSON.stringify(datos()));
     const page = await ctx.newPage();
     page.on('pageerror', e => errores.push(`${cual} · ${nombre}: ${e.message}`));
     const publica = ruta.startsWith('*');
-    await page.goto(publica ? BASE + ruta.slice(1) : `${BASE}index.html?demo#/${ruta}`);
+    await page.goto(publica ? BASE + ruta.slice(1) : `${BASE}crm.html?demo#/${ruta}`);
     // Si la pantalla no abrio (ingreso, "no existe"), la comparacion no serviria: se avisa como error
     if (!publica && !await page.waitForSelector('#vista h1', { timeout: 8000 }).then(() => true, () => false)) errores.push(`${cual} · ${nombre}: la pantalla no abrió`);
     await page.waitForLoadState('networkidle');

@@ -48,7 +48,7 @@ el modo oscuro ni lo que pasa al guardar: eso lo cubren `tests/recorrido.mjs` y 
 | **Ajustes** | Datos de la concesionaria, municipios, copia completa, importar | `ajustes.js`, `importar.js` |
 | **Usuarios** | Altas, roles y a quién ve cada uno en Equipo | `usuarios.js` |
 | Mi cuenta | Contraseña y sesiones abiertas | `cuenta.js` |
-| Catálogo público (sin usuario) | Lo que ven los clientes | `web/catalogo.html`, `catalogo-publico.js` |
+| Catálogo público (sin usuario) | Lo que ven los clientes | `web/catalogo.html`, `catalogo-publico.js`, `css/catalogo.css` |
 
 La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en el `README.md` y en `docs/MEMORIA.md`.
 
@@ -69,6 +69,7 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 | `util.js` | Fechas (hora de Argentina), plata, ventanas, avisos | Todas las pantallas |
 | `datos.js` | Guardado automático | Todas las pantallas |
 | `app.js` | Menú, ingreso y contadores | Todas las pantallas |
+| `patentes.js` | Saca las patentes de los textos (igual que `ocultar_patente` en la base) | Catálogo público |
 
 ---
 
@@ -126,6 +127,10 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 **Nuestros avisos (MercadoLibre y Marketplace)**
 - Solo se sacan publicaciones de hasta 150 días. Un auto que está en los dos sitios va una sola vez.
 
+**Catálogo de los clientes**
+- La patente (dominio) no se ve nunca: ni como dato ni escrita en un texto.
+- Está aparte del CRM: la dirección pelada y las que no existen nunca muestran el CRM, y el catálogo no tiene ningún link al CRM.
+
 **Seguridad**
 - Ingreso solo con contraseña: sin verificación en dos pasos ni trabas.
 - Nunca pedir contraseñas por chat ni subir claves al repositorio.
@@ -135,6 +140,21 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 ## 5. Registro de pedidos y cambios
 
 Lo más nuevo arriba. En cada uno: qué se pidió, qué cambió y qué pantallas toca.
+
+### 30/12/2026 — Catálogo de los clientes: rediseño, aparte del CRM y sin patentes
+- **Pedido:** mejorar cómo se ve y cómo está armado el catálogo; que borrando `/catalogo` de la dirección no se llegue al CRM; que la
+  patente no se vea de ninguna forma.
+- **Pantallas previstas:** **Catálogo público** (lista y ficha) y **Catálogo** (solo el espacio debajo de "Cargar fotos de varios autos").
+- **Direcciones:** la pelada (`/`) ahora lleva al catálogo y el CRM está en `/crm` (`web/crm.html`). Una dirección que no existe muestra
+  "Esta página no existe". Los accesos guardados del equipo (`/#/panel`) y los links del mail para cambiar la contraseña siguen entrando
+  (`web/js/entrada.js`). El CRM se sigue protegiendo con usuario y contraseña: la dirección no es la llave.
+- **Lista:** portada con buscador, botones por tipo con la cantidad, filtros nuevos (precio y transmisión), en el celular los filtros se
+  abren con un botón, primero los autos con fotos. Al volver de un auto, la lista queda donde estaba.
+- **Ficha:** precio y consulta siempre a mano, características, descripción y otros autos parecidos.
+- **Patentes:** la base borra la patente de los textos que manda al catálogo (`ocultar_patente`) y la página lo repite
+  (`web/js/patentes.js`). No tapa la que se vea dentro de una foto.
+- **Auditoría:** cambiaron Catálogo público y Catálogo; 27 iguales.
+- **Prueba nueva:** `tests/patentes.mjs`; `tests/seguridad.mjs` controla que el CRM no vuelva a la dirección pelada.
 
 ### 30/12/2026 — Los autos de proveedores no van al catálogo
 - **Pedido:** que en Catálogo no aparezcan los autos de los proveedores, porque no son nuestros.

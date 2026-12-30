@@ -66,6 +66,14 @@ for (const h of ['Strict-Transport-Security', 'X-Content-Type-Options: nosniff',
   revisar(headers.includes(h), `falta el encabezado ${h}`);
 }
 
+// La direccion pelada (y cualquiera que no existe) es el catalogo de los clientes: el CRM esta aparte, en /crm
+const existe = f => readFile(join(WEB, f), 'utf8').then(t => t, () => '');
+revisar(!await existe('index.html'), 'web/index.html no tiene que existir: la direccion pelada mostraria esa pagina');
+revisar(/^\/ \/catalogo 302$/m.test(await existe('_redirects')), '_redirects: "/" tiene que llevar al catalogo');
+revisar(!!await existe('404.html'), 'falta 404.html (sin el, una direccion equivocada mostraria otra pagina)');
+revisar(/^\/crm\n(?: .*\n)*? {2}X-Robots-Tag: noindex/m.test(headers), '_headers: /crm no tiene que salir en los buscadores');
+for (const f of ['catalogo.html', '404.html', 'js/catalogo-publico.js']) revisar(!/crm\.html|href="\/?crm/.test(await existe(f)), `${f}: el catalogo no tiene que llevar al CRM`);
+
 // La clave de la base que va en la web tiene que ser la PUBLICA (nunca la secreta)
 const config = await readFile(join(WEB, 'js/config.js'), 'utf8');
 const clave = config.match(/SUPABASE_ANON_KEY = '([^']*)'/)?.[1] ?? '';

@@ -793,6 +793,46 @@ create policy engel_fotos on storage.objects for all to authenticated
   using (bucket_id = 'fotos' and (select public.es_miembro()))
   with check (bucket_id = 'fotos' and (select public.es_miembro()));
 
+-- El dominio (la patente) no se muestra nunca en el catalogo: el campo no se manda y, ademas, se borra
+-- de los textos si alguien lo escribio ahi. Mismas reglas que web/js/patentes.js (cambiarlas en los dos).
+create or replace function public.ocultar_patente(p_texto text, p_dominio text default '', p_libre boolean default true) returns text
+language plpgsql immutable set search_path = public as $$
+declare
+  no_es constant text := 'ADV|AIR|AKT|ALP|AMG|ASX|AYA|BIZ|BMW|BOB|BOX|BOY|BRZ|BYD|CBR|CLA|CLK|CLS|CRF|CTS|DAY|DBX|DLX|DUE|DXR|ECO|EQA|EQB|EQC|EQE|EQS|EXC|FAT|FIT|FOX|FUN|GAC|GL'
+    || 'A|GLB|GLC|GLE|GLH|GLK|GLS|GMX|GOL|GSX|GTL|GTS|GTX|GWM|GXL|HAN|HOT|IKA|JAC|JET|JMC|JOY|KIA|KLR|KLX|KTM|KYC|LBX|LOW|MAX|NEW|ONE|ORA|PAN|PCX|PIK|PRO|QIN|'
+    || 'RAM|RAY|RCZ|RIO|SED|SLC|SLK|SMX|SRK|SRT|SRV|SRX|SWM|SXR|SYM|TNT|TRK|TVS|TXL|TXR|UNI|UNO|WAY|WRX|XRE|XTZ|YBR|ZIP|ZOE|CVT|GNC|TDI|TSI|MSI|AUT|MAN|XEI|XL'
+    || 'I|SEG|GLX|GTI|LTZ|ABS|HDI|CDI|TFS|XLS|XLT|RAV|TOP|SEL|VTI|EXL|LTD|DCI|JTD|MPI|GSE|TCE|THP|HSE|CRD|TDV|GTC|SXT|STX|SVT|HEV|DSG|CAT|CAB|USD|ARS|KMS|CON|'
+    || 'SIN|POR|SON|LOS|LAS|UNA|MAS|DEL|QUE|HAY|SUV|MOD';
+  s constant text := '[^[:alnum:]]{0,3}';
+  antes constant text := '(?<![[:alnum:]])';
+  fin constant text := '(?![[:alnum:]])(?![.,][0-9])';
+  nombre constant text := '(?:patente|dominio|chapa|matr[ií]cula)' || s || '(?:n[°ºro.]{0,3}' || s || ')?';
+  propia text := regexp_replace(coalesce(p_dominio, ''), '[^A-Za-z0-9]', '', 'g');
+  t text := p_texto;
+begin
+  if coalesce(t, '') = '' then return t; end if;
+  -- La del auto, escrita de cualquier forma (AB123CD, ab 123 cd, AB-123-CD)
+  if length(propia) >= 5 then
+    t := regexp_replace(t, '(?:' || nombre || ')?' || array_to_string(regexp_split_to_array(propia, ''), s), ' ', 'gi');
+  end if;
+  -- Con la palabra adelante: "patente ABC 123"
+  t := regexp_replace(t, antes || nombre || '(?:[a-z]{2}' || s || '[0-9]{3}' || s || '[a-z]{2}|[a-z]{3}' || s || '[0-9]{3}|[0-9]{3}' || s
+    || '[a-z]{3}|[a-z]' || s || '[0-9]{3}' || s || '[a-z]{3})' || fin, ' ', 'gi');
+  if p_libre then
+    -- Suelta y todo junto (no "GLA200" ni "150CVT")
+    t := regexp_replace(t, antes || '(?:a[a-z][0-9]{3}[a-z]{2}|a[0-9]{3}(?!' || no_es || ')[a-z]{3}|(?!' || no_es || ')[a-z]{3}[0-9]{3}|[0-9]{3}(?!'
+      || no_es || ')[a-z]{3})' || fin, ' ', 'gi');
+    -- Suelta y separada, en mayusculas (no "GLA 200" ni "AT 150 CV")
+    t := regexp_replace(t, antes || 'A[A-Z][ .-]{0,2}[0-9]{3}[ .-]{0,2}(?!CV|HP|KM|NM|CC|MM|DE)[A-Z]{2}' || fin, ' ', 'g');
+    t := regexp_replace(t, antes || '(?!' || no_es || ')[A-Z]{3}[ .-]{1,2}[0-9]{3}' || fin || '(?! ?(?:CV|HP|KM|NM|CC|MM|MIL|%))', ' ', 'g');
+  end if;
+  if t = p_texto then return p_texto; end if;
+  t := regexp_replace(regexp_replace(regexp_replace(t, '\([ ]*\)', ' ', 'g'), ' +([.,;)])', '\1', 'g'), ' {2,}', ' ', 'g');
+  return regexp_replace(t, '^[ ,;:|/-]+|[ ,;:|/-]+$', '', 'g');
+end $$;
+revoke all on function public.ocultar_patente(text, text, boolean) from public, anon;
+grant execute on function public.ocultar_patente(text, text, boolean) to authenticated;
+
 -- ---------------------------------------------------------------------
 -- Catalogo publico: lo UNICO que puede leer alguien sin usuario.
 -- Devuelve solo datos de publicacion (nunca titular, papeles, multas).
@@ -801,11 +841,12 @@ create or replace function public.catalogo_publico() returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(x order by x->>'creado' desc), '[]'::jsonb) from (
     select jsonb_build_object(
-      'id', v.id, 'tipo', v.tipo, 'marca', v.marca, 'modelo', v.modelo, 'version', v.version,
-      'anio', v.anio, 'km', v.km, 'color', v.color, 'combustible', v.combustible,
-      'transmision', v.transmision,
+      'id', v.id, 'tipo', v.tipo, 'marca', ocultar_patente(v.marca, v.dominio, false), 'modelo', ocultar_patente(v.modelo, v.dominio, false),
+      'version', ocultar_patente(v.version, v.dominio),
+      'anio', v.anio, 'km', v.km, 'color', ocultar_patente(v.color, v.dominio, false), 'combustible', ocultar_patente(v.combustible, v.dominio, false),
+      'transmision', ocultar_patente(v.transmision, v.dominio, false),
       'precio', case when v.precio_consultar then null else v.precio end,
-      'moneda', v.moneda, 'descripcion', v.descripcion, 'creado', v.creado,
+      'moneda', v.moneda, 'descripcion', ocultar_patente(v.descripcion, v.dominio), 'creado', v.creado,
       'fotos', coalesce((select jsonb_agg(f.path order by f.orden, f.creado)
                          from fotos f where f.vehiculo_id = v.id), '[]'::jsonb)
     ) x

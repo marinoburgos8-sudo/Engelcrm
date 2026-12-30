@@ -1,6 +1,7 @@
 // Motor de datos de PRUEBA: guarda todo en este navegador (localStorage).
 // Imita las reglas de la base real (dominio unico, catalogo, borrados en cascada)
 // para poder probar el sistema y correr las pruebas automaticas sin Supabase.
+import { sinPatente } from './patentes.js';
 import { uuid, hoy } from './util.js';
 
 const CLAVE_DB = 'engel-demo-db';
@@ -228,12 +229,12 @@ export function crearMotor() {
         return db.vehiculos
           .filter(v => v.publicado && v.tenencia !== 'proveedor' && !v.archivado && !db.ventas.some(s => s.vehiculo_id === v.id && s.estado !== 'cancelado'))
           .sort((a, b) => (a.creado < b.creado ? 1 : -1))
-          .map(v => ({
+          .map(v => sinPatente({
             id: v.id, tipo: v.tipo, marca: v.marca, modelo: v.modelo, version: v.version, anio: v.anio, km: v.km,
             color: v.color, combustible: v.combustible, transmision: v.transmision,
             precio: v.precio_consultar ? null : v.precio, moneda: v.moneda, descripcion: v.descripcion, creado: v.creado,
             fotos: db.fotos.filter(f => f.vehiculo_id === v.id).sort((a, b) => a.orden - b.orden).map(f => f.path),
-          }));
+          }, v.dominio));
       }
       throw new Error(`Funcion desconocida: ${nombre}`);
     },

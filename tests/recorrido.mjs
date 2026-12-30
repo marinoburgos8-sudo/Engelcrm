@@ -48,7 +48,8 @@ function viejo(req, res, ruta) {
 }
 
 const servidor = createServer(async (req, res) => {
-  const ruta = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^\/+/, '') || 'index.html';
+  const ruta = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^\/+/, '');
+  if (!ruta || ruta === 'index.html' || ruta === '.') { res.writeHead(302, { location: `/catalogo.html${new URL(req.url, 'http://x').search}` }); res.end(); return; } // como _redirects
   if (viejo(req, res, ruta)) return;
   try {
     const datos = await readFile(join(RAIZ, ruta));
@@ -108,7 +109,7 @@ async function correr(viewport) {
   };
 
   paso = 'login';
-  await page.goto(`${BASE}/index.html?demo`);
+  await page.goto(`${BASE}/crm.html?demo`);
   await page.waitForSelector('#login-demo:not([hidden])');
   await page.click('#ir-olvide');
   await page.fill('#email-olvide', 'demo@engel.local');
@@ -421,7 +422,7 @@ async function correr(viewport) {
   await enPanel('Zulema').waitFor();
   assert.equal(await enPanel('Hugo Hoy').isVisible(), true, 'abrir otro grupo no cierra el de hoy');
   assert.equal(await enPanel('Abel').getAttribute('data-cuando'), 'futuro');
-  await page.goto(`${BASE}/index.html?demo#/interesados`);
+  await page.goto(`${BASE}/crm.html?demo#/interesados`);
   await page.waitForSelector('#lista a:has-text("Zulema Vencida")');
   const ordenI = (await page.locator('#lista a:has-text("Zulema Vencida"), #lista a:has-text("Abel Mañana")').allTextContents()).map(t => t.trim());
   assert.deepEqual(ordenI, ['Zulema Vencida', 'Abel Mañana'], 'Interesados: la fecha más cercana primero');
@@ -459,7 +460,7 @@ async function correr(viewport) {
   await page.selectOption('#estado', 'todas');
 
   paso = 'ingresar al stock';
-  await page.goto(`${BASE}/index.html?demo#/interesados`);
+  await page.goto(`${BASE}/crm.html?demo#/interesados`);
   await page.click('.pestanas a[data-tipo=vende]');
   await page.click('a:has-text("Roberto Sánchez")');
   await page.click('#ingresar');
@@ -483,11 +484,59 @@ async function correr(viewport) {
   const textoFicha = await cat.textContent('body');
   assert.doesNotMatch(textoFicha, /SECRETO|AB123CD|AB123CD|formulario 08/, 'el catalogo no muestra datos internos');
   assert.equal(await cat.locator('.miniaturas button').count(), 2);
+  assert.match(await cat.textContent('#num-foto'), /1 \/ 2/);
+  await cat.click('#sig');
+  assert.match(await cat.textContent('#num-foto'), /2 \/ 2/);
+  assert.equal(await cat.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'la ficha entra en la pantalla');
   await cat.click('#volver');
+  await cat.waitForSelector('.portada');
+  await cat.waitForSelector('.grilla');
+  // Filtros: en el celular se abren con el botón
+  if (await cat.isVisible('#ver-filtros')) await cat.click('#ver-filtros');
+  await cat.selectOption('#marca', 'Toyota');
+  assert.match(await cat.textContent('#ver-filtros'), /Filtros \(1\)/);
+  await cat.fill('#q', 'no existe');
+  await cat.waitForSelector('#grilla .vacio');
+  await cat.click('#limpiar');
+  await cat.waitForSelector('.auto:has-text("Toyota Corolla")');
+  assert.equal(await cat.inputValue('#q') + await cat.inputValue('#marca'), '');
+  assert.equal(await cat.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'la lista entra en la pantalla');
+  // La patente no se ve aunque alguien la escriba en un texto
+  const antesPat = await cat.evaluate(() => {
+    const crudo = localStorage.getItem('engel-demo-db'); const db = JSON.parse(crudo);
+    const v = db.vehiculos.find(x => x.dominio === 'AB123CD');
+    v.version = 'XEI ab 123 cd'; v.descripcion = 'Patente: AB-123-CD. Impecable';
+    db.config = [...db.config.filter(c => c.clave !== 'whatsapp'), { clave: 'whatsapp', valor: '11 5555 0101' }];
+    localStorage.setItem('engel-demo-db', JSON.stringify(db));
+    return crudo;
+  });
+  await cat.reload();
+  await cat.click('.auto:has-text("Toyota Corolla")');
+  await cat.waitForSelector('.desc:has-text("Impecable")');
+  assert.equal(await cat.locator('.info .btn-wa:visible, .barra .btn-wa:visible').count(), 1, 'un solo botón para consultar');
+  assert.doesNotMatch(await cat.content(), /ab.?123.?cd/i, 'la patente no se ve en el catálogo');
+  await cat.evaluate(d => localStorage.setItem('engel-demo-db', d), antesPat);
+
+  paso = 'la dirección pelada es el catálogo, no el CRM';
+  for (const dir of ['/?demo', '/index.html?demo']) {
+    await cat.goto('about:blank');
+    await cat.goto(BASE + dir);
+    await cat.waitForSelector('.portada h1');
+    assert.match(cat.url(), /\/catalogo\.html/);
+    assert.equal(await cat.locator('#form-login, #menu, a[href*="crm"]').count(), 0, 'el catálogo no lleva al CRM');
+  }
+  // Los accesos guardados del equipo ("/#/panel") y los links del mail siguen entrando al CRM
+  for (const hash of ['#/interesados', '#access_token=x&type=recovery']) {
+    await cat.goto('about:blank');
+    await cat.goto(`${BASE}/?demo${hash}`);
+    await cat.waitForURL(/\/crm\.html\?demo#/);
+  }
+  await cat.goto('about:blank');
+  await cat.goto(`${BASE}/catalogo.html?demo`);
   await cat.waitForSelector('.grilla');
 
   paso = 'venta';
-  await page.goto(`${BASE}/index.html?demo#/vehiculos`);
+  await page.goto(`${BASE}/crm.html?demo#/vehiculos`);
   await page.click('.tabla-autos tbody tr:has-text("Toyota Corolla") .auto-nombre');
   await page.click('#acc-cab a:has-text("Vender")');
   await page.waitForSelector('.auto-elegido:has-text("Toyota Corolla")');
@@ -518,7 +567,7 @@ async function correr(viewport) {
   await sinScroll('venta');
   // La fecha de entrega ya pasó: la venta queda "Entregado" sola
   await page.waitForFunction(() => document.querySelector('#f-venta [data-c=estado]')?.value === 'entregado');
-  await page.goto(`${BASE}/index.html?demo#/panel`);
+  await page.goto(`${BASE}/crm.html?demo#/panel`);
   await page.waitForSelector('#vista h1');
   assert.equal(await page.locator('.tarea:has-text("Entrega vencida")').count(), 0, 'no quedan entregas vencidas');
 
@@ -528,13 +577,13 @@ async function correr(viewport) {
   assert.doesNotMatch(await cat.textContent('body'), /Corolla/);
 
   paso = 'borrar venta';
-  await page.goto(`${BASE}/index.html?demo#/ventas`);
+  await page.goto(`${BASE}/crm.html?demo#/ventas`);
   await page.click('tbody a');
   await page.click('#borrar');
   await page.click('dialog button[value=ok]');
   await page.waitForSelector('h1:has-text("Ventas")');
   await guardado();
-  await page.goto(`${BASE}/index.html?demo#/vehiculos`);
+  await page.goto(`${BASE}/crm.html?demo#/vehiculos`);
   await page.waitForSelector('.tabla-autos tbody tr:has-text("Toyota Corolla")');
   await page.waitForSelector('.tabla-autos tbody tr:has-text("Ford Ka")');
   await cat.reload();
@@ -595,14 +644,14 @@ async function correr(viewport) {
   await sinScroll('infracciones');
 
   paso = 'historial y recarga';
-  await page.goto(`${BASE}/index.html?demo#/historial`);
+  await page.goto(`${BASE}/crm.html?demo#/historial`);
   await page.waitForSelector('.historial li');
   await page.reload();
-  await page.goto(`${BASE}/index.html?demo#/vehiculos`);
+  await page.goto(`${BASE}/crm.html?demo#/vehiculos`);
   await page.waitForSelector('.tabla-autos tbody tr:has-text("Toyota Corolla")');
 
   paso = 'importar';
-  await page.goto(`${BASE}/index.html?demo#/importar`);
+  await page.goto(`${BASE}/crm.html?demo#/importar`);
   await page.fill('#pegar', 'Patente;Marca;Modelo;Año;Kilometros;Tenencia;Consignante;Cliente;Fecha venta;Estado\nAB 123 CD;Toyota;Corolla;2019;1;consigna;X;;;\nAD999ZZ;Ford;Ranger;2021;45.000;Consignación;Gómez;;;\nAE555AA;Fiat;Cronos;2022;10000;propio;;Ana Paz;15/03/2026;Entregado\n;;;;;;;;;');
   await page.waitForSelector('#resumen:has-text("2 vehículos nuevos")');
   await page.waitForSelector('#resumen:has-text("1 ya existen")');
@@ -612,18 +661,18 @@ async function correr(viewport) {
   await page.waitForSelector('#resultado:has-text("2 vehículos nuevos")');
   await page.waitForSelector('#resultado:has-text("1 venta")');
   await guardado();
-  await page.goto(`${BASE}/index.html?demo#/vehiculos`);
+  await page.goto(`${BASE}/crm.html?demo#/vehiculos`);
   await page.selectOption('#estado', 'todos');
   await page.waitForSelector('.tabla-autos tbody tr:has-text("Ford Ranger 2021")');
   await page.click('.tabla-autos tbody tr:has-text("Ford Ranger 2021")');
   assert.equal(await page.inputValue('[data-c=tenencia]'), 'consigna');
   assert.equal(await page.inputValue('[data-c=km]'), '45.000');
-  await page.goto(`${BASE}/index.html?demo#/ventas`);
+  await page.goto(`${BASE}/crm.html?demo#/ventas`);
   await page.selectOption('#estado', 'todas');
   await page.waitForSelector('tbody tr:has-text("Ana Paz"):has-text("15/03/2026")');
 
   paso = 'auto importado mal antes (patente en el modelo, sin dominio)';
-  await page.goto(`${BASE}/index.html?demo#/vehiculos`);
+  await page.goto(`${BASE}/crm.html?demo#/vehiculos`);
   await page.click('#nuevo');
   await page.fill('dialog input[name=marca]', 'KYC');
   await page.fill('dialog input[name=modelo]', 'MAMUT BOX REFRIGERADO AE901ZZ');
@@ -653,7 +702,7 @@ async function correr(viewport) {
   await vieja.close();
 
   paso = 'importar archivo del CRM viejo';
-  await page.goto(`${BASE}/index.html?demo#/importar`);
+  await page.goto(`${BASE}/crm.html?demo#/importar`);
   await page.setInputFiles('#archivo', archivoViejo);
   await page.waitForSelector('#resumen:has-text("1 vehículo nuevo")');
   await page.waitForSelector('#resumen:has-text("se van a corregir")');
@@ -669,10 +718,10 @@ async function correr(viewport) {
   await guardado();
   // Sin saber el papel quedan en "Otros", que se ve en la ficha
   const idAG = await page.evaluate(() => JSON.parse(localStorage.getItem('engel-demo-db')).vehiculos.find(v => v.dominio === 'AE901ZZ').id);
-  await page.goto(`${BASE}/index.html?demo#/vehiculo/${idAG}/papeles`);
+  await page.goto(`${BASE}/crm.html?demo#/vehiculo/${idAG}/papeles`);
   await page.waitForSelector('.doc-otros .adjunto:has-text("Documento AE901ZZ.pdf")', { timeout: 5000 });
   assert.deepEqual((await page.locator('.doc-otros .adjunto a').allTextContents()).map(t => t.trim()).sort(), ['Documento AE901ZZ (2).pdf', 'Documento AE901ZZ.pdf']);
-  await page.goto(`${BASE}/index.html?demo#/importar`);
+  await page.goto(`${BASE}/crm.html?demo#/importar`);
   await page.waitForSelector('#docs', { state: 'attached' });
   // Como los bajó el usuario con el código anterior: sin ".pdf" y con quién/fecha/estado en el nombre
   const comoUsuario = archivosPdf.map(f => ({ name: f.name.includes('Titulo')
@@ -690,7 +739,7 @@ async function correr(viewport) {
   await page.setInputFiles('#docs', [...archivosPdf, { name: 'ZZ999ZZ - download (3).pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF otro') }]);
   await page.waitForSelector('#docs-res:has-text("se saltearon 4 repetidos")');
   await page.waitForSelector('#docs-res:has-text("ZZ999ZZ")');
-  await page.goto(`${BASE}/index.html?demo#/vehiculos`);
+  await page.goto(`${BASE}/crm.html?demo#/vehiculos`);
   await page.click('.tabla-autos tbody tr:has-text("AE901ZZ")');
   assert.equal(await page.inputValue('[data-c=marca]'), 'KYC');
   assert.equal(await page.inputValue('[data-c=modelo]'), 'Mamut');
@@ -704,7 +753,7 @@ async function correr(viewport) {
   assert.equal(await page.inputValue('[data-c=color]'), 'Blanco');
   assert.equal(await page.inputValue('[data-c=tenencia]'), 'propio');
   assert.match(await page.inputValue('[data-c=notas]'), /VIN: TESTVIN0EJEMPLO01/);
-  await page.goto(`${BASE}/index.html?demo#/vehiculos`);
+  await page.goto(`${BASE}/crm.html?demo#/vehiculos`);
   const dias = Math.floor((Date.now() - Date.parse('2026-11-16T12:00:00Z')) / 86400000);
   assert.match(await page.textContent('.tabla-autos tbody tr:has-text("AE901ZZ")'), new RegExp(`${dias} días`), 'días en stock desde la fecha de ingreso de Gala');
   await page.click('.tabla-autos tbody tr:has-text("AE901ZZ") .auto-nombre');
@@ -716,19 +765,19 @@ async function correr(viewport) {
   assert.equal(await page.inputValue('.doc[data-item=multas] [data-doc=estado]'), 'listo');
   assert.equal(await page.inputValue('.doc[data-item=f08] [data-doc=estado]'), 'faltante', 'la fecha 8 nov no se confunde con el 08');
   assert.equal(await page.locator('.adjunto').count(), 2, 'sin archivos duplicados');
-  await page.goto(`${BASE}/index.html?demo#/vehiculos`);
+  await page.goto(`${BASE}/crm.html?demo#/vehiculos`);
   await page.click('.tabla-autos tbody tr:has-text("AE902ZZ")');
   assert.equal(await page.inputValue('[data-c=tenencia]'), 'consigna');
   assert.equal(await page.inputValue('[data-c=transmision]'), 'Automática');
   assert.equal(await page.inputValue('[data-c=color]'), 'Gris Plata');
 
   paso = 'importar formato viejo (patente pegada al modelo)';
-  await page.goto(`${BASE}/index.html?demo#/importar`);
+  await page.goto(`${BASE}/crm.html?demo#/importar`);
   await page.fill('#pegar', 'Vehículo\tAño\tKilómetros\tPrecio\nPeugeot 208 Allure AF123GH\t2021\t25.000 km\tUS$ 17.000\nVolkswagen Gol Trend ABC987\t2014\t110000\t$ 6.500.000');
   await page.waitForSelector('#resumen:has-text("2 vehículos nuevos")');
   await page.click('#importar');
   await guardado();
-  await page.goto(`${BASE}/index.html?demo#/vehiculos`);
+  await page.goto(`${BASE}/crm.html?demo#/vehiculos`);
   const gol = await page.textContent('.tabla-autos tbody tr:has-text("ABC987")');
   assert.match(gol, /Volkswagen Gol Trend 2014/, gol);
   assert.match(gol, /110\.000 km/);
@@ -737,7 +786,7 @@ async function correr(viewport) {
   assert.match(p208, /US\$ 17\.000/);
 
   paso = 'prompt para sacar los autos de los avisos';
-  await page.goto(`${BASE}/index.html?demo#/importar`);
+  await page.goto(`${BASE}/crm.html?demo#/importar`);
   await page.fill('#link-ml', 'https://ml.example/tienda');
   await page.click('#copiar-prompt');
   await page.waitForSelector('text=Falta el link de Marketplace');
@@ -751,7 +800,7 @@ async function correr(viewport) {
   assert.equal(await page.inputValue('#link-mp'), 'https://mp.example/perfil', 'los links quedan guardados');
 
   paso = 'importar sin patente: no duplica lo ya cargado';
-  await page.goto(`${BASE}/index.html?demo#/importar`);
+  await page.goto(`${BASE}/crm.html?demo#/importar`);
   await page.fill('#pegar', 'Dominio;Marca;Modelo;Version;Año;Kilometros;Color\n;Peugeot;208;Allure;2021;25.000;\n;BMW;Serie 3;BMW 320 Sport;2018;82000;Negro\n;BMW;Serie 3;320 Sport;2018;82300;Negro');
   await page.waitForSelector('#resumen:has-text("1 vehículo nuevo")');
   await page.waitForSelector('#resumen:has-text("2 sin patente para confirmar")');
@@ -772,7 +821,7 @@ async function correr(viewport) {
   assert.ok(await page.isDisabled('#importar'), 'importar de nuevo el mismo archivo no carga nada');
 
   paso = 'fotos de varios autos juntos';
-  await page.goto(`${BASE}/index.html?demo#/catalogo`);
+  await page.goto(`${BASE}/crm.html?demo#/catalogo`);
   await page.click('main a:has-text("Cargar fotos de varios autos")');
   await page.waitForSelector('#fl-copiar');
   await page.selectOption('#fl-cuantos', 'todos');
@@ -825,7 +874,7 @@ async function correr(viewport) {
   assert.ok(await page.isDisabled('#fl-subir'));
 
   paso = 'marca y modelo';
-  await page.goto(`${BASE}/index.html?demo#/vehiculos`);
+  await page.goto(`${BASE}/crm.html?demo#/vehiculos`);
   await page.click('#nuevo');
   await page.fill('dialog input[name=dominio]', 'AF777AA');
   await page.click('dialog button[value=ok]');
@@ -861,18 +910,18 @@ async function correr(viewport) {
     localStorage.setItem('engel-demo-db', JSON.stringify(db));
   });
   await page.reload();
-  await page.goto(`${BASE}/index.html?demo#/ajustes`);
+  await page.goto(`${BASE}/crm.html?demo#/ajustes`);
   await page.click('#ordenar');
   await page.waitForSelector('#ordenar-res:has-text("Listo")');
   await guardado();
-  await page.goto(`${BASE}/index.html?demo#/vehiculo/ord-1`);
+  await page.goto(`${BASE}/crm.html?demo#/vehiculo/ord-1`);
   await page.waitForSelector('[data-c=marca]');
   assert.equal(await page.inputValue('[data-c=marca]'), 'Chevrolet');
   assert.equal(await page.inputValue('[data-c=modelo]'), 'S10');
   assert.equal(await page.inputValue('[data-c=version]'), 'High Country 4x4');
 
   paso = 'admin cambia contraseña';
-  await page.goto(`${BASE}/index.html?demo#/usuarios`);
+  await page.goto(`${BASE}/crm.html?demo#/usuarios`);
   await page.click('[data-clave]');
   assert.ok((await page.inputValue('dialog input[name=clave]')).length >= 14, 'propone una contraseña larga al azar');
   await page.fill('dialog input[name=clave]', 'corta123');
@@ -951,7 +1000,7 @@ async function correr(viewport) {
   await enMenu('Panel');
   await page.waitForSelector('#agenda');
   assert.match(await enPanel('Marta Ruiz').textContent(), /1 auto\s/, 'el Panel cuenta solo el propio');
-  await page.goto(`${BASE}/index.html?demo#/oportunidades/control`);
+  await page.goto(`${BASE}/crm.html?demo#/oportunidades/control`);
   await page.waitForSelector('#ctl-detalle tbody tr');
   assert.doesNotMatch(await page.textContent('#ctl-detalle'), /Allure 1\.6/);
   await enMenu('Oportunidades');
@@ -1044,11 +1093,11 @@ Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automátic
     db.vehiculos.find(v => v.id === id).publicado = true;
     localStorage.setItem('engel-demo-db', JSON.stringify(db));
   }, polo.id);
-  await page.goto(`${BASE}/index.html?demo#/catalogo`);
+  await page.goto(`${BASE}/crm.html?demo#/catalogo`);
   await page.reload();
   await page.waitForSelector('main table.tabla tbody tr');
   assert.equal(await page.locator(`main a[href*="${polo.id}"]`).count(), 0, 'Catálogo no lista autos de proveedores');
-  await page.goto(`${BASE}/index.html?demo#/vehiculo/${polo.id}/publicar`);
+  await page.goto(`${BASE}/crm.html?demo#/vehiculo/${polo.id}/publicar`);
   await page.waitForSelector('main:has-text("Es de un proveedor: no va a nuestro catálogo")');
   assert.equal(await page.locator('#f-cat [data-c=publicado], #copiar-link').count(), 0);
   await page.goto(`${BASE}/catalogo.html?demo`);
@@ -1073,7 +1122,7 @@ Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automátic
   paso = 'historial de contactos';
   const leerDb = () => page.evaluate(() => JSON.parse(localStorage.getItem('engel-demo-db')));
   const nuevaPersona = async (tipo, nombre, tel) => {
-    await page.goto(`${BASE}/index.html?demo#/interesados/activos`);
+    await page.goto(`${BASE}/crm.html?demo#/interesados/activos`);
     await page.click('#nuevo');
     await page.selectOption('dialog select[name=tipo]', tipo);
     await page.fill('dialog input[name=nombre]', nombre);
@@ -1112,7 +1161,7 @@ Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automátic
   assert.equal(opLucia.comprador_id, lucia.id, 'la fecha queda en la combinación');
   assert.equal(d.interesados.find(i => i.id === lucia.id).proximo_contacto ?? null, null, 'no pisa la fecha de la ficha del cliente');
   // En Interesados se ve la fecha de la combinación, grande
-  await page.goto(`${BASE}/index.html?demo#/interesados`);
+  await page.goto(`${BASE}/crm.html?demo#/interesados`);
   await page.waitForSelector('.fila-persona:has-text("Lucía Gómez") .chip-contacto');
   assert.match(await page.textContent('.fila-persona:has-text("Lucía Gómez") .chip-contacto'), new RegExp(ddmm(enDias(3)).slice(0, 5)));
   await page.goBack();
@@ -1147,7 +1196,7 @@ Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automátic
   d = await leerDb();
   assert.ok(d.interesados.find(i => i.id === lucia.id).descartado);
   assert.deepEqual(d.oportunidades.filter(o => o.comprador_id === lucia.id).map(o => o.estado), ['descartada']);
-  await page.goto(`${BASE}/index.html?demo#/interesados/activos`);
+  await page.goto(`${BASE}/crm.html?demo#/interesados/activos`);
   await page.waitForSelector('#lista');
   assert.equal(await page.locator('#lista a:has-text("Lucía Gómez")').count(), 0, 'el descartado sale de la lista');
   await page.selectOption('#estado', 'descartados');
@@ -1160,7 +1209,7 @@ Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automátic
   await page.click('dialog button[value=ok]');
   await page.waitForSelector('#coinciden .oportunidad', { state: 'detached' });
   await guardado();
-  await page.goto(`${BASE}/index.html?demo#/oportunidades`);
+  await page.goto(`${BASE}/crm.html?demo#/oportunidades`);
   assert.equal(await page.locator('#estado option[value=descartada]').count(), 0, 'no hay filtro de descartadas');
   // Aparece otra persona que vende un Renault: combinación nueva, Lucía vuelve
   await nuevaPersona('vende', 'Marta Díaz', '11 5555 3333');
@@ -1169,7 +1218,7 @@ Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automátic
   await page.click('main h1');
   await page.waitForSelector('#coinciden .oportunidad:has-text("Lucía Gómez")');
   await guardado();
-  await page.goto(`${BASE}/index.html?demo#/interesados/activos`);
+  await page.goto(`${BASE}/crm.html?demo#/interesados/activos`);
   await page.waitForSelector('#lista li:has-text("Lucía Gómez") .insignia:has-text("Volvió: coincidencia nueva")');
 
   paso = 'equipo';
@@ -1182,7 +1231,7 @@ Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automátic
       vendedor_id: juan, proximo_contacto: ayer, b_marca: '', b_moneda: 'ARS', creado: new Date().toISOString() });
     localStorage.setItem('engel-demo-db', JSON.stringify(d));
   }, [iso(enDias(-1))]);
-  await page.goto(`${BASE}/index.html?demo#/usuarios`);
+  await page.goto(`${BASE}/crm.html?demo#/usuarios`);
   await page.reload();
   await page.waitForSelector('tr:has-text("demo@engel.local") [data-equipo]');
   await page.waitForFunction(() => !document.querySelector('#menu-equipo').hidden);
@@ -1194,7 +1243,7 @@ Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automátic
   await guardado();
   assert.deepEqual((await leerDb()).miembros.find(m => m.email === 'demo@engel.local').sigue, ['00000000-0000-4000-8000-0000000000b2']);
   await page.waitForFunction(() => !document.querySelector('#menu-equipo').hidden);
-  await page.goto(`${BASE}/index.html?demo#/equipo`);
+  await page.goto(`${BASE}/crm.html?demo#/equipo`);
   await page.waitForSelector('.act-persona:has-text("Juan Vendedor")');
   const textoEquipo = await page.textContent('.act-persona');
   assert.match(textoEquipo, /1 para hacer · 0 hechos/);
@@ -1257,13 +1306,13 @@ Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automátic
       vendedor_id: d.miembros[0].user_id, creado: new Date().toISOString() });
     localStorage.setItem('engel-demo-db', JSON.stringify(d));
   }, [nuevoId('d1'), nuevoId('d2'), nuevoId('d3'), nuevoId('d4')]);
-  await page.goto(`${BASE}/index.html?demo#/vehiculo/${nuevoId('d1')}`);
+  await page.goto(`${BASE}/crm.html?demo#/vehiculo/${nuevoId('d1')}`);
   await page.reload();
   await page.selectOption('[data-c=responsable_id]', { label: 'Juan Vendedor' });
   await page.waitForSelector('#subtitulo:has-text("Responsable: Juan Vendedor")');
   await guardado();
   // En la coincidencia se ve a quién preguntarle por el auto, aparte del vendedor del cliente
-  await page.goto(`${BASE}/index.html?demo#/interesado/${nuevoId('d2')}`);
+  await page.goto(`${BASE}/crm.html?demo#/interesado/${nuevoId('d2')}`);
   const tarjeta = page.locator('#coinciden .oportunidad:has-text("Kicks")');
   await tarjeta.locator('.op-responsable:has-text("Responsable del auto: Juan Vendedor")').waitFor();
   assert.doesNotMatch(await tarjeta.textContent(), /Consultale/);
@@ -1285,7 +1334,7 @@ Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automátic
   await page.waitForSelector('.tabla-autos tr:has-text("Versa")');
   assert.equal(await page.locator('.tabla-autos tr:has-text("Versa") .auto-resp').count(), 0);
   // Desde la coincidencia se asigna el que faltaba, y el Panel también lo muestra
-  await page.goto(`${BASE}/index.html?demo#/interesado/${nuevoId('d2')}`);
+  await page.goto(`${BASE}/crm.html?demo#/interesado/${nuevoId('d2')}`);
   await page.click('#coinciden .oportunidad:has-text("Murano") .op-responsable a:has-text("Asignar")');
   await page.selectOption('[data-c=responsable_id]', { label: 'Juan Vendedor' });
   await page.waitForSelector('#subtitulo:has-text("Responsable: Juan Vendedor")');
@@ -1335,7 +1384,7 @@ Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automátic
   await guardarCharla();
   assert.deepEqual(await opsNissan(), { d1: `contactado ${iso(enDias(2))}`, d3: 'descartada', d4: 'descartada' });
   // No contestó: no se elimina nada
-  await page.goto(`${BASE}/index.html?demo#/interesado/${idNissan}`);
+  await page.goto(`${BASE}/crm.html?demo#/interesado/${idNissan}`);
   await page.click('#nuevo-contacto');
   await page.click('dialog [data-que=nada]');
   await page.fill('#cq-nota', 'Le dejé un mensaje');
@@ -1388,7 +1437,7 @@ Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automátic
     d.contactos.push({ id: id.replace('c7', 'e7'), interesado_id: id, fecha: '2026-01-06', medio: 'llamada', sobre: '', nota: 'Espera', creado: '2026-01-06T12:00:00Z', creado_por: d.miembros[0].user_id });
     localStorage.setItem('engel-demo-db', JSON.stringify(d));
   }, [deOtro]);
-  await page.goto(`${BASE}/index.html?demo#/vehiculos`);
+  await page.goto(`${BASE}/crm.html?demo#/vehiculos`);
   await page.reload();
   await page.waitForFunction(() => document.querySelector('#nuevo'));
   await page.evaluate(() => import('/js/vistas/vehiculos.js').then(m => { m.nuevoVehiculo(); }));
@@ -1416,7 +1465,7 @@ Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automátic
       d.interesados.find(x => x.id === id).proximo_contacto = f;
       localStorage.setItem('engel-demo-db', JSON.stringify(d));
     }, [creado, fecha, deOtro]);
-    await page.goto(`${BASE}/index.html?demo#/`);
+    await page.goto(`${BASE}/crm.html?demo#/`);
     await page.reload();
     await enPanel('Busca Subaru').waitFor({ state: 'attached' });
     assert.equal(await enPanel('Busca Subaru').count(), 1, 'no se repite');
@@ -1441,22 +1490,22 @@ Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automátic
   await page.evaluate(() => { localStorage.setItem('engel-demo-db', localStorage.getItem('copia-db')); localStorage.removeItem('copia-db'); });
   // En Equipo, los de cada uno van aparte: no figuran como atrasados
   await subaru('2026-02-03', null);
-  await page.goto(`${BASE}/index.html?demo#/equipo`);
+  await page.goto(`${BASE}/crm.html?demo#/equipo`);
   const sueltos = page.locator('.act-persona:has-text("Juan Vendedor") .eq-sueltos');
   await sueltos.locator('summary').click();
   assert.match((await sueltos.locator('.eq-item:has-text("Otro Subaru")').textContent()), /^Sin contactar/);
   await sinScroll('Equipo: sin contactar');
   await subaru(iso(enDias(0)), null);
-  await page.goto(`${BASE}/index.html?demo#/interesados`);
+  await page.goto(`${BASE}/crm.html?demo#/interesados`);
   assert.match(await page.textContent('.fila-persona:has-text("Busca Subaru") .chip-contacto'), new RegExp(`Mañana|${habil.slice(8)}/${habil.slice(5, 7)}`));
 
   paso = 'mi cuenta: seguridad';
-  await page.goto(`${BASE}/index.html?demo#/cuenta`);
+  await page.goto(`${BASE}/crm.html?demo#/cuenta`);
   await page.waitForSelector('.lista-sesiones li:has-text("Este dispositivo")');
 
   for (const r of ['catalogo', 'ajustes', 'usuarios', 'cuenta', 'interesados', 'proveedores', 'proveedores/oportunidades', 'equipo', 'oportunidades/control']) {
     paso = `pantalla ${r}`;
-    await page.goto(`${BASE}/index.html?demo#/${r}`);
+    await page.goto(`${BASE}/crm.html?demo#/${r}`);
     await page.waitForSelector('main h1');
     await sinScroll(r);
   }

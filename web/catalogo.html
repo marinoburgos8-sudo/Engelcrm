@@ -17,15 +17,16 @@
   <link rel="preload" href="fonts/inter-600.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/inter-700.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/catalogo.css">
+  <script src="js/entrada.js"></script>
 </head>
 <body>
   <header class="cab">
     <div class="cab-in">
       <a href="?" id="inicio" class="cab-marca"><img class="cab-logo" src="img/logo-128.png" alt="" width="44" height="44"><span id="nombre">Vehículos disponibles</span></a>
-      <a id="wa-cab" class="btn-wa" href="#" target="_blank" rel="noopener" hidden>WhatsApp</a>
+      <a id="wa-cab" class="btn-wa" href="#" target="_blank" rel="noopener" hidden><i data-ic="whatsapp"></i>WhatsApp</a>
     </div>
   </header>
-  <main id="contenido" class="cont"><div class="cargando" aria-label="Cargando"></div></main>
+  <main id="contenido"><div class="cargando" aria-label="Cargando"></div></main>
   <footer class="pie" id="pie"></footer>
   <script type="module" src="js/catalogo-publico.js"></script>
 </body>

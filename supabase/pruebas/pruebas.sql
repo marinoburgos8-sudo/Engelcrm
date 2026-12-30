@@ -175,6 +175,45 @@ do $$ declare c jsonb; begin
   assert c::text not like '%AB123CD%', 'el catalogo no debe mostrar el dominio';
 end $$;
 
+-- La patente no se ve nunca en el catalogo, aunque este escrita en un texto (los mismos casos corren en tests/patentes.mjs)
+create temp table casos_patente (texto text, dominio text, esperado text);
+insert into casos_patente values
+    ('Corolla XEI AB123CD', 'AB123CD', 'Corolla XEI'), -- patente
+    ('ab 123 cd', 'AB123CD', ''), -- patente
+    ('Impecable. Patente: AB-123-CD, al día', 'AB123CD', 'Impecable., al día'), -- patente
+    ('Unico dueño (AB123CD) con service', 'AB123CD', 'Unico dueño con service'), -- patente
+    ('Dominio AC 456 EF', 'AB123CD', ''), -- patente
+    ('Vendo ABC123 como nuevo', '', 'Vendo como nuevo'), -- patente
+    ('patente abc 123', '', ''), -- patente
+    ('chapa Nº ABC-123 radicado en CABA', '', 'radicado en CABA'), -- patente
+    ('Titular AF 901 KL impecable', '', 'Titular impecable'), -- patente
+    ('Corsa FGH 456', '', 'Corsa'), -- patente
+    ('Moto A123BCD lista', '', 'Moto lista'), -- patente
+    ('Moto 456DFG lista', '', 'Moto lista'), -- patente
+    ('dejamos AE777XY para ver', '', 'dejamos para ver'), -- patente
+    ('GLA 200 Urban', 'AB123CD', 'GLA 200 Urban'), -- patente
+    ('GLA200', '', 'GLA200'), -- patente
+    ('BMW 320i Sport', '', 'BMW 320i Sport'), -- patente
+    ('Highline 250 TSI', '', 'Highline 250 TSI'), -- patente
+    ('TSI 250', '', 'TSI 250'), -- patente
+    ('XTZ 125', '', 'XTZ 125'), -- patente
+    ('1.4 AT 150 CV', '', '1.4 AT 150 CV'), -- patente
+    ('CON 120.000 KM REALES', '', 'CON 120.000 KM REALES'), -- patente
+    ('A250 AMG Line', '', 'A250 AMG Line'), -- patente
+    ('2.0 Rebel GME AT9 4x4', '', '2.0 Rebel GME AT9 4x4'), -- patente
+    ('Modelo 2019 patente al día', '', 'Modelo 2019 patente al día'), -- patente
+    ('al 100 de su estado', '', 'al 100 de su estado'); -- patente
+do $$ declare r record; begin
+  for r in select *, ocultar_patente(texto, dominio) sale from casos_patente loop
+    assert r.sale = r.esperado, format('patente: "%s" (%s) quedo "%s"', r.texto, r.dominio, r.sale);
+  end loop;
+end $$;
+update vehiculos set version = 'XEI AB 123 CD', descripcion = 'Patente ab123cd. Impecable' where id = '10000000-0000-0000-0000-000000000001';
+do $$ begin
+  assert catalogo_publico()::text !~* 'ab.?123.?cd', 'el catalogo no muestra la patente escrita en un texto';
+  assert catalogo_publico()::text like '%Impecable%', 'el resto del texto se sigue viendo';
+end $$;
+
 -- Al venderlo desaparece del catalogo; si se cancela la venta, vuelve
 insert into ventas (id, vehiculo_id, cliente_nombre) values ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'Comprador');
 do $$ begin
