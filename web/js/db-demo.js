@@ -226,7 +226,7 @@ export function crearMotor() {
       }
       if (nombre === 'catalogo_publico') {
         return db.vehiculos
-          .filter(v => v.publicado && !v.archivado && !db.ventas.some(s => s.vehiculo_id === v.id && s.estado !== 'cancelado'))
+          .filter(v => v.publicado && v.tenencia !== 'proveedor' && !v.archivado && !db.ventas.some(s => s.vehiculo_id === v.id && s.estado !== 'cancelado'))
           .sort((a, b) => (a.creado < b.creado ? 1 : -1))
           .map(v => ({
             id: v.id, tipo: v.tipo, marca: v.marca, modelo: v.modelo, version: v.version, anio: v.anio, km: v.km,

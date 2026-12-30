@@ -811,6 +811,7 @@ language sql stable security definer set search_path = public as $$
     ) x
     from vehiculos v
     where v.publicado and not v.archivado
+      and v.tenencia is distinct from 'proveedor' -- los autos de proveedores no son nuestros
       and not exists (select 1 from ventas s where s.vehiculo_id = v.id and s.estado <> 'cancelado')
   ) q;
 $$;

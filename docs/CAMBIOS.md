@@ -119,6 +119,7 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 **Proveedores**
 - Sus coincidencias se ven **solo en el menú Proveedores**. No cuentan para contactar clientes: ni en el Panel, ni en Equipo,
   ni en la ficha del cliente, ni en Oportunidades y su Control. Tampoco hacen volver a un cliente descartado.
+- No van a nuestro catálogo: ni en la pantalla Catálogo ni en el que ven los clientes.
 - Dominio siempre vacío, menos de US$ 35.000, publicaciones de hasta 150 días, un solo precio, sin repetidos.
 - Arriba, los autos con más coincidencias.
 
@@ -134,6 +135,13 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 ## 5. Registro de pedidos y cambios
 
 Lo más nuevo arriba. En cada uno: qué se pidió, qué cambió y qué pantallas toca.
+
+### 30/12/2026 — Los autos de proveedores no van al catálogo
+- **Pedido:** que en Catálogo no aparezcan los autos de los proveedores, porque no son nuestros.
+- **Pantallas previstas:** **Catálogo** (dejan de listarse). En la ficha de un auto de proveedor ya no está "Mostrar en el catálogo".
+- **Cambió:** tampoco salen en el catálogo público, aunque alguno hubiera quedado publicado (lo controla la base, `catalogo_publico`),
+  ni se manda su link por WhatsApp. No se borró ningún auto.
+- **Auditoría:** cambió solo Catálogo; 28 iguales.
 
 ### 30/12/2026 — Fotos de varios autos juntos
 - **Pedido:** sacar las fotos de los avisos para armar el catálogo (eligió: bajarlas desde su navegador y subirlas todas juntas).

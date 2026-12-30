@@ -2,14 +2,14 @@
 import { filas, guardar, config } from '../datos.js';
 import { esc, copiar, aviso, fmtPlata, fmtKm, linkWhatsApp } from '../util.js';
 import { PUBLI_ESTADOS } from '../constantes.js';
-import { dominioHTML, etiquetaHTML, enStock, nombreVehiculo, linkCatalogo, ventaActivaDe } from '../negocio.js';
+import { dominioHTML, etiquetaHTML, enStockPropio, nombreVehiculo, linkCatalogo, ventaActivaDe } from '../negocio.js';
 import { fotosDe, insignia } from '../componentes.js';
 import { icono } from '../iconos.js';
 import { app } from '../estado-app.js';
 
 export default function catalogo(cont) {
   const dibujar = () => {
-    const stock = filas('vehiculos').filter(enStock).sort((a, b) => (a.creado < b.creado ? 1 : -1));
+    const stock = filas('vehiculos').filter(enStockPropio).sort((a, b) => (a.creado < b.creado ? 1 : -1));
     const vendidosPublicados = filas('vehiculos').filter(v => ventaActivaDe(v.id) && (v.ml_estado === 'publicado' || v.mp_estado === 'publicado'));
     const publicados = stock.filter(v => v.publicado).length;
     cont.innerHTML = `

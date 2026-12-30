@@ -1037,6 +1037,25 @@ Mercedes-Benz,Clase GLA,200 PROGRESSIVE AT,2020,70000,33900,USD,Nafta,Automátic
   const tras = await page.evaluate(() => JSON.parse(localStorage.getItem('engel-demo-db')).vehiculos.filter(v => v.tenencia === 'proveedor'));
   assert.deepEqual(tras.map(v => [v.modelo, v.precio, v.dominio, v.tipo, v.archivado]).sort(), [['GLA', 33900, '', 'suv', false], ['Polo', 18900, '', 'hatchback', false]]);
   assert.equal(tras.find(v => v.modelo === 'Polo').id, polo.id, 'el que sigue publicado se actualiza, no se borra');
+  // No es nuestro: aunque hubiera quedado publicado, no sale en Catálogo ni en el que ven los clientes
+  const fichaProv = page.url();
+  await page.evaluate(id => {
+    const db = JSON.parse(localStorage.getItem('engel-demo-db'));
+    db.vehiculos.find(v => v.id === id).publicado = true;
+    localStorage.setItem('engel-demo-db', JSON.stringify(db));
+  }, polo.id);
+  await page.goto(`${BASE}/index.html?demo#/catalogo`);
+  await page.reload();
+  await page.waitForSelector('main table.tabla tbody tr');
+  assert.equal(await page.locator(`main a[href*="${polo.id}"]`).count(), 0, 'Catálogo no lista autos de proveedores');
+  await page.goto(`${BASE}/index.html?demo#/vehiculo/${polo.id}/publicar`);
+  await page.waitForSelector('main:has-text("Es de un proveedor: no va a nuestro catálogo")');
+  assert.equal(await page.locator('#f-cat [data-c=publicado], #copiar-link').count(), 0);
+  await page.goto(`${BASE}/catalogo.html?demo`);
+  await page.waitForSelector('text=Peugeot 208');
+  assert.equal(await page.locator(`[href*="${polo.id}"]`).count() + await page.locator('text=Volkswagen Polo').count(), 0, 'los clientes no ven autos de proveedores');
+  await page.goto(fichaProv);
+  await page.waitForSelector('#autos tbody tr');
   // Borrar un auto desde la lista, y después el proveedor con todos sus autos
   const nAutos = await page.locator('#autos tbody tr').count();
   await page.click('#autos tr:has-text("Volkswagen Polo") [data-borrar]');

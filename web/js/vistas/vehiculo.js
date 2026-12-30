@@ -4,7 +4,7 @@ import { esc, fmtFecha, copiar, aviso, confirmar, linkWhatsApp, dominioValido, u
 import { opcionesTipo, COMBUSTIBLES, TRANSMISIONES, MONEDAS, PUBLI_ESTADOS, INFRACCION_ESTADOS } from '../constantes.js';
 import {
   nombreVehiculo, estadoVehiculo, ventaActivaDe, permutaDe, interesadosPara, linkCatalogo, textoMercadoLibre,
-  textoMarketplace, tituloPublicacion, etiquetaVehiculo, armarOportunidad, esDeProveedor, proveedorDe, responsableDelAuto, llevaResponsable, opcionesEquipo,
+  textoMarketplace, tituloPublicacion, etiquetaVehiculo, armarOportunidad, esDeProveedor, proveedorDe, responsableDelAuto, llevaResponsable, opcionesEquipo, enCatalogo,
 } from '../negocio.js';
 import { tarjetaOportunidad, enlazarOportunidades } from '../oportunidad-ui.js';
 import {
@@ -172,7 +172,8 @@ function publicar(cuerpo, id) {
   const v = porId('vehiculos', id);
   cuerpo.innerHTML = `
     <section class="tarjeta">
-      <h2>Catálogo propio (link para clientes)</h2>
+      ${esDeProveedor(v) ? `<h2>Precio y descripción</h2>
+      <p class="chico">Es de un proveedor: no va a nuestro catálogo.</p>` : '<h2>Catálogo propio (link para clientes)</h2>'}
       <div id="f-cat"></div>
       <div id="estado-cat" class="acciones"></div>
     </section>
@@ -214,7 +215,7 @@ function publicar(cuerpo, id) {
   const dibujarCat = () => {
     const x = porId('vehiculos', id);
     fCat.innerHTML = camposHTML(x, [
-      { c: 'publicado', e: 'Mostrar en el catálogo', tipo: 'checkbox', ancho: 'full', ayuda: 'Cuando se vende, desaparece solo del catálogo.' },
+      ...(esDeProveedor(x) ? [] : [{ c: 'publicado', e: 'Mostrar en el catálogo', tipo: 'checkbox', ancho: 'full', ayuda: 'Cuando se vende, desaparece solo del catálogo.' }]),
       { c: 'moneda', e: 'Moneda', tipo: 'select', opciones: { ARS: `Pesos (${MONEDAS.ARS})`, USD: `Dólares (${MONEDAS.USD})` } },
       { c: 'precio', e: esDeProveedor(x) ? 'Precio (el que publica el proveedor)' : 'Precio', tipo: 'plata' },
       { c: 'precio_consultar', e: 'Mostrar "Consultar" en lugar del precio', tipo: 'checkbox', ancho: 'full' },
@@ -231,12 +232,13 @@ function publicar(cuerpo, id) {
     const vendido = ventaActivaDe(id);
     const el = cuerpo.querySelector('#estado-cat');
     const avisos = [];
-    if (x.publicado && vendido) avisos.push('Está vendido: no aparece en el catálogo.');
-    if (x.publicado && x.archivado) avisos.push('Está archivado: no aparece en el catálogo.');
-    if (x.publicado && !fotosDe(id).length) avisos.push('Le faltan fotos.');
-    if (x.publicado && x.precio == null && !x.precio_consultar) avisos.push('No tiene precio: se mostrará "Consultar".');
+    const visible = enCatalogo(x);
+    if (visible && vendido) avisos.push('Está vendido: no aparece en el catálogo.');
+    if (visible && x.archivado) avisos.push('Está archivado: no aparece en el catálogo.');
+    if (visible && !fotosDe(id).length) avisos.push('Le faltan fotos.');
+    if (visible && x.precio == null && !x.precio_consultar) avisos.push('No tiene precio: se mostrará "Consultar".');
     el.innerHTML = `${avisos.map(a => `<p class="nota">${esc(a)}</p>`).join('')}
-      ${x.publicado && !vendido && !x.archivado ? `
+      ${visible && !vendido && !x.archivado ? `
         <a class="btn" href="${esc(linkCatalogo(id))}" target="_blank" rel="noopener">Ver en el catálogo</a>
         <button class="btn" id="copiar-link">Copiar link</button>
         <a class="btn btn-wa" href="${esc(linkWhatsApp('', `Mirá este ${nombreVehiculo(x)}: ${linkCatalogo(id)}`))}" target="_blank" rel="noopener">Compartir por WhatsApp</a>` : ''}`;
@@ -288,7 +290,7 @@ function interesados(cuerpo, id) {
       ${vendido ? '<p class="chico">El vehículo ya está vendido.</p>' : !lista.length
         ? '<p class="chico">Ningún interesado activo busca algo que coincida con este vehículo. Revisá que tenga marca, modelo, año y km cargados.</p>'
         : `<div id="ops">${lista.map(i => tarjetaOportunidad(armarOportunidad(i, { vehiculo: v }))).join('')}</div>`}
-      ${!vendido && !v.publicado ? '<p class="nota">Tip: publicalo en el catálogo para que el mensaje al comprador incluya el link con fotos.</p>' : ''}
+      ${!vendido && !v.publicado && !esDeProveedor(v) ? '<p class="nota">Tip: publicalo en el catálogo para que el mensaje al comprador incluya el link con fotos.</p>' : ''}
     </section>`;
   };
   enlazarOportunidades(cuerpo);

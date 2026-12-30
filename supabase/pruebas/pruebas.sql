@@ -207,20 +207,19 @@ do $$ begin
   assert exists (select 1 from auditoria where tabla = 'ventas' and accion = 'borrar'), 'historial de bajas';
 end $$;
 
--- Proveedores: sus autos se revenden; el catalogo no muestra el proveedor ni lo que pide
+-- Proveedores: sus autos no son nuestros, no salen en el catalogo aunque digan "publicado"
 insert into proveedores (id, nombre, telefono) values ('40000000-0000-0000-0000-000000000001', 'Concesionaria SECRETA', '11 4444 5555');
 insert into vehiculos (id, dominio, marca, modelo, anio, tenencia, proveedor_id, precio_proveedor, precio, moneda, publicado)
 values ('10000000-0000-0000-0000-000000000004', 'AE444EE', 'Peugeot', '208', 2021, 'proveedor', '40000000-0000-0000-0000-000000000001', 777777, 20000, 'USD', true);
 do $$ declare c jsonb; begin
   c := catalogo_publico();
-  assert jsonb_array_length(c) = 3, 'el auto del proveedor publicado se ve en el catalogo';
+  assert jsonb_array_length(c) = 2 and c::text not like '%10000000-0000-0000-0000-000000000004%', 'el auto del proveedor no se ve en el catalogo';
   assert c::text not like '%SECRETA%' and c::text not like '%777777%', 'el catalogo no muestra proveedor ni precio del proveedor';
   begin
     insert into vehiculos (dominio, tenencia) values ('AE555EE', 'cualquiera');
     raise exception 'debio fallar';
   exception when check_violation then null; end;
 end $$;
-update vehiculos set publicado = false where id = '10000000-0000-0000-0000-000000000004';
 
 -- Un usuario inactivo no ve nada
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';

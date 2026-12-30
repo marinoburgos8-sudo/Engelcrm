@@ -40,6 +40,8 @@ export function enStock(v) {
 export const esDeProveedor = v => v?.tenencia === 'proveedor';
 export const proveedorDe = v => (esDeProveedor(v) && v.proveedor_id ? porId('proveedores', v.proveedor_id) : null);
 export const enStockPropio = v => enStock(v) && !esDeProveedor(v);
+// Al catalogo de los clientes van solo los autos nuestros (propios y en consigna)
+export const enCatalogo = v => !!v.publicado && !esDeProveedor(v);
 export function tenenciaTexto(v) {
   if (v.tenencia === 'consigna') return `Consigna${v.titular ? ` de ${v.titular}` : ''}`;
   if (esDeProveedor(v)) return `De ${proveedorDe(v)?.nombre || 'proveedor'} (reventa)`;
@@ -394,12 +396,12 @@ export function textoMarketplace(v) {
     v.descripcion || '', '',
     dir ? `Dirección: ${dir}` : '',
     wa ? `WhatsApp: ${wa}` : '',
-    v.publicado ? `Más fotos: ${linkCatalogo(v.id)}` : '',
+    enCatalogo(v) ? `Más fotos: ${linkCatalogo(v.id)}` : '',
   ].filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n').trim();
 }
 export function textoParaInteresado(i, autos) {
   const nombre = (i.nombre || '').split(' ')[0];
-  const lista = autos.map(v => `• ${nombreVehiculo(v)}${v.km != null ? ` · ${fmtKm(v.km)}` : ''} · ${precioTexto(v)}${v.publicado ? `\n  ${linkCatalogo(v.id)}` : ''}`).join('\n');
+  const lista = autos.map(v => `• ${nombreVehiculo(v)}${v.km != null ? ` · ${fmtKm(v.km)}` : ''} · ${precioTexto(v)}${enCatalogo(v) ? `\n  ${linkCatalogo(v.id)}` : ''}`).join('\n');
   return `Hola${nombre ? ' ' + nombre : ''}! Te escribo de ${config('nombre') || 'la concesionaria'}. ` +
     `Entró ${autos.length > 1 ? 'algo' : 'un auto'} que puede interesarte:\n\n${lista}\n\n¿Querés venir a verlo?`;
 }
