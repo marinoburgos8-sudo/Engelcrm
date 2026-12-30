@@ -10,7 +10,7 @@ export default [
         window: 'readonly', document: 'readonly', location: 'readonly', history: 'readonly', navigator: 'readonly',
         localStorage: 'readonly', sessionStorage: 'readonly', FormData: 'readonly', TextEncoder: 'readonly', ImageData: 'readonly', crypto: 'readonly', fetch: 'readonly', URL: 'readonly', URLSearchParams: 'readonly',
         Blob: 'readonly', File: 'readonly', FileReader: 'readonly', setTimeout: 'readonly', clearTimeout: 'readonly',
-        setInterval: 'readonly', console: 'readonly', createImageBitmap: 'readonly', structuredClone: 'readonly',
+        setInterval: 'readonly', console: 'readonly', createImageBitmap: 'readonly', structuredClone: 'readonly', queueMicrotask: 'readonly', AbortSignal: 'readonly',
         confirm: 'readonly', process: 'readonly', Buffer: 'readonly', Notification: 'readonly', HashChangeEvent: 'readonly', TextDecoder: 'readonly', Event: 'readonly', atob: 'readonly', performance: 'readonly', alert: 'readonly', Uint8Array: 'readonly',
       },
     },

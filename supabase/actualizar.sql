@@ -46,14 +46,26 @@ language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.miembros where user_id = auth.uid() and activo and rol = 'admin') and public.sesion_valida();
 $$;
 
--- Cada usuario nuevo de Auth queda como miembro. El PRIMERO es administrador
--- activo; los demas quedan inactivos hasta que un administrador los activa
--- (asi, aunque alguien se registrara por su cuenta, no ve nada).
+-- Altas: nadie se registra por su cuenta. Un administrador habilita el email desde el CRM (Usuarios -> + Nuevo usuario)
+-- y por unos minutos se puede crear ese usuario. Sin eso la base rechaza el registro.
+create table if not exists public.altas (
+  email text primary key,
+  vence timestamptz not null
+);
+alter table public.altas enable row level security;
+revoke all on public.altas from anon, authenticated;
+
+-- Cada usuario nuevo de Auth queda como miembro. El PRIMERO (se crea en el panel de Supabase) es administrador
+-- activo; los demas quedan inactivos hasta que un administrador los activa.
 create or replace function public.nuevo_usuario() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare primero boolean;
 begin
   primero := not exists (select 1 from public.miembros);
+  if not primero then
+    delete from public.altas where email = lower(new.email) and vence > now();
+    if not found then raise exception 'Registro cerrado: los usuarios se crean desde el CRM'; end if;
+  end if;
   insert into public.miembros (user_id, email, nombre, rol, activo)
   values (new.id, coalesce(new.email, ''), split_part(coalesce(new.email, ''), '@', 1),
           case when primero then 'admin' else 'vendedor' end, primero)
@@ -253,9 +265,17 @@ do $$ begin
     check (estado in ('en_proceso','lista','entregado','cancelado'));
 exception when duplicate_object then null; end $$;
 
+-- v17: el auto de esta venta volvio a entrar (el cliente lo entrego en permuta, lo vendio o lo dejo en consigna).
+-- La venta queda en el historial y el auto vuelve a estar en stock.
+alter table public.ventas add column if not exists auto_volvio boolean not null default false;
+
 -- Un auto no puede estar en dos ventas activas a la vez
-create unique index if not exists ventas_un_auto_activo
-  on public.ventas (vehiculo_id) where estado <> 'cancelado';
+do $$ begin
+  if coalesce((select indexdef from pg_indexes where schemaname = 'public' and indexname = 'ventas_un_auto_activo'), '') not like '%auto_volvio%' then
+    drop index if exists public.ventas_un_auto_activo;
+    create unique index ventas_un_auto_activo on public.ventas (vehiculo_id) where estado <> 'cancelado' and not auto_volvio;
+  end if;
+end $$;
 
 create table if not exists public.permutas (
   id          uuid primary key default gen_random_uuid(),
@@ -531,7 +551,7 @@ declare t text;
 begin
   foreach t in array array['miembros','vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','config','auditoria','oportunidades','proveedores','contactos'] loop
     execute format('alter table public.%I enable row level security', t);
-    execute format('revoke all on public.%I from anon', t);
+    execute format('revoke all on public.%I from anon, authenticated', t);
     execute format('grant select, insert, update, delete on public.%I to authenticated', t);
   end loop;
   foreach t in array array['vehiculos','interesados','ventas','permutas','documentos','archivos','fotos','infracciones','municipios','oportunidades','proveedores','contactos'] loop
@@ -539,6 +559,7 @@ begin
     execute format('create policy equipo on public.%I for all to authenticated using ((select public.es_miembro())) with check ((select public.es_miembro()))', t);
   end loop;
 end $$;
+revoke all on all tables in schema public from anon; -- tampoco alguna tabla vieja que haya quedado
 grant usage on all sequences in schema public to authenticated;
 
 drop policy if exists ver on public.miembros;
@@ -628,6 +649,20 @@ begin
 end $$;
 revoke all on function public.admin_cambiar_clave(uuid, text) from public, anon;
 grant execute on function public.admin_cambiar_clave(uuid, text) to authenticated;
+
+-- Un administrador habilita que se cree el usuario de ese email (lo usa el CRM al tocar "+ Nuevo usuario")
+create or replace function public.permitir_alta(p_email text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.es_admin() then
+    raise exception 'Solo un administrador puede crear usuarios';
+  end if;
+  delete from public.altas where vence < now();
+  insert into public.altas (email, vence) values (lower(trim(p_email)), now() + interval '10 minutes')
+  on conflict (email) do update set vence = excluded.vence;
+end $$;
+revoke all on function public.permitir_alta(text) from public, anon;
+grant execute on function public.permitir_alta(text) to authenticated;
 
 -- ---------------------------------------------------------------------
 -- Seguridad de acceso: registro de ingresos y sesiones abiertas.
@@ -853,7 +888,7 @@ language sql stable security definer set search_path = public as $$
     from vehiculos v
     where v.publicado and not v.archivado
       and v.tenencia is distinct from 'proveedor' -- los autos de proveedores no son nuestros
-      and not exists (select 1 from ventas s where s.vehiculo_id = v.id and s.estado <> 'cancelado')
+      and not exists (select 1 from ventas s where s.vehiculo_id = v.id and s.estado <> 'cancelado' and not s.auto_volvio)
   ) q;
 $$;
 
@@ -880,7 +915,7 @@ begin
 end $$;
 
 create or replace function public.version_esquema() returns int
-language sql immutable as $$ select 16 $$;
+language sql immutable as $$ select 17 $$;
 
 revoke all on function public.catalogo_publico() from public;
 revoke all on function public.catalogo_config() from public;

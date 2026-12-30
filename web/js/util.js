@@ -127,9 +127,11 @@ export function fmtFechaHora(ts) {
   return new Date(ts).toLocaleString('es-AR', { timeZone: ZONA, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 }
 
+const numeroAR = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 }); // uno solo: armarlo cada vez era lo mas lento de las listas
 export function fmtNum(n) {
-  if (n === null || n === undefined || n === '') return '';
-  return Number(n).toLocaleString('es-AR', { maximumFractionDigits: 0 });
+  const x = typeof n === 'string' ? leerNum(n, { escribiendo: true }) : n; // texto: un campo del borrador de venta
+  if (x === null || x === undefined || Number.isNaN(x)) return '';
+  return numeroAR.format(Number(x));
 }
 export function fmtPlata(n, moneda = 'ARS') {
   if (n === null || n === undefined || n === '') return '';
@@ -139,12 +141,49 @@ export function fmtKm(n) {
   if (n === null || n === undefined || n === '') return '';
   return `${fmtNum(n)} km`;
 }
-// Lee "1.234.567" o "1234567" como numero
-export function leerNum(s) {
+// Lee un numero como lo escribe la gente o como viene en una planilla: "1.234.567", "15000,50", "35,600.00",
+// "62000.0", "80 mil", "80k", "1,5 millones". Devuelve un entero, o null si no hay ningun numero.
+// escribiendo: es un campo de la pantalla. Ahi los puntos son siempre de miles: si a "15.000" se le borra una
+// cifra queda "15.00", que son 1.500 y no 15.
+const MULTIPLO = [[/^(mil|k|lucas?)(?![a-z])/, 1e3], [/^(mm|millon(es)?|mill?(?!on)|palos?)(?![a-z])/, 1e6]];
+export function leerNum(s, { escribiendo = false } = {}) {
   if (s === null || s === undefined) return null;
-  const limpio = String(s).replace(/[^\d]/g, '');
-  return limpio === '' ? null : Number(limpio);
+  if (typeof s === 'number') return Number.isFinite(s) ? Math.round(s) : null;
+  const crudo = String(s).replace(/\u00a0/g, ' ');
+  let total = null;
+  let anterior = Infinity;
+  for (const m of crudo.matchAll(/\d+(?:[.,]\d+|\s\d{3}(?!\d))*/g)) {
+    const sigue = crudo.slice(m.index + m[0].length).replace(/^[.,]?\s*/, '');
+    const veces = /^M(?![a-z])/i.test(sigue) && sigue[0] === 'M' ? 1e6 : MULTIPLO.find(([re]) => re.test(normTexto(sigue)))?.[1] || 1;
+    // Lo que sigue al primer numero solo suma si es la parte menor: "1 millon 500 mil"
+    if (total !== null && (veces === 1 || veces >= anterior)) break;
+    total = (total || 0) + conDecimales(m[0].replace(/\s/g, ''), escribiendo && veces === 1) * veces;
+    anterior = veces;
+    if (veces === 1) break;
+  }
+  return total === null ? null : Math.round(total);
 }
+// "35,600.00" -> 35600; "15.000" -> 15000; "62000.0" -> 62000. El ultimo separador es decimal si atras quedan 1 o 2 cifras
+function conDecimales(n, puntosDeMiles) {
+  const m = n.match(/^(.*)([.,])(\d+)$/);
+  if (!m) return Number(n);
+  const [, antes, sep, cola] = m;
+  const suelto = /^\d{4,}$/.test(antes); // "62000.000": con 4 cifras o mas sin separar, lo que sigue no son miles
+  const decimal = puntosDeMiles && sep === '.' && !antes.includes(',')
+    ? suelto && cola.length < 3
+    : cola.length < 3 || (suelto && !puntosDeMiles);
+  return decimal ? Number(`${antes.replace(/[.,]/g, '')}.${cola}`) : Number(n.replace(/[.,]/g, ''));
+}
+// Año de un vehiculo: "2018" o "18" (y "98" es 1998). null si esta vacio; undefined si no puede ser un año
+export function leerAnio(s) {
+  const n = String(s ?? '').trim().replace(/[.,]0+$/, '');
+  if (!n) return null;
+  const tope = Number(hoy().slice(0, 4)) + 1; // a fin de año ya se venden los del año que viene
+  if (/^\d{2}$/.test(n)) return Number(n) + (Number(n) <= tope % 100 ? 2000 : 1900);
+  return /^\d{4}$/.test(n) && Number(n) >= 1900 && Number(n) <= tope ? Number(n) : undefined;
+}
+// Que decirle a la persona si lo que escribio no puede ser un año ('' si esta bien)
+export const errorAnio = s => (leerAnio(s) === undefined ? `"${String(s).trim()}" no puede ser un año. Escribilo con cuatro cifras, por ejemplo 2018.` : '');
 
 // Patentes argentinas: ABC123 (vieja), AB123CD (Mercosur), motos 123ABC y A123BCD
 export function normDominio(s) {
@@ -162,18 +201,73 @@ export function normTexto(s) {
   return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
 }
 
-// WhatsApp: arma el link wa.me con numero argentino
-export function telWhatsApp(tel) {
-  let d = String(tel || '').replace(/\D/g, '');
-  if (!d) return '';
+// WhatsApp: arma el link wa.me con el numero argentino completo (549 + codigo de area + numero).
+// En Argentina el area y el numero suman siempre 10 cifras. El area es 11, una de estas de 3 cifras o una de 4.
+const AREAS_DE_3 = new Set(('220 221 223 230 236 237 249 260 261 263 264 266 280 291 294 297 298 299 336 341 342 343 345 348 351 353 358 ' +
+  '362 364 370 376 379 380 381 383 385 387 388').split(' '));
+const areaDe = d => (d.startsWith('11') ? '11' : d.slice(0, AREAS_DE_3.has(d.slice(0, 3)) ? 3 : 4));
+// Area para los numeros anotados sin codigo ("15 2345 6789"): la del WhatsApp de la concesionaria (Ajustes)
+let areaLocal = '11';
+export function usarAreaDe(tel) {
+  const n = numeroArgentino(String(tel || '').replace(/\D/g, ''), '');
+  areaLocal = n ? areaDe(n) : '11';
+}
+// Las 10 cifras (area + numero, sin 0 ni 15), o '' si el numero esta incompleto
+function numeroArgentino(d, area) {
   if (d.startsWith('00')) d = d.slice(2);
-  if (d.startsWith('54')) {
-    d = d.slice(2);
-    if (d.startsWith('9')) d = d.slice(1);
-  }
+  if (d.startsWith('54') && d.length > 11) d = d.slice(2);
+  if (d.startsWith('9') && d.length > 10) d = d.slice(1);
   if (d.startsWith('0')) d = d.slice(1);
-  d = d.replace(/^(\d{2,4})15(\d{6,8})$/, '$1$2'); // 011 15 1234-5678 -> 11 1234 5678
-  return '549' + d;
+  // El 15 va entre el area y el numero: "0221 15 555 1111". Un "15" en otro lugar es parte del numero
+  if (d.length === 12) { const n = areaDe(d).length; if (d.slice(n, n + 2) === '15') d = d.slice(0, n) + d.slice(n + 2); }
+  if (d.length === 10 && /^(11|2|3)/.test(d)) return d;
+  // Sin codigo de area
+  const falta = 10 - area.length;
+  if (area && d.length === falta + 2 && d.startsWith('15')) return area + d.slice(2);
+  if (area && d.length === falta) return area + d;
+  if (d.length === 10 && d.startsWith('15')) return `11${d.slice(2)}`; // numeros de 8 cifras hay solo en el area 11
+  if (d.length === 8 && /^[2-7]/.test(d)) return `11${d}`;
+  return '';
+}
+// Numero para wa.me y si parece completo. Si anotaron dos telefonos, vale el primero
+export function leerTelefono(tel) {
+  const texto = String(tel || '').replace(/\b(int|interno|ext)\b.*$/i, '');
+  const cifras = t => t.replace(/\D/g, '');
+  let parte = texto;
+  if (cifras(texto).length > 13) {
+    const partes = texto.split(/[/;,|\n]|\s[-–]\s|\s(?:o|y|e)\s/i).filter(t => cifras(t).length >= 6);
+    parte = partes.length > 1 || cifras(partes[0] || '').length <= 13 ? partes[0] || texto : primerNumero(partes[0]);
+  }
+  const d = cifras(parte);
+  if (!d) return { numero: '', completo: false };
+  const ar = numeroArgentino(d, areaLocal);
+  // De otro pais: "+598 99 123 456" o "00598 ..." (no lleva 549)
+  const afuera = d.replace(/^00/, '');
+  const conPais = /^[^\d+]*(\+|00)/.test(parte) && !afuera.startsWith('54');
+  if (conPais && afuera.length > 10) return { numero: afuera, completo: true };
+  if (ar) return { numero: `549${ar}`, completo: true };
+  if (/^[4-9]/.test(afuera) && afuera.length > 10 && !afuera.startsWith('54')) return { numero: afuera, completo: true };
+  return { numero: `549${d.replace(/^(00)?549?/, '').replace(/^0/, '')}`, completo: false };
+}
+// Dos numeros separados solo por espacios: junta grupos de cifras hasta completar el primero
+function primerNumero(texto) {
+  let junto = '';
+  for (const g of texto.match(/\+?\d+/g) || []) {
+    junto += ` ${g}`;
+    if (numeroArgentino(junto.replace(/\D/g, ''), '')) return junto.trim();
+  }
+  return texto;
+}
+export const telWhatsApp = tel => leerTelefono(tel).numero;
+// Buscadores: ¿estan todas las palabras, en cualquier orden? "corolla 2019" encuentra "Toyota Corolla XEI 2019".
+// tel: ademas encuentra el telefono aunque este anotado de otra forma ("+54 9 11 5555-0202" y "15 5555 0202")
+export function encuentra(busca, texto, tel = '') {
+  const t = normTexto(texto);
+  if (normTexto(busca).split(/\s+/).every(p => t.includes(p))) return true;
+  const cifras = String(busca).replace(/\D/g, '');
+  if (!tel || cifras.length < 4 || /[a-z]/i.test(busca)) return false;
+  const b = leerTelefono(busca);
+  return String(tel).replace(/\D/g, '').includes(cifras) || telWhatsApp(tel).includes(b.completo ? b.numero : cifras);
 }
 export function linkWhatsApp(tel, texto = '') {
   const n = telWhatsApp(tel);
@@ -222,7 +316,8 @@ export function aviso(msg, tipo = 'ok', ms = 3500, boton = null) {
 }
 
 // Dialogo simple con formulario. campos: [{nombre, etiqueta, tipo, valor, opciones, requerido, ayuda}]
-export function dialogo({ titulo, campos = [], aceptar = 'Aceptar', html = '', alAbrir = null }) {
+// validar(datos): devuelve que hay que corregir (la ventana queda abierta y lo dice) o nada si esta bien
+export function dialogo({ titulo, campos = [], aceptar = 'Aceptar', cancelar = 'Cancelar', html = '', alAbrir = null, validar = null }) {
   return new Promise(resolve => {
     const d = document.createElement('dialog');
     d.className = 'dialogo';
@@ -230,8 +325,9 @@ export function dialogo({ titulo, campos = [], aceptar = 'Aceptar', html = '', a
       <h2>${esc(titulo)}</h2>
       ${html}
       ${campos.map(c => campoHTML(c)).join('')}
+      <p class="error" role="alert" data-mal hidden></p>
       <div class="botones">
-        <button type="button" class="btn" value="cancelar">Cancelar</button>
+        <button type="button" class="btn" value="cancelar">${esc(cancelar)}</button>
         <button type="submit" class="btn btn-primario" value="ok">${esc(aceptar)}</button>
       </div>
     </form>`;
@@ -245,6 +341,8 @@ export function dialogo({ titulo, campos = [], aceptar = 'Aceptar', html = '', a
         const el = form.elements[c.nombre];
         datos[c.nombre] = c.tipo === 'checkbox' ? el.checked : el.value.trim();
       }
+      const mal = validar?.(datos);
+      if (mal) { const p = form.querySelector('[data-mal]'); p.textContent = mal; p.hidden = false; return; }
       d.dataset.ok = '1';
       d.close();
       resolve(datos);
@@ -260,8 +358,8 @@ export function dialogo({ titulo, campos = [], aceptar = 'Aceptar', html = '', a
   });
 }
 
-export function confirmar(texto, aceptar = 'Sí, seguir') {
-  return dialogo({ titulo: texto, aceptar }).then(r => r !== null);
+export function confirmar(texto, aceptar = 'Sí, seguir', cancelar = 'Cancelar') {
+  return dialogo({ titulo: texto, aceptar, cancelar }).then(r => r !== null);
 }
 
 export function campoHTML(c) {
@@ -277,34 +375,49 @@ export function campoHTML(c) {
   } else if (c.tipo === 'checkbox') {
     return `<label class="check"><input type="checkbox" name="${c.nombre}" ${v ? 'checked' : ''}> ${esc(c.etiqueta)}</label>`;
   } else {
-    input = `<input id="${id}" name="${c.nombre}" type="${c.tipo || 'text'}" value="${esc(v)}" ${req}
+    // Numeros como texto: el campo "number" del navegador lee "80.000" como 80
+    input = `<input id="${id}" name="${c.nombre}" ${c.tipo === 'num' ? 'type="text" inputmode="numeric"' : `type="${c.tipo || 'text'}"`} value="${esc(v)}" ${req}
       ${c.autocomplete ? `autocomplete="${c.autocomplete}"` : ''} ${c.placeholder ? `placeholder="${esc(c.placeholder)}"` : ''}>`;
   }
   return `<div class="campo"><label for="${id}">${esc(c.etiqueta)}</label>${input}${c.ayuda ? `<small>${esc(c.ayuda)}</small>` : ''}</div>`;
 }
 
-// Achica fotos antes de subirlas (ahorra espacio y datos del celular)
-export async function achicarImagen(file, maximo = 1600, calidad = 0.82) {
-  if (!file.type.startsWith('image/') || file.type === 'image/gif') return file;
+// Achica fotos antes de subirlas (ahorra espacio y datos del celular).
+// limpia: es para el catalogo. La foto se graba siempre de nuevo, asi no lleva adentro lo que anota el celular
+// (el lugar donde se saco, la fecha y el equipo). Si no se puede, da error en lugar de subirla como vino.
+export async function achicarImagen(file, maximo = 1600, calidad = 0.82, { limpia = false } = {}) {
+  if (!file.type.startsWith('image/') || (file.type === 'image/gif' && !limpia)) return file;
   let bmp, c;
   try {
-    bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    bmp = await abrirImagen(file);
     const escala = Math.min(1, maximo / Math.max(bmp.width, bmp.height));
     c = document.createElement('canvas');
     c.width = Math.round(bmp.width * escala);
     c.height = Math.round(bmp.height * escala);
     const g = c.getContext('2d');
+    g.fillStyle = '#fff'; // un PNG transparente quedaria con el fondo negro
+    g.fillRect(0, 0, c.width, c.height);
     g.imageSmoothingQuality = 'high';
     g.drawImage(bmp, 0, 0, c.width, c.height);
-    bmp.close(); bmp = null; // libera la foto original enseguida (en el celular cada una ocupa decenas de MB)
+    bmp.close?.(); bmp = null; // libera la foto original enseguida (en el celular cada una ocupa decenas de MB)
     const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', calidad));
-    if (!blob || (blob.size >= file.size && file.type === 'image/jpeg')) return file;
+    if (!blob) throw new Error('no se pudo leer la foto');
+    if (!limpia && blob.size >= file.size && file.type === 'image/jpeg') return file;
     return new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' });
-  } catch {
+  } catch (e) {
+    if (limpia) throw e;
     return file;
   } finally {
-    bmp?.close();
+    bmp?.close?.();
     if (c) { c.width = 0; c.height = 0; }
+  }
+}
+async function abrirImagen(file) {
+  try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch {
+    // Navegadores viejos: con una imagen comun
+    const img = document.createElement('img');
+    const url = URL.createObjectURL(file);
+    try { img.src = url; await img.decode(); return img; } finally { URL.revokeObjectURL(url); }
   }
 }
 
@@ -343,9 +456,11 @@ export function descargarBlob(blob, nombre) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
+// Un texto que empieza con = + - @ Excel lo toma como una cuenta: "+54-9-11-5555" se veria como un numero cualquiera, y
+// alguien podria mandar una formula escondida en su nombre. Con el apostrofo adelante queda como texto.
 export function aCSV(filas, columnas) {
   const celda = v => {
-    const s = v === null || v === undefined ? '' : String(v);
+    const s = v === null || v === undefined ? '' : typeof v === 'number' ? String(v) : String(v).replace(/^(?=[=+\-@\t\r])/, "'");
     return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const enc = columnas.map(c => celda(c[1])).join(';');

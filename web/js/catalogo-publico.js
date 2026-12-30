@@ -2,7 +2,7 @@
 // que devuelven datos de publicacion: nunca titulares, papeles ni multas.
 import { obtenerMotor } from './db.js';
 import { icono, ponerIconos } from './iconos.js';
-import { esc, fmtKm, fmtNum, fmtPlata, linkWhatsApp, normTexto, copiar } from './util.js';
+import { esc, fmtKm, fmtNum, fmtPlata, linkWhatsApp, encuentra, copiar } from './util.js';
 import { TIPOS, familiaTipo } from './constantes.js';
 import { sinPatente } from './patentes.js';
 
@@ -202,7 +202,6 @@ function dibujarTipos() {
 }
 
 function dibujarGrilla() {
-  const t = normTexto(filtro.texto);
   const { moneda } = topesPrecio();
   const orden = {
     fotos: (a, b) => Boolean(b.fotos.length) - Boolean(a.fotos.length),
@@ -220,7 +219,7 @@ function dibujarGrilla() {
     .filter(a => !filtro.hasta || (a.anio && a.anio <= Number(filtro.hasta)))
     .filter(a => !filtro.precio || (a.precio != null && a.moneda === moneda && a.precio <= Number(filtro.precio)))
     .filter(a => !filtro.caja || a.transmision === filtro.caja)
-    .filter(a => !t || normTexto(`${a.marca} ${a.modelo} ${a.version} ${a.anio || ''} ${a.color}`).includes(t))
+    .filter(a => encuentra(filtro.texto, `${a.marca} ${a.modelo} ${a.version} ${a.anio || ''} ${a.color}`))
     .sort(orden);
   const puestos = FILTROS.filter(k => k !== 'tipo' && filtro[k]).length;
   $('#ver-filtros span').textContent = puestos ? `Filtros (${puestos})` : 'Filtros';

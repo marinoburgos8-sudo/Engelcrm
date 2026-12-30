@@ -1,8 +1,9 @@
 import { esc, aviso, fmtFechaHora, dispositivo, confirmar } from '../util.js';
 import { app } from '../estado-app.js';
 import { explicarError } from '../db.js';
-import { hayPendientes } from '../datos.js';
+import { hayPendientes, estado } from '../datos.js';
 import { icono } from '../iconos.js';
+import { borrarBorrador } from './venta.js';
 
 export default function cuenta(cont) {
   const m = app.miembro;
@@ -72,7 +73,10 @@ export default function cuenta(cont) {
     } catch (ex) { aviso(explicarError(ex), 'error'); }
   });
   cont.querySelector('#salir').onclick = async () => {
-    if (hayPendientes() && !confirm('Hay cambios que todavía no se guardaron. Si salís ahora se pueden perder. ¿Salir igual?')) return;
+    const n = estado().pendientes;
+    if (hayPendientes() && !(await confirmar(`${n === 1 ? 'Hay 1 cambio que todavía no se guardó. Queda' : `Hay ${n} cambios que todavía no se guardaron. Quedan`} en este dispositivo hasta que vuelvas a entrar con tu usuario. ¿Salir igual?`, 'Salir'))) return;
+    app.saliendo = true; // que no avise que se cerro la sesion
+    borrarBorrador();
     await app.motor.salir();
     location.hash = '';
     location.reload();

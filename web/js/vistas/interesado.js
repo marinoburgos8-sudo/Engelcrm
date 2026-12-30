@@ -1,14 +1,15 @@
 import { porId, borrar, guardar, config, filas } from '../datos.js';
 import { icono } from '../iconos.js';
-import { esc, linkWhatsApp, confirmar, sumarDias, hoy, copiar, aviso, uuid, dialogo, fechaLarga, fmtFecha, debounce } from '../util.js';
+import { esc, linkWhatsApp, confirmar, sumarDias, hoy, copiar, aviso, uuid, dialogo, fechaLarga, fmtFecha, diaLocal, debounce, normDominio, dominioValido } from '../util.js';
 import {
   INTERESADO_ESTADOS, INTERESADO_TIPOS, ORIGENES, opcionesTipo, COMBUSTIBLES, TRANSMISIONES, estadoInteresado,
 } from '../constantes.js';
 import { etiquetaHTML,
   autosPara, oferentesPara, compradoresPara, tieneBusqueda, linkCatalogo, interesadoActivo, esOferente,
-  armarOportunidad,
+  armarOportunidad, vehiculoPorDominio, estadoVehiculo, etiquetaVehiculo, ventaEnCurso, reingresar,
 } from '../negocio.js';
-import { camposHTML, enlazar, refrescarCampos, redibujarSiLibre, autocompletarMarcaModelo } from '../componentes.js';
+import { camposHTML, enlazar, refrescarCampos, revisarCampos, redibujarSiLibre, autocompletarMarcaModelo } from '../componentes.js';
+import { revisarInteresado, revisarTelefono } from '../revisar.js';
 import { tarjetaOportunidad, enlazarOportunidades } from '../oportunidad-ui.js';
 import { app } from '../estado-app.js';
 import { comoQuedo } from '../seguimiento.js';
@@ -78,7 +79,7 @@ export default function interesado(cont, [id]) {
         <div id="f-busca">${camposHTML(i0, [
           { c: 'b_tipo', e: 'Tipo', tipo: 'select', opciones: opcionesTipo(true) },
           { c: 'b_marca', e: 'Marca', placeholder: 'Ej: Toyota' },
-          { c: 'b_modelo', e: 'Modelo', placeholder: 'Ej: Hilux (la versión no hace falta)' },
+          { c: 'b_modelo', e: 'Modelo', placeholder: 'Ej: Hilux, o Hilux o Amarok' },
           { c: 'b_anio_desde', e: 'Año desde', tipo: 'anio' },
           { c: 'b_anio_hasta', e: 'Año hasta', tipo: 'anio' },
           { c: 'b_km_max', e: 'Kilómetros hasta', tipo: 'num' },
@@ -151,8 +152,8 @@ export default function interesado(cont, [id]) {
     if (!i.descartado) { el.innerHTML = ''; return; }
     const volvio = filtroVisibles().volvio(i);
     el.innerHTML = `<p class="nota ${volvio ? '' : 'alerta'}">${volvio
-      ? `Lo habías descartado el ${esc(fmtFecha(i.descartado.slice(0, 10)))}, pero <b>apareció una coincidencia nueva</b> con lo que ${vende ? 'ofrece' : 'busca'}.`
-      : `Descartado el ${esc(fmtFecha(i.descartado.slice(0, 10)))}: no aparece en Interesados hasta que haya una coincidencia nueva.`}
+      ? `Lo habías descartado el ${esc(fmtFecha(diaLocal(i.descartado)))}, pero <b>apareció una coincidencia nueva</b> con lo que ${vende ? 'ofrece' : 'busca'}.`
+      : `Descartado el ${esc(fmtFecha(diaLocal(i.descartado)))}: no aparece en Interesados hasta que haya una coincidencia nueva.`}
       <button class="btn btn-chico" id="reactivar">Volver a activarlo</button></p>`;
     el.querySelector('#reactivar').onclick = () => { reactivarInteresado(id); aviso('Vuelve a estar en la lista de interesados'); };
   };
@@ -251,6 +252,7 @@ export default function interesado(cont, [id]) {
   coinciden();
   dibujarContactos();
   enlazar(fDatos, 'interesados', { id }, () => coinciden());
+  const revisar = [revisarCampos(fDatos, 'interesados', id, revisarInteresado), revisarCampos(fContacto, 'interesados', id, i => revisarTelefono(i.telefono))];
   if (vende) autocompletarMarcaModelo(fDatos, { marca: '[data-c=v_marca]', modelo: '[data-c=v_modelo]', version: '[data-c=v_version]', tipo: '[data-c=v_tipo]', tabla: 'interesados', clave: { id } });
   else autocompletarMarcaModelo(fDatos, { marca: '[data-c=b_marca]', modelo: '[data-c=b_modelo]', tipo: '[data-c=b_tipo]', tabla: 'interesados', clave: { id } });
   enlazarOportunidades(coincidenCont, { persona: id });
@@ -299,6 +301,7 @@ export default function interesado(cont, [id]) {
       if (tabla === 'contactos' || tabla === 'miembros') redibujarSiLibre(contactosEl, dibujarContactos);
       dibujarDescarte();
       if (tabla === 'miembros') redibujarSiLibre(fContacto, dibujarContacto);
+      for (const mirar of revisar) mirar();
       redibujarSiLibre(coincidenCont, coinciden);
     },
   };
@@ -307,6 +310,7 @@ export default function interesado(cont, [id]) {
 // Pasa el auto ofrecido al stock (copiando los datos) y mantiene lo hecho en las oportunidades
 async function ingresarAlStock(id) {
   const o = porId('interesados', id);
+  const yaEsta = dominio => (dominio && vehiculoPorDominio(dominio)) || null;
   const r = await dialogo({
     titulo: 'Ingresar el auto al stock',
     aceptar: 'Ingresar',
@@ -314,23 +318,33 @@ async function ingresarAlStock(id) {
       { nombre: 'tenencia', etiqueta: '¿Cómo entra?', tipo: 'select', opciones: { consigna: 'En consigna', propio: 'Lo compramos (propio)' }, valor: 'consigna' },
       { nombre: 'dominio', etiqueta: 'Dominio (patente)', placeholder: 'AB123CD' },
     ],
+    validar: x => {
+      const v = yaEsta(normDominio(x.dominio));
+      if (!v) return '';
+      if (estadoVehiculo(v).clave === 'stock') return `${etiquetaVehiculo(v)} ya está en stock. Revisá el dominio.`;
+      return ventaEnCurso(v.id) ? `${etiquetaVehiculo(v)} tiene una venta en curso. Revisá el dominio.` : '';
+    },
   });
   if (!r) return;
-  const vid = uuid();
-  guardar('vehiculos', {
-    id: vid, dominio: r.dominio.toUpperCase().replace(/[^A-Z0-9]/g, ''), tipo: o.v_tipo || 'auto', marca: o.v_marca, modelo: o.v_modelo,
+  const dominio = normDominio(r.dominio);
+  const datos = {
+    dominio, tipo: o.v_tipo || 'auto', marca: o.v_marca, modelo: o.v_modelo,
     version: o.v_version, anio: o.v_anio, km: o.v_km, color: o.v_color, combustible: o.v_combustible, transmision: o.v_transmision,
     tenencia: r.tenencia, titular: o.nombre, consignante_contacto: r.tenencia === 'consigna' ? o.telefono : '',
-    precio: o.v_precio, moneda: o.v_moneda || 'ARS', notas: o.notas ? `Ingresó desde interesado: ${o.notas}` : '',
-    responsable_id: o.vendedor_id || app.usuario.userId, creado: new Date().toISOString(),
-  });
+    precio: o.v_precio, moneda: o.v_moneda || 'ARS', responsable_id: o.vendedor_id || app.usuario.userId,
+  };
+  // Si ese auto ya se habia vendido o estaba archivado, entra de nuevo el mismo (con sus papeles y su historia)
+  const antes = yaEsta(dominio);
+  const vid = antes ? antes.id : uuid();
+  if (antes) reingresar(vid, Object.fromEntries(Object.entries(datos).filter(([, x]) => x !== null && x !== undefined && x !== '')));
+  else guardar('vehiculos', { id: vid, ...datos, notas: o.notas ? `Ingresó desde interesado: ${o.notas}` : '', creado: new Date().toISOString() });
   for (const op of filas('oportunidades').filter(x => x.oferente_id === id)) {
     guardar('oportunidades', {
       clave: `${op.comprador_id}:v:${vid}`, comprador_id: op.comprador_id, vehiculo_id: vid, oferente_id: null,
-      estado: op.estado, notas: op.notas,
+      estado: op.estado, notas: op.notas, proximo_contacto: op.proximo_contacto || null, avisado: op.avisado || null, avisado_a: op.avisado_a || null,
     });
   }
   guardar('interesados', { id, vehiculo_id: vid, estado: 'compro' });
-  aviso('El auto quedó en stock. Completá papeles, fotos y precio.');
+  aviso(dominio && !dominioValido(dominio) ? 'El auto quedó en stock. Ojo: el dominio no tiene formato de patente argentina, revisalo.' : 'El auto quedó en stock. Completá papeles, fotos y precio.', 'ok', 6000);
   location.hash = `#/vehiculo/${vid}`;
 }

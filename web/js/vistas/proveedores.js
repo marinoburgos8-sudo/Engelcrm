@@ -3,14 +3,14 @@
 // que tienen con los interesados cargados en el CRM.
 import { filas, guardar, porId, borrar } from '../datos.js';
 import { icono } from '../iconos.js';
-import { esc, fmtKm, fmtPlata, leerNum, normTexto, normDominio, dialogo, uuid, aviso, confirmar, linkWhatsApp, copiar } from '../util.js';
+import { esc, fmtKm, fmtPlata, leerNum, leerAnio, errorAnio, encuentra, normDominio, dialogo, uuid, aviso, confirmar, linkWhatsApp, copiar } from '../util.js';
 import { DIAS_AVISO } from '../pedido-avisos.js';
 import { leerListaML, pedidoClaude, superaTope, TOPE_USD } from '../aviso-ml.js';
 import { compararLista } from '../lista-proveedor.js';
 import { MONEDAS, OPORTUNIDAD_ESTADOS, OPORTUNIDAD_PENDIENTES } from '../constantes.js';
 import { estadoVehiculo, nombreVehiculo, dominioHTML, esDeProveedor, proveedorDe, oportunidades } from '../negocio.js';
-import { camposHTML, enlazar, refrescarCampos, redibujarSiLibre, insignia, fotosDe, ordenarMarcaModelo, autocompletarMarcaModelo } from '../componentes.js';
-import { tarjetaOportunidad, enlazarOportunidades } from '../oportunidad-ui.js';
+import { camposHTML, enlazar, refrescarCampos, redibujarSiLibre, insignia, fotosDe, ordenarMarcaModelo, autocompletarMarcaModelo, borrarAuto } from '../componentes.js';
+import { listaDeTarjetas, enlazarOportunidades, TANDA } from '../oportunidad-ui.js';
 import { tipoPorModelo } from '../marcas.js';
 import { app } from '../estado-app.js';
 import { borrarVehiculo } from './vehiculo.js';
@@ -92,14 +92,14 @@ function enlazarTabla(el) {
 }
 
 // Oportunidades: compradores cargados en el CRM <-> autos de proveedores
-function opsHTML(ops, vacio) {
+function opsHTML(ops, vacio, cuantas) {
   const lista = ops.filter(op => filtro.ops === 'todas' || OPORTUNIDAD_PENDIENTES.includes(op.estado))
     .sort((a, b) => ORDEN_OP[a.estado] - ORDEN_OP[b.estado] || b.ev.puntaje - a.ev.puntaje);
   const ocultas = ops.length - lista.length;
   return `<div class="filtros"><select data-filtro-ops aria-label="Mostrar">
       <option value="pendientes" ${filtro.ops === 'pendientes' ? 'selected' : ''}>Pendientes</option>
       <option value="todas" ${filtro.ops === 'todas' ? 'selected' : ''}>Todas</option></select></div>
-    ${lista.length ? lista.map(op => tarjetaOportunidad(op)).join('') : `<p class="vacio">${esc(vacio)}</p>`}
+    ${lista.length ? listaDeTarjetas(lista, cuantas) : `<p class="vacio">${esc(vacio)}</p>`}
     ${ocultas ? `<p class="chico">Hay ${ocultas} más ya concretada${ocultas > 1 ? 's' : ''}: elegí "Todas" para verlas.</p>` : ''}`;
 }
 
@@ -154,22 +154,22 @@ export default function proveedores(cont, [pestana] = []) {
   };
 
   const dibujarAutos = () => {
-    const t = normTexto(filtro.texto);
     const d = normDominio(filtro.texto);
     const vs = autosDeProveedores()
       .filter(v => !filtro.proveedor || v.proveedor_id === filtro.proveedor)
       .filter(ESTADOS[filtro.estado][1])
-      .filter(v => !t || (d && normDominio(v.dominio).includes(d)) || normTexto(`${v.marca} ${v.modelo} ${v.version} ${v.anio || ''} ${v.color} ${proveedorDe(v)?.nombre || ''}`).includes(t));
+      .filter(v => (d && normDominio(v.dominio).includes(d)) || encuentra(filtro.texto, `${v.marca} ${v.modelo} ${v.version} ${v.anio || ''} ${v.color} ${proveedorDe(v)?.nombre || ''}`));
     cuerpo.querySelector('#lista').innerHTML = tablaAutos(vs) || `<p class="vacio">${autosDeProveedores().length
       ? 'No hay autos con ese filtro.' : 'Todavía no hay autos de proveedores. Entrá a un proveedor y cargá sus autos.'}</p>`;
   };
 
+  let cuantas = TANDA;
   const dibujar = () => {
     dibujarProvs();
     if (ops) {
       cuerpo.innerHTML = `<p class="chico">Interesados cargados en el CRM que buscan algo que tiene un proveedor. Antes de ofrecerlo,
         confirmá con el proveedor que siga disponible (botón "WhatsApp al proveedor").</p>
-        <div id="ops">${opsHTML(oportunidades({ de: 'proveedores' }), 'Por ahora ningún interesado activo busca algo que tengan los proveedores.')}</div>`;
+        <div id="ops">${opsHTML(oportunidades({ de: 'proveedores' }), 'Por ahora ningún interesado activo busca algo que tengan los proveedores.', cuantas)}</div>`;
       return;
     }
     if (!cuerpo.querySelector('#lista')) {
@@ -193,8 +193,9 @@ export default function proveedores(cont, [pestana] = []) {
   };
 
   cuerpo.addEventListener('change', e => {
-    if (e.target.matches('[data-filtro-ops]')) { filtro.ops = e.target.value; dibujar(); }
+    if (e.target.matches('[data-filtro-ops]')) { filtro.ops = e.target.value; cuantas = TANDA; dibujar(); }
   });
+  cuerpo.addEventListener('click', e => { if (e.target.closest('[data-mas-ops]')) { cuantas += TANDA; dibujar(); } });
   enlazarOportunidades(cuerpo);
   cont.querySelector('#nuevo').onclick = nuevoProveedor;
   dibujar();
@@ -287,27 +288,31 @@ export function proveedor(cont, [id] = []) {
     cont.querySelector('#n-autos').textContent = vs.length ? `${disp} disponible${disp === 1 ? '' : 's'}${vs.length > disp ? ` · ${vs.length - disp} más` : ''}` : '';
     cont.querySelector('#autos').innerHTML = tablaAutos(vs, { conProveedor: false }) || '<p class="vacio">Todavía no hay autos de este proveedor. Cargalos arriba.</p>';
   };
+  let cuantas = TANDA;
   const ops = () => {
     const lista = oportunidades({ de: 'proveedores' }).filter(op => op.vehiculo.proveedor_id === id);
-    cont.querySelector('#ops').innerHTML = opsHTML(lista, 'Por ahora ningún interesado activo busca algo que tenga este proveedor.');
+    cont.querySelector('#ops').innerHTML = opsHTML(lista, 'Por ahora ningún interesado activo busca algo que tenga este proveedor.', cuantas);
   };
   cont.querySelector('#ops').addEventListener('change', e => {
-    if (e.target.matches('[data-filtro-ops]')) { filtro.ops = e.target.value; ops(); }
+    if (e.target.matches('[data-filtro-ops]')) { filtro.ops = e.target.value; cuantas = TANDA; ops(); }
   });
+  cont.querySelector('#ops').addEventListener('click', e => { if (e.target.closest('[data-mas-ops]')) { cuantas += TANDA; ops(); } });
 
   form.addEventListener('submit', e => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(form));
-    if (superaTope({ precio: leerNum(f.precio), moneda: f.moneda })) {
+    const precio = leerNum(f.precio, { escribiendo: true });
+    if (errorAnio(f.anio)) { aviso(errorAnio(f.anio), 'error', 6000); form.elements.anio.focus(); return; }
+    if (superaTope({ precio, moneda: f.moneda })) {
       aviso(`Solo se cargan autos de menos de ${fmtPlata(TOPE_USD, 'USD')}.`, 'error', 6000);
       return;
     }
     const mm = ordenarMarcaModelo(f);
-    const anio = leerNum(f.anio);
+    const anio = leerAnio(f.anio);
     guardar('vehiculos', {
       id: uuid(), dominio: '', tipo: tipoPorModelo(mm.marca, mm.modelo) || 'auto', ...mm,
-      anio: anio && anio > 1950 && anio < 2100 ? anio : null, km: leerNum(f.km),
-      tenencia: 'proveedor', proveedor_id: id, moneda: f.moneda, precio_proveedor: leerNum(f.precio), precio: leerNum(f.precio),
+      anio, km: leerNum(f.km, { escribiendo: true }),
+      tenencia: 'proveedor', proveedor_id: id, moneda: f.moneda, precio_proveedor: precio, precio,
       creado: new Date().toISOString(), publicado: false, archivado: false, ml_estado: 'no', mp_estado: 'no', precio_consultar: false,
     });
     aviso(`Agregado: ${[mm.marca, mm.modelo, mm.version, anio].filter(Boolean).join(' ')}`);
@@ -318,18 +323,7 @@ export function proveedor(cont, [id] = []) {
   });
 
   const enVenta = v => filas('ventas').some(x => x.vehiculo_id === v.id) || filas('permutas').some(x => x.vehiculo_id === v.id);
-  // Borra autos con sus fotos y papeles
-  const borrarAutos = vs => {
-    const docs = [];
-    const fotos = [];
-    for (const v of vs) {
-      docs.push(...filas('archivos').filter(a => a.vehiculo_id === v.id).map(a => a.path));
-      fotos.push(...fotosDe(v.id).map(f => f.path));
-      borrar('vehiculos', v);
-    }
-    app.motor.borrarArchivos('documentos', docs).catch(() => {});
-    app.motor.borrarArchivos('fotos', fotos).catch(() => {});
-  };
+  const borrarAutos = vs => { for (const v of vs) borrarAuto(v); };
 
   // ---- Carga desde MercadoLibre (archivo CSV o tabla que arma Claude) ----
   let leidos = [];

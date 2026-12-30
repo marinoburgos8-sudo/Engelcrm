@@ -1,10 +1,14 @@
 import { filas, guardar, porId } from '../datos.js';
 import { icono } from '../iconos.js';
-import { esc, fmtKm, fmtPlata, normDominio, dominioValido, dialogo, uuid, aCSV, descargarBlob, hoy, normTexto, aviso, linkWhatsApp, diasEntre, diaLocal } from '../util.js';
+import { esc, fmtKm, fmtPlata, normDominio, dominioValido, dialogo, uuid, aCSV, descargarBlob, hoy, encuentra, aviso, confirmar, fmtFecha, linkWhatsApp, diasEntre, diaLocal, leerAnio, errorAnio } from '../util.js';
 import { TIPOS, opcionesTipo } from '../constantes.js';
-import { estadoVehiculo, nombreVehiculo, resumenDocs, vehiculoPorDominio, interesadosPara, dominioHTML, linkCatalogo, esDeProveedor, responsableDelAuto, llevaResponsable } from '../negocio.js';
+import {
+  estadoVehiculo, nombreVehiculo, nombrePublico, etiquetaVehiculo, resumenDocs, vehiculoPorDominio, ventaActivaDe, ventaEnCurso, reingresar, interesadosPara,
+  dominioHTML, linkCatalogo, esDeProveedor, responsableDelAuto, llevaResponsable,
+} from '../negocio.js';
 import { borrarVehiculo } from './vehiculo.js';
-import { insignia, fotosDe, redibujarSiLibre, ordenarMarcaModelo, autocompletarMarcaModelo } from '../componentes.js';
+import { insignia, fotosDe, redibujarSiLibre, ordenarMarcaModelo, autocompletarMarcaModelo, revisarHTML, enlazarRevisar } from '../componentes.js';
+import { revisarAuto } from '../revisar.js';
 import { app } from '../estado-app.js';
 
 const filtro = { texto: '', estado: 'stock', orden: 'recientes', responsable: '' };
@@ -41,6 +45,7 @@ export default function vehiculos(cont, [estado] = []) {
       <select id="estado" aria-label="Mostrar">
         <option value="stock">En stock</option><option value="vendido">Vendidos</option>
         <option value="archivado">Archivados</option><option value="todos">Todos</option>
+        <option value="revisar">Datos para revisar</option>
       </select>
       <select id="responsable" aria-label="Responsable"></select>
       <select id="orden" aria-label="Ordenar">
@@ -67,13 +72,14 @@ export default function vehiculos(cont, [estado] = []) {
   };
   const dibujar = () => {
     if (document.activeElement !== selResp) dibujarResp();
-    const t = normTexto(filtro.texto);
     const d = normDominio(filtro.texto);
     // Los autos de proveedores van en su propio menu (Proveedores), no se mezclan con el stock
-    const vs = filas('vehiculos').filter(v => !esDeProveedor(v))
-      .filter(v => filtro.estado === 'todos' || estadoVehiculo(v).clave === filtro.estado)
+    const nuestros = filas('vehiculos').filter(v => !esDeProveedor(v));
+    const paraRevisar = nuestros.filter(v => estadoVehiculo(v).clave === 'stock' && revisarAuto(v).length);
+    cont.querySelector('option[value=revisar]').textContent = `Datos para revisar${paraRevisar.length ? ` (${paraRevisar.length})` : ''}`;
+    const vs = nuestros.filter(v => (filtro.estado === 'revisar' ? paraRevisar.includes(v) : filtro.estado === 'todos' || estadoVehiculo(v).clave === filtro.estado))
       .filter(v => !filtro.responsable || (llevaResponsable(v) && (responsableDelAuto({ vehiculo: v })?.id || 'sin') === filtro.responsable))
-      .filter(v => !t || (d && normDominio(v.dominio).includes(d)) || normTexto(`${v.marca} ${v.modelo} ${v.version} ${v.anio || ''} ${v.color}`).includes(t))
+      .filter(v => (d && normDominio(v.dominio).includes(d)) || encuentra(filtro.texto, `${v.dominio} ${v.marca} ${v.modelo} ${v.version} ${v.anio || ''} ${v.color}`))
       .sort(ORDENES[filtro.orden] || ORDENES.recientes);
     cont.querySelector('#cantidad').textContent = vs.length ? `(${vs.length})` : '';
     if (!vs.length) {
@@ -98,6 +104,7 @@ export default function vehiculos(cont, [estado] = []) {
             <div class="auto-sub">${v.dominio ? dominioHTML(v.dominio) : '<span class="chico">Sin dominio</span>'} ${detalle ? `<span class="chico">${detalle}</span>` : ''}
               ${nInt ? insignia(`${nInt} interesado${nInt > 1 ? 's' : ''}`, 'bueno') : ''}</div>
             ${llevaResponsable(v) ? `<div class="auto-resp">${resp ? `Responsable: <b>${esc(resp.nombre)}</b>` : '<span class="naranja">Sin responsable</span>'}</div>` : ''}
+            ${filtro.estado === 'revisar' ? revisarHTML(revisarAuto(v)) : ''}
           </td>
           <td data-e="Precio" class="${v.precio == null && !v.precio_consultar ? 'chico' : 'col-precio'}">${esc(precioDe(v))}</td>
           <td data-e="Estado">${insignia(e.texto, e.clave)}</td>
@@ -115,12 +122,13 @@ export default function vehiculos(cont, [estado] = []) {
       }).join('')}</tbody></table></div>`;
   };
 
+  enlazarRevisar(lista, 'vehiculos', revisarAuto);
   lista.addEventListener('click', async e => {
     const comp = e.target.closest('[data-compartir]');
     if (comp) {
       const v = porId('vehiculos', comp.dataset.compartir);
       if (v.publicado && estadoVehiculo(v).clave === 'stock') {
-        window.open(linkWhatsApp('', `Mirá este ${nombreVehiculo(v)}: ${linkCatalogo(v.id)}`), '_blank', 'noopener');
+        window.open(linkWhatsApp('', `Mirá este ${nombrePublico(v)}: ${linkCatalogo(v.id)}`), '_blank', 'noopener');
       } else {
         aviso('Para compartirlo, primero publicalo en el catálogo (pestaña "Catálogo y publicación").', 'info', 6000);
         location.hash = `#/vehiculo/${v.id}/publicar`;
@@ -142,6 +150,19 @@ export default function vehiculos(cont, [estado] = []) {
   return { actualizar: () => redibujarSiLibre(lista, dibujar) };
 }
 
+// Se quiso cargar un auto que ya esta: se avisa y, si estaba vendido o archivado, se ofrece ingresarlo otra vez
+async function autoYaCargado(v) {
+  const vendido = ventaActivaDe(v.id);
+  if (estadoVehiculo(v).clave === 'stock' || ventaEnCurso(v.id)) {
+    aviso(`${etiquetaVehiculo(v)} ya está cargado${vendido ? ' y tiene una venta en curso' : esDeProveedor(v) ? ' como auto de un proveedor' : ''}.`, 'info', 6000);
+    return;
+  }
+  const donde = vendido ? `se vendió a ${vendido.cliente_nombre || 'un cliente'} el ${fmtFecha(vendido.fecha_venta)}` : 'está archivado';
+  if (!await confirmar(`${etiquetaVehiculo(v)} ya está cargado: ${donde}. ¿Volvió a entrar?`, 'Sí, volvió al stock')) return;
+  reingresar(v.id);
+  aviso('El auto volvió al stock. Revisá tenencia, kilómetros, precio y papeles.', 'ok', 7000);
+}
+
 export async function nuevoVehiculo(datos = {}, { ir = true } = {}) {
   const r = await dialogo({
     titulo: 'Cargar vehículo',
@@ -153,20 +174,22 @@ export async function nuevoVehiculo(datos = {}, { ir = true } = {}) {
       { nombre: 'marca', etiqueta: 'Marca', valor: datos.marca || '', placeholder: 'Ej: Toyota', autocomplete: 'off' },
       { nombre: 'modelo', etiqueta: 'Modelo', valor: datos.modelo || '', placeholder: 'Ej: Corolla', autocomplete: 'off' },
       { nombre: 'version', etiqueta: 'Versión (opcional)', valor: datos.version || '', placeholder: 'Ej: XEI 2.0 CVT', ayuda: 'Si escribís todo junto en Modelo, se separa solo.' },
-      { nombre: 'anio', etiqueta: 'Año', tipo: 'number', valor: datos.anio || '' },
+      { nombre: 'anio', etiqueta: 'Año', tipo: 'num', valor: datos.anio || '' },
     ],
+    validar: x => errorAnio(x.anio),
   });
   if (!r) return null;
   const dominio = normDominio(r.dominio);
   if (dominio) {
     const existe = vehiculoPorDominio(dominio);
     if (existe) {
+      await autoYaCargado(existe);
       if (ir) location.hash = `#/vehiculo/${existe.id}`;
-      return existe;
+      return porId('vehiculos', existe.id);
     }
   }
   const v = {
-    id: uuid(), dominio, tipo: r.tipo, ...ordenarMarcaModelo(r), anio: r.anio ? Number(r.anio) : null,
+    id: uuid(), dominio, tipo: r.tipo, ...ordenarMarcaModelo(r), anio: leerAnio(r.anio),
     responsable_id: app.usuario.userId, creado: new Date().toISOString(), tenencia: 'propio', moneda: 'ARS', publicado: false, archivado: false,
     ml_estado: 'no', mp_estado: 'no', precio_consultar: false,
   };

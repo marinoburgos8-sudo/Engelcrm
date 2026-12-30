@@ -2,7 +2,7 @@
 // y saca marca, modelo, versión, año, km, precio, combustible, etc.
 // NUNCA saca el dominio: los proveedores no lo publican y los números de la versión
 // (caballos de fuerza, "MSI 110", "150 CV") se confundían con una patente.
-import { normTexto, leerNum, hoy } from './util.js';
+import { normTexto, leerNum, leerAnio, hoy } from './util.js';
 import { marcaEnTexto, marcaCanonica, marcaConocida } from './marcas.js';
 import { reglaAntiguedad } from './pedido-avisos.js';
 
@@ -82,10 +82,10 @@ export function leerAvisoML(texto) {
 
   // Año y km: "2020 | 62.000 km" (debajo del título) o la ficha técnica
   const ak = crudo.match(RE_ANIO_KM);
-  const anio = leerNum(ficha(lineas, 'Año')) || (ak ? Number(ak[1]) : null);
-  if (anio && anio > 1950 && anio < 2100) r.anio = anio;
+  const anio = leerAnio(ficha(lineas, 'Año')) || (ak ? leerAnio(ak[1]) : null);
+  if (anio) r.anio = anio;
   const km = ficha(lineas, 'Kilómetros', 'Kilometraje');
-  if (km && /\d/.test(km)) r.km = leerNum(km.replace(/km.*/i, ''));
+  if (km && /\d/.test(km)) r.km = leerNum(km);
   else if (ak) r.km = leerNum(ak[2]);
 
   // Marca, modelo y versión: de la ficha; si no, del título del aviso
@@ -187,11 +187,11 @@ function filaAAuto(o) {
   a.modelo = [mt ? mt.resto : o.modelo, o.version].filter(Boolean).join(' ').trim();
   // Si vienen en columnas separadas, se guardan también por separado
   if (!mt && o.modelo && o.version) { a.base = o.modelo; a.version = o.version; }
-  const anio = leerNum(o.anio);
-  if (anio && anio > 1950 && anio < 2100) a.anio = anio;
-  if (o.km && /\d/.test(o.km)) a.km = leerNum(String(o.km).replace(/km.*/i, ''));
+  const anio = leerAnio(o.anio);
+  if (anio) a.anio = anio;
+  if (o.km && /\d/.test(o.km)) a.km = leerNum(o.km);
   if (o.precio && /\d/.test(o.precio)) {
-    a.precio = leerNum(String(o.precio).replace(/[^\d.,]/g, ''));
+    a.precio = leerNum(o.precio);
     const mon = `${o.moneda || ''} ${o.precio}`;
     a.moneda = /us|u\$s|dol|usd/i.test(mon) ? 'USD' : /ars|peso|\$/i.test(mon) ? 'ARS' : '';
   }

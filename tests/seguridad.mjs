@@ -49,6 +49,8 @@ for await (const p of archivos(WEB)) {
   revisar(!/\son(click|load|error|change|input|submit|mouseover|focus)=["']/i.test(txt), `${rel}: tiene codigo dentro del HTML (on...=)`);
   revisar(!/href=["']javascript:/i.test(txt), `${rel}: link javascript:`);
   revisar(!/\beval\(|new Function\(/.test(txt), `${rel}: usa eval / new Function`);
+  // Los iPhone con iOS anterior a 16.4 no entienden "(?<!" ni "(?<=": con una sola, la pagina no abre
+  if (rel.endsWith('.js')) revisar(!/\(\?<[!=]/.test(txt), `${rel}: usa una expresion que los iPhone viejos no entienden`);
   if (rel.endsWith('.html')) revisar(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(txt), `${rel}: tiene un <script> con codigo adentro`);
   if (/\.(js|html)$/.test(rel)) revisar(!/\sstyle=["']/.test(txt), `${rel}: tiene style="..." (lo bloquea la politica de seguridad; usar una clase)`);
 }

@@ -1,9 +1,10 @@
-import { filas, guardar, borrar, TABLAS, config, porId } from '../datos.js';
+import { filas, guardar, borrar, vaciarCola, TABLAS, config, porId } from '../datos.js';
 import { icono } from '../iconos.js';
-import { uuid, aviso, confirmar, descargarBlob, hoy, aCSV, sumarDias, $$ } from '../util.js';
+import { uuid, aviso, confirmar, debounce, descargarBlob, hoy, aCSV, sumarDias, $$ } from '../util.js';
 import { DOC_ITEMS, DOC_ESTADOS } from '../constantes.js';
 import { etiquetaVehiculo, tipoDeVehiculo } from '../negocio.js';
-import { camposHTML, enlazar, redibujarSiLibre, ordenarMarcaModelo } from '../componentes.js';
+import { camposHTML, enlazar, redibujarSiLibre, revisarHTML, ordenarMarcaModelo } from '../componentes.js';
+import { revisarTelefono } from '../revisar.js';
 import { app } from '../estado-app.js';
 
 export default function ajustes(cont) {
@@ -43,12 +44,22 @@ export default function ajustes(cont) {
     fConfig.innerHTML = camposHTML(Object.fromEntries(CONFIG.map(f => [f.c, config(f.c)])), CONFIG);
     // Cada ajuste es una fila de la tabla config (clave, valor)
     for (const el of $$('[data-c]', fConfig)) {
-      let t;
-      el.addEventListener('input', () => {
-        clearTimeout(t);
-        t = setTimeout(() => guardar('config', { clave: el.dataset.c, valor: el.value.trim() }), 700);
-      });
+      const poner = () => {
+        if (!el.dataset.sucio) return;
+        delete el.dataset.sucio;
+        guardar('config', { clave: el.dataset.c, valor: el.value.trim() });
+      };
+      const pronto = debounce(poner, 700);
+      el.addEventListener('input', () => { el.dataset.sucio = '1'; pronto(); });
+      el.addEventListener('blur', () => { poner(); revisarWhatsApp(); });
     }
+    revisarWhatsApp();
+  };
+  // A este numero le escriben los clientes del catalogo: si esta incompleto, las consultas se pierden
+  const revisarWhatsApp = () => {
+    const el = fConfig.querySelector('[data-c=whatsapp]');
+    el.closest('.campo').querySelector('.revisar')?.remove();
+    el.closest('.campo').insertAdjacentHTML('beforeend', revisarHTML(revisarTelefono(el.value)));
   };
 
   const munCont = cont.querySelector('#municipios');
@@ -115,7 +126,7 @@ export default function ajustes(cont) {
   cont.querySelector('#vaciar')?.addEventListener('click', async () => {
     if (!(await confirmar('¿Borrar TODOS los datos de prueba de este navegador?', 'Borrar todo'))) return;
     app.motor.borrarTodo();
-    localStorage.removeItem('engel-cola-demo');
+    vaciarCola();
     location.reload();
   });
 

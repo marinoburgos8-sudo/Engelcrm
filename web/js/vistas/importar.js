@@ -1,16 +1,17 @@
 // Importar vehiculos (y ventas) desde el CRM viejo u otra planilla.
 // Acepta CSV / TSV / JSON (archivo o texto pegado), detecta las columnas
 // por su nombre y deja corregir la correspondencia antes de importar.
-import { filas, guardar, porId, borrar, config } from '../datos.js';
-import { esc, uuid, normDominio, normTexto, leerNum, aviso, hoy, dominioValido, nombreArchivoSeguro, confirmar } from '../util.js';
+import { filas, guardar, porId, config } from '../datos.js';
+import { esc, uuid, normDominio, normTexto, leerNum, leerAnio, leerFecha, fmtFecha, fmtKm, fmtPlata, diaLocal, aviso, hoy, dominioValido, nombreArchivoSeguro, confirmar } from '../util.js';
 import { vehiculoPorDominio, ventaActivaDe, etiquetaHTML, esDeProveedor, estadoVehiculo } from '../negocio.js';
-import { AUTOS, MOTOS, clave, marcaConocida, marcaEnTexto, separarModelo } from '../marcas.js';
+import { AUTOS, MOTOS, clave, marcaConocida, marcaEnTexto, marcaPorModelo, separarModelo, tipoPorModelo } from '../marcas.js';
+import { monedaProbable, resumenAuto, revisarAuto } from '../revisar.js';
 import { paraComparar, seParecen } from '../lista-proveedor.js';
 import { icono } from '../iconos.js';
 import { CODIGO_EXPORTAR } from '../exportar-viejo.js';
 import { promptAvisos, DIAS_AVISO } from '../pedido-avisos.js';
 import { app } from '../estado-app.js';
-import { ordenarMarcaModelo, fotosDe, nombreDocumento } from '../componentes.js';
+import { ordenarMarcaModelo, nombreDocumento, borrarAuto } from '../componentes.js';
 import { explicarError } from '../db.js';
 import { copiar, ZONA } from '../util.js';
 
@@ -19,7 +20,7 @@ const CAMPOS = [
   { c: 'dominio', e: 'Dominio (patente)', s: ['dominio', 'patente', 'placa', 'matricula', 'dominio auto'] },
   { c: 'tipo', e: 'Tipo (auto/moto)', s: ['tipo', 'tipo vehiculo', 'tipo auto', 'tipo de vehiculo'] },
   { c: 'marca', e: 'Marca', s: ['marca', 'auto marca'] },
-  { c: 'modelo', e: 'Modelo', s: ['modelo', 'auto modelo', 'vehiculo'] },
+  { c: 'modelo', e: 'Modelo', s: ['modelo', 'auto modelo', 'vehiculo', 'modelo version', 'modelo y version', 'marca y modelo', 'marca modelo'] },
   { c: 'version', e: 'Versión', s: ['version'] },
   { c: 'anio', e: 'Año', s: ['anio', 'ano', 'año', 'year', 'auto anio', 'modelo anio'] },
   { c: 'km', e: 'Kilómetros', s: ['km', 'kms', 'kilometros', 'kilometraje'] },
@@ -32,7 +33,7 @@ const CAMPOS = [
   { c: 'precio', e: 'Precio', s: ['precio', 'precio venta', 'precio de venta', 'valor'] },
   { c: 'moneda', e: 'Moneda', s: ['moneda'] },
   { c: 'ingreso', e: 'Fecha de ingreso (días en stock)', s: ['ingreso', 'fecha de ingreso', 'fecha ingreso', 'fecha alta', 'alta'] },
-  { c: 'notas', e: 'Notas', s: ['notas', 'observaciones', 'obs', 'comentarios'] },
+  { c: 'notas', e: 'Notas', s: ['notas', 'observaciones', 'obs', 'comentarios', 'notas consigna'] },
   { c: 'vin', e: 'VIN / chasis (va a notas)', s: ['vin', 'chasis', 'numero de chasis', 'nro chasis'] },
   { c: 'codigo', e: 'Código de stock (va a notas)', s: ['codigo de stock', 'codigo stock', 'codigo'] },
   // Venta (opcional)
@@ -44,7 +45,7 @@ const CAMPOS = [
   { c: 'vendedor', e: 'Venta: vendedor (nombre)', s: ['vendedor', 'vendedor nombre'], venta: true },
 ];
 
-const norm = s => normTexto(s).replace(/[_\-.]+/g, ' ').replace(/\s+/g, ' ').trim();
+const norm = s => normTexto(s).replace(/[_\-./]+/g, ' ').replace(/\s+/g, ' ').trim();
 
 // ------------------------------------------------------------------
 // Lectura de CSV / TSV / JSON
@@ -75,7 +76,9 @@ export function leerCSV(texto) {
   if (fila.some(x => x.trim() !== '')) filasCSV.push(fila);
   if (filasCSV.length < 2) return { columnas: [], datos: [] };
   const columnas = filasCSV[0].map(c => c.replace(/^﻿/, '').trim());
-  return { columnas, datos: filasCSV.slice(1).map(f => Object.fromEntries(columnas.map((c, i) => [c, (f[i] ?? '').trim()]))) };
+  // Los CSV que descarga el CRM llevan un ' adelante de los textos que Excel tomaria como una cuenta ("'+54 9 11...")
+  const celda = x => (x ?? '').trim().replace(/^'(?=[=+\-@\t])/, '');
+  return { columnas, datos: filasCSV.slice(1).map(f => Object.fromEntries(columnas.map((c, i) => [c, celda(f[i])]))) };
 }
 
 // JSON: una lista de objetos, o un objeto con varias listas (ej. el archivo
@@ -155,18 +158,13 @@ export function adivinar(columnas) {
 // Conversion de valores
 // ------------------------------------------------------------------
 const MESES = { ene: 1, feb: 2, mar: 3, abr: 4, may: 5, jun: 6, jul: 7, ago: 8, sep: 9, set: 9, oct: 10, nov: 11, dic: 12 };
+// 'aaaa-mm-dd', null (vacia) o undefined (dice algo que no puede ser una fecha: "31/02/2024")
 function fecha(v) {
   const s = String(v || '').trim();
+  if (!s) return null;
   const t = norm(s).match(/^(\d{1,2})\s+(?:de\s+)?([a-z]{3})[a-z]*\.?\s+(?:de\s+)?(\d{4})/); // "16 nov 2026", "16 de noviembre de 2026"
-  if (t && MESES[t[2]]) return `${t[3]}-${String(MESES[t[2]]).padStart(2, '0')}-${t[1].padStart(2, '0')}`;
-  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-  m = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})/);
-  if (m) {
-    const a = m[3].length === 2 ? `20${m[3]}` : m[3];
-    return `${a}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
-  }
-  return null;
+  if (t && MESES[t[2]]) return leerFecha(`${t[1]}/${MESES[t[2]]}/${t[3]}`);
+  return leerFecha((s.match(/^\d{4}-\d{2}-\d{2}|^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}/) || [s])[0]);
 }
 const tipo = v => {
   const n = norm(v);
@@ -184,7 +182,8 @@ const tipo = v => {
   return 'auto';
 };
 const tenencia = v => (/consign/.test(norm(v)) ? 'consigna' : 'propio');
-const moneda = v => (/us|dol|u\$s|u\$d/i.test(String(v)) || /\busd?\b|dolar/.test(norm(v)) ? 'USD' : 'ARS');
+// Moneda escrita. "$" solo no alcanza: tambien se usa para los precios en dolares
+const moneda = v => { const n = normTexto(v); return /u\$|\bus\b|us\$|usd|dol/.test(n) ? 'USD' : /\bars\b|\bpesos?\b/.test(n) ? 'ARS' : ''; };
 const estadoVenta = v => {
   const n = norm(v);
   if (/entreg/.test(n)) return 'entregado';
@@ -238,19 +237,25 @@ function buscarPatente(t) {
   }
   return null;
 }
+const NUMERO = '\\d{1,3}(?:[.,]\\d{3})+|\\d+(?:[.,]\\d{1,2})?';
+const RE_KM = new RegExp(`(${NUMERO})(\\s*(?:mil|k))?\\s*(?:kms?|kil[oó]metros?)\\b\\.?`, 'i');
+const RE_PRECIO = new RegExp(`(?:(U\\$S|U\\$D|USD|US\\$|\\$)\\s*(${NUMERO})(\\s*(?:mil|k|millon(?:es)?|mill[oó]n|palos)\\b)?|(${NUMERO})(\\s*(?:mil|k)\\b)?\\s*(U\\$S|U\\$D|USD|US\\$|d[oó]lares|ARS|pesos)(?![a-z]))`, 'i');
 function buscarKm(t) {
   const s = String(t || '');
-  if (/\b0\s?km\b/i.test(s)) return { km: 0, texto: s.match(/\b0\s?km\b/i)[0] };
-  const m = s.match(/(\d{1,3}(?:[.,]\d{3})+|\d+)\s*(?:km|kms|kil[oó]metros?)\b\.?/i);
-  return m ? { km: leerNum(m[1]), texto: m[0] } : null;
+  const cero = s.match(/\b0\s?km\b/i);
+  if (cero) return { km: 0, texto: cero[0] };
+  const m = s.match(RE_KM);
+  const km = m && leerNum(`${m[1]}${m[2] || ''}`);
+  return km >= 1000 ? { km, texto: m[0] } : null; // "405 km" en un electrico es la autonomia
 }
 function buscarAnio(t) {
-  const m = String(t || '').match(/(?<![\d.,])(19[6-9]\d|20[0-4]\d)(?![\d.,]|\s*km)/i);
-  return m ? { anio: Number(m[1]), texto: m[0] } : null;
+  for (const m of String(t || '').matchAll(/(?:^|[^\d.,])((?:19[6-9]|20[0-4])\d)(?!\d|[.,]\d|\s*km)/gi)) if (leerAnio(m[1])) return { anio: Number(m[1]), texto: m[1] };
+  return null;
 }
 function buscarPrecio(t) {
-  const m = String(t || '').match(/(U\$S|U\$D|USD|US\$|u\$s|\$)\s*(\d{1,3}(?:[.,]\d{3})+|\d{4,})/i);
-  return m ? { precio: leerNum(m[2]), moneda: /u/i.test(m[1]) ? 'USD' : 'ARS', texto: m[0] } : null;
+  const m = String(t || '').match(RE_PRECIO);
+  const precio = m && leerNum(m[2] ? `${m[2]}${m[3] || ''}` : `${m[4]}${m[5] || ''}`);
+  return precio >= 1000 ? { precio, moneda: moneda(m[1] || m[6]), texto: m[0] } : null;
 }
 function buscarCombustible(t) {
   const n = norm(t);
@@ -267,6 +272,7 @@ function buscarTransmision(t) {
   if (/\bmanual\b|\bmt\b/.test(n)) return 'Manual';
   return '';
 }
+const FECHAS = /\b\d{4}-\d{2}-\d{2}\S*|\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b|\b\d{1,2}\s+(?:de\s+)?(?:ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic)[a-z]*\.?\s+(?:de\s+)?\d{4}\b/gi;
 const limpiar = s => String(s || '').replace(/\s*[|·•,;]\s*/g, ' ').replace(/\s+-\s+/g, ' ').replace(/\s+/g, ' ').trim();
 
 const VACIO = /^(—|–|-|sin definir|sin asignar|sin datos|no informado|n\/?a|null|undefined)$/i;
@@ -277,12 +283,17 @@ function suavizar(s, siglas = true) {
   return t.split(' ').map(w => ((siglas && w.length <= 3) || /\d/.test(w) ? w : w.charAt(0) + w.slice(1).toLowerCase())).join(' ');
 }
 
+// Columnas que no dicen como es el auto: "service a los 10.000 km" o "anticipo USD 18000" en las notas no son sus km ni su precio
+const AJENAS = ['notas', 'vin', 'codigo', 'titular', 'consignante_contacto', 'ingreso', 'cliente_nombre', 'cliente_contacto', 'fecha_venta', 'fecha_entrega', 'estado_venta', 'vendedor'];
+
+// Una fila del archivo -> { v: vehiculo, venta, supuestos: lo que el archivo no decia y se completo solo, avisos: que conviene mirar }
 export function convertir(dato, mapa) {
   const val = c => {
     const x = mapa[c] ? String(dato[mapa[c]] ?? '').trim() : '';
     return VACIO.test(x) ? '' : x;
   };
-  const fila = Object.values(dato).map(x => String(x ?? '')).filter(x => !VACIO.test(x.trim())).join(' | ');
+  const ajenas = new Set(AJENAS.map(c => mapa[c]).filter(Boolean));
+  const fila = Object.entries(dato).filter(([k]) => !ajenas.has(k)).map(([, x]) => String(x ?? '')).filter(x => !VACIO.test(x.trim())).join(' | ');
   let marca = val('marca');
   let modelo = val('modelo');
   let version = val('version');
@@ -305,38 +316,31 @@ export function convertir(dato, mapa) {
   const pDom = buscarPatente(`${marca} | ${modelo} | ${version}`);
   if (pDom && pDom.dominio === dominio) quitar(pDom.texto);
 
-  // Kilometros: su columna (con o sin "km"); si no, "62.000 km" en cualquier lado
-  let km = null;
+  // Kilometros: su columna ("62000", "62.000 km", "62 mil"); si no, "62.000 km" en cualquier lado
   const kmCol = val('km');
-  if (kmCol) km = buscarKm(kmCol)?.km ?? (/^[\d.,\s]+$/.test(kmCol) ? leerNum(kmCol) : null);
+  let km = /\d/.test(kmCol) ? leerNum(kmCol) : null;
   const kTexto = buscarKm(`${marca} | ${modelo} | ${version}`);
   if (kTexto) quitar(kTexto.texto);
-  if (km === null) km = buscarKm(fila)?.km ?? null;
+  km ??= kTexto?.km ?? buscarKm(fila)?.km ?? null;
 
-  // Año: su columna; si no, un año suelto (1960-2049) en el modelo o en la fila
-  let anio = null;
+  // Año: su columna ("2019", "19", "2019/2020"); si no, un año suelto en el modelo o en la fila
   const anioCol = val('anio');
-  if (anioCol) anio = buscarAnio(anioCol)?.anio ?? null;
+  let anio = leerAnio(anioCol) ?? buscarAnio(anioCol)?.anio ?? null;
   // "Peugeot 2008" es el modelo, no el año
   const conMarca = marcaEnTexto(modelo);
   const esModelo2008 = separarModelo(marca || conMarca?.marca, conMarca?.resto || modelo).modelo === '2008';
   const sin2008 = t => (esModelo2008 ? t.replace('2008', ' ') : t);
   const aTexto = buscarAnio(sin2008(`${marca} | ${modelo} | ${version}`));
-  if (aTexto) { if (anio === null) anio = aTexto.anio; quitar(aTexto.texto); }
-  if (anio === null) anio = buscarAnio(sin2008(fila).replace(/(\d{1,3}(?:[.,]\d{3})+|\d+)\s*(?:km|kms)\b/gi, ''))?.anio ?? null;
+  if (aTexto) { anio ??= aTexto.anio; quitar(aTexto.texto); }
+  anio ??= buscarAnio(sin2008(fila).replace(FECHAS, ' '))?.anio ?? null;
 
-  // Precio
-  let precio = null;
-  let mon = mapa.moneda ? moneda(val('moneda')) : null;
+  // Precio: si el archivo trae la columna, solo de ahi. La moneda, la que diga; si no dice, la que corresponde a ese monto
   const precioCol = val('precio');
-  if (precioCol) {
-    const pp = buscarPrecio(precioCol);
-    precio = pp ? pp.precio : (/\d/.test(precioCol) ? leerNum(precioCol) : null);
-    mon ??= pp ? pp.moneda : moneda(precioCol);
-  } else {
-    const pp = buscarPrecio(fila);
-    if (pp) { precio = pp.precio; mon ??= pp.moneda; }
-  }
+  const pTexto = buscarPrecio(`${marca} | ${modelo} | ${version}`);
+  if (pTexto) quitar(pTexto.texto);
+  const escrito = mapa.precio ? buscarPrecio(precioCol) : pTexto || buscarPrecio(fila);
+  const precio = escrito?.precio ?? (/\d/.test(precioCol) ? leerNum(precioCol) : null);
+  const mon = precio === null ? 'ARS' : moneda(val('moneda')) || escrito?.moneda || moneda(precioCol) || monedaProbable(precio);
 
   marca = suavizar(limpiar(marca));
   modelo = suavizar(limpiar(modelo), false);
@@ -344,24 +348,27 @@ export function convertir(dato, mapa) {
   // Tipo: mira todas las columnas "tipo..." (ej. Gala tiene "AUTOMOVIL" y "PICK UP")
   const tipos = Object.entries(dato).filter(([k]) => /^tipo/.test(norm(k)) && !/ingreso|traccion/.test(norm(k))).map(([, x]) => x).join(' ');
   const tipoTxt = norm(`${val('tipo')} ${tipos}`);
-  const tipoFinal = tipo(tipoTxt || fila);
+  const tenenciaTxt = val('tenencia');
   const extra = [val('vin') && `VIN: ${val('vin')}`, val('codigo') && `Código de stock: ${val('codigo')}`].filter(Boolean);
   const v = {
     dominio,
-    tipo: tipoFinal,
+    tipo: tipoTxt ? tipo(tipoTxt) : '',
     marca, modelo, version, anio, km,
     color: suavizar(val('color'), false),
     combustible: buscarCombustible(val('combustible')) || suavizar(val('combustible'), false) || buscarCombustible(fila),
     transmision: buscarTransmision(val('transmision')) || suavizar(val('transmision'), false) || buscarTransmision(fila),
-    tenencia: mapa.tenencia ? tenencia(val('tenencia')) : (/consign/i.test(fila) ? 'consigna' : 'propio'),
+    tenencia: tenenciaTxt ? tenencia(tenenciaTxt) : (val('consignante_contacto') || /consign/i.test(`${fila} ${val('notas')}`) ? 'consigna' : ''),
     titular: val('titular'), consignante_contacto: val('consignante_contacto'),
-    precio, moneda: mon || 'ARS',
+    precio, moneda: mon,
     notas: [val('notas'), ...extra].filter(Boolean).join('\n'),
   };
   const ingreso = fecha(val('ingreso'));
   if (ingreso) v.creado = `${ingreso}T12:00:00.000Z`;
   // Marca bien escrita y modelo/version separados con la lista de modelos ("Corolla XEI" -> "Corolla" + "XEI")
   Object.assign(v, ordenarMarcaModelo(v));
+  // Solo el modelo ("Hilux SRX"): se sabe de que marca es
+  const suya = !v.marca && marcaPorModelo(v.modelo, v.tipo || tipo(fila));
+  if (suya) Object.assign(v, ordenarMarcaModelo({ ...v, marca: suya }));
   // Y el modelo como en la lista, aunque la version venga aparte: "Gla 200" + "Urban" -> "GLA" + "200 Urban"
   const enLista = separarModelo(v.marca, v.modelo);
   if (enLista.conocido) {
@@ -377,15 +384,47 @@ export function convertir(dato, mapa) {
     v.marca = v.modelo.slice(0, corte).trim();
     v.modelo = v.modelo.slice(corte).trim();
   }
+  // Lo que el archivo no dice: el tipo sale del modelo, y es propio
+  const supuestos = new Set(['tipo', 'tenencia'].filter(c => !v[c]));
+  if (!v.tipo) v.tipo = tipoPorModelo(v.marca, separarModelo(v.marca, v.modelo).modelo) || tipo(fila);
+  if (!v.tenencia) v.tenencia = 'propio';
+
+  const avisos = revisarAuto(v).map(a => a.texto);
+  for (const [c, dice, queda] of [['ingreso', 'de ingreso', 'queda la de hoy'], ['fecha_venta', 'de venta', 'queda la de hoy'], ['fecha_entrega', 'de entrega', 'queda vacía']]) {
+    if (fecha(val(c)) === undefined) avisos.push(`No se entiende la fecha ${dice} "${val(c)}": ${queda}.`);
+  }
   const conVenta = ['cliente_nombre', 'fecha_venta'].some(c => val(c));
+  const vendedor = vendedorId(val('vendedor'));
   const venta = conVenta ? {
     cliente_nombre: val('cliente_nombre'), cliente_contacto: val('cliente_contacto'),
-    fecha_venta: fecha(val('fecha_venta')) || hoy(), fecha_entrega: fecha(val('fecha_entrega')),
+    fecha_venta: fecha(val('fecha_venta')) || hoy(), fecha_entrega: fecha(val('fecha_entrega')) || null,
     estado: mapa.estado_venta ? estadoVenta(val('estado_venta')) : 'entregado',
-    vendedor_id: vendedorId(val('vendedor')),
+    vendedor_id: vendedor,
+    // Si no es nadie del equipo, el nombre no se pierde
+    notas: `Importada del CRM anterior${val('vendedor') && !vendedor ? `. Vendedor: ${val('vendedor')}` : ''}`,
   } : null;
-  return { v, venta };
+  return { v, venta, supuestos, avisos };
 }
+
+// Que cambia en un vehiculo que ya estaba cargado. Lo que el archivo no trae no se toca, la moneda va siempre con su
+// precio y las notas del CRM no se pierden. modo: 'completar' (solo lo vacio), 'actualizar' o 'nada'
+export function cambiosDe({ v, supuestos, corregir }, actual, modo) {
+  const pisa = corregir || modo === 'actualizar';
+  if (!pisa && modo !== 'completar') return {};
+  const vacio = x => x === '' || x === null || x === undefined;
+  const cambios = {};
+  for (const [c, valor] of Object.entries(v)) {
+    if (vacio(valor) || c === 'moneda' || supuestos.has(c) || (!pisa && !vacio(actual[c]))) continue;
+    if (c === 'creado') { if (!actual.creado || diaLocal(actual.creado) !== diaLocal(valor)) cambios.creado = valor; continue; }
+    if (c === 'notas' && !vacio(actual.notas)) { if (!actual.notas.includes(valor)) cambios.notas = `${actual.notas}\n${valor}`; continue; }
+    if (actual[c] !== valor) cambios[c] = valor;
+  }
+  if (corregir) Object.assign(cambios, { marca: v.marca, modelo: v.modelo, version: v.version });
+  if (v.precio !== null && (pisa || 'precio' in cambios) && actual.moneda !== v.moneda) cambios.moneda = v.moneda;
+  return cambios;
+}
+// Una venta del archivo que ya se habia cargado (aunque despues el auto haya vuelto a entrar)
+const mismaVenta = (a, b) => a.fecha_venta === b.fecha_venta || (!!norm(a.cliente_nombre) && norm(a.cliente_nombre) === norm(b.cliente_nombre));
 
 // ------------------------------------------------------------------
 // Pantalla
@@ -449,6 +488,7 @@ export default function importar(cont) {
     <section class="tarjeta" id="paso3" hidden>
       <h2>3. Vista previa</h2>
       <div id="resumen"></div>
+      <div id="raros"></div>
       <div id="parecidos"></div>
       <div class="tabla-cont"><table class="tabla" id="previa"></table></div>
       <div class="pila separado">
@@ -581,9 +621,10 @@ export default function importar(cont) {
     const repetidos = new Set();
     let dup = 0;
     for (const r of rs) { if (r.v.dominio) { if (repetidos.has(r.v.dominio)) dup++; repetidos.add(r.v.dominio); } }
+    const raros = rs.filter(r => !r.vacio && !r.recien && r.avisos.length);
     $('#resumen').innerHTML = `<ul class="lista-simple">
       <li><b>${nuevos}</b> vehículo${nuevos === 1 ? '' : 's'} nuevo${nuevos === 1 ? '' : 's'} para cargar</li>
-      ${existen ? `<li><b>${existen}</b> ya existen en el CRM (por el dominio)</li>` : ''}
+      ${existen ? `<li><b>${existen}</b> ya existe${existen > 1 ? 'n' : ''} en el CRM (por el dominio)</li>` : ''}
       ${rs.some(r => r.corregir) ? `<li><b>${rs.filter(r => r.corregir).length}</b> importados antes con la patente en el modelo: se van a corregir</li>` : ''}
       ${yaImportados ? `<li><b>${yaImportados}</b> recién importado${yaImportados === 1 ? '' : 's'} de este archivo</li>` : ''}
       ${salteados ? `<li class="naranja"><b>${salteados}</b> sin patente para confirmar, pero ${salteados === 1 ? 'parece repetido: no se carga' : 'parecen repetidos: no se cargan'} (abajo están)</li>` : ''}
@@ -591,7 +632,11 @@ export default function importar(cont) {
       ${dup ? `<li class="naranja">${dup} dominio${dup === 1 ? '' : 's'} repetido${dup === 1 ? '' : 's'} en el archivo: se carga una sola vez</li>` : ''}
       ${vacios ? `<li class="naranja">${vacios} fila${vacios === 1 ? '' : 's'} sin dominio ni marca/modelo: se saltean</li>` : ''}
     </ul>`;
-    const datosDe = v => [v.color, v.km == null ? '' : `${Number(v.km).toLocaleString('es-AR')} km`].filter(Boolean).join(' · ');
+    $('#raros').innerHTML = raros.length ? `<div class="nota"><b>${raros.length === 1 ? 'Un vehículo tiene' : `${raros.length} vehículos tienen`} datos para revisar</b>
+      <p class="chico">Se importan igual. Podés corregir el archivo y volver a elegirlo, o corregirlos después en <b>Vehículos</b>, eligiendo <b>Datos para revisar</b>.</p>
+      <ul class="lista-simple">${raros.slice(0, 15).map(r => `<li>${esc(resumenAuto(r.v))}: ${esc(r.avisos.join(' '))}</li>`).join('')}</ul>
+      ${raros.length > 15 ? `<p class="chico">…y ${raros.length - 15} más.</p>` : ''}</div>` : '';
+    const datosDe = v => [v.color, fmtKm(v.km)].filter(Boolean).join(' · ');
     $('#parecidos').innerHTML = dudosos.length ? `<div class="nota"><b>Autos que parecen repetidos</b>
       <p class="chico">Coinciden en marca, modelo, año y kilómetros. Si alguno es otro auto, marcá <b>Cargar igual</b>.</p>
       <ul class="lista-simple">${dudosos.map(r => {
@@ -605,8 +650,8 @@ export default function importar(cont) {
     $('#previa').innerHTML = `<thead><tr><th></th>${cols.map(c => `<th>${esc(CAMPOS.find(f => f.c === c).e)}</th>`).join('')}<th>Venta</th></tr></thead>
       <tbody>${rs.slice(0, 8).map(r => `<tr>
         <td>${r.vacio ? '<span class="naranja">se saltea</span>' : r.corregir ? 'se corrige' : r.existe ? 'ya existe' : r.recien ? 'recién cargado' : r.saltear ? '<span class="naranja">parece repetido</span>' : 'nuevo'}</td>
-        ${cols.map(c => `<td data-e="${esc(CAMPOS.find(f => f.c === c).e)}">${esc(r.v[c] ?? '')}</td>`).join('')}
-        <td data-e="Venta">${r.venta ? esc(`${r.venta.cliente_nombre || 'sin nombre'} · ${r.venta.fecha_venta}`) : ''}</td>
+        ${cols.map(c => `<td data-e="${esc(CAMPOS.find(f => f.c === c).e)}">${esc(({ precio: fmtPlata(r.v.precio, r.v.moneda), km: fmtKm(r.v.km) })[c] ?? r.v[c] ?? '')}</td>`).join('')}
+        <td data-e="Venta">${r.venta ? esc(`${r.venta.cliente_nombre || 'sin nombre'} · ${fmtFecha(r.venta.fecha_venta)}`) : ''}</td>
       </tr>`).join('')}</tbody>`;
     $('#paso3').hidden = false;
     $('#importar').disabled = !rs.some(r => !r.vacio && !r.saltear);
@@ -671,14 +716,7 @@ export default function importar(cont) {
       let id;
       if (r.existe) {
         id = r.existe.id;
-        const cambios = {};
-        for (const [k, val] of Object.entries(r.v)) {
-          if (val === '' || val === null || val === undefined) continue;
-          const actual = porId('vehiculos', id)[k];
-          const vacio = actual === '' || actual === null || actual === undefined;
-          if (r.corregir || modo === 'actualizar' ? actual !== val : modo === 'completar' && vacio) cambios[k] = val;
-        }
-        if (r.corregir) { cambios.marca = r.v.marca; cambios.modelo = r.v.modelo; cambios.version = r.v.version; }
+        const cambios = cambiosDe(r, porId('vehiculos', id), modo);
         if (Object.keys(cambios).length) { guardar('vehiculos', { id, ...cambios }); completados++; }
       } else {
         id = uuid();
@@ -686,8 +724,8 @@ export default function importar(cont) {
         recien.add(id);
         creados++;
       }
-      if (conVentas && r.venta && !ventaActivaDe(id)) {
-        guardar('ventas', { id: uuid(), vehiculo_id: id, ...r.venta, interesado_id: null, notas: 'Importada del CRM anterior' });
+      if (conVentas && r.venta && !ventaActivaDe(id) && !filas('ventas').some(x => x.vehiculo_id === id && mismaVenta(x, r.venta))) {
+        guardar('ventas', { id: uuid(), vehiculo_id: id, ...r.venta, interesado_id: null });
         ventas++;
       }
     }
@@ -789,14 +827,7 @@ export default function importar(cont) {
       const c = cargas[Number(b.dataset.deshacer)];
       const borrables = c.autos.filter(v => !enVentaOPermuta(v.id));
       if (!(await confirmar(`¿Borrar los ${borrables.length} vehículos de esta carga, con sus papeles y fotos? No se puede deshacer.`, 'Borrar'))) return;
-      const docs = [], fotos = [];
-      for (const v of borrables) {
-        docs.push(...filas('archivos').filter(a => a.vehiculo_id === v.id).map(a => a.path));
-        fotos.push(...fotosDe(v.id).map(f => f.path));
-        borrar('vehiculos', v);
-      }
-      if (docs.length) app.motor.borrarArchivos('documentos', docs).catch(() => {});
-      if (fotos.length) app.motor.borrarArchivos('fotos', fotos).catch(() => {});
+      for (const v of borrables) borrarAuto(v);
       aviso(`Se borraron ${borrables.length} vehículos`);
       dibujarCargas();
     });

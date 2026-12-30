@@ -5,7 +5,8 @@ const NO_ES = 'ADV|AIR|AKT|ALP|AMG|ASX|AYA|BIZ|BMW|BOB|BOX|BOY|BRZ|BYD|CBR|CLA|C
   + '|CVT|GNC|TDI|TSI|MSI|AUT|MAN|XEI|XLI|SEG|GLX|GTI|LTZ|ABS|HDI|CDI|TFS|XLS|XLT|RAV|TOP|SEL|VTI|EXL|LTD|DCI|JTD|MPI|GSE|TCE|THP|HSE|CRD|TDV|GTC|SXT|STX|SVT|HEV|DSG|CAT|CAB|USD|ARS|KMS'
   + '|CON|SIN|POR|SON|LOS|LAS|UNA|MAS|DEL|QUE|HAY|SUV|MOD';
 const S = '[^\\p{L}\\p{N}]{0,3}';
-const ANTES = '(?<![\\p{L}\\p{N}])';
+// Lo de antes se vuelve a poner con $1: los iPhone viejos no entienden la forma corta de decir "que no tenga antes..." y no abririan la pagina
+const ANTES = '(^|[^\\p{L}\\p{N}])';
 const FIN = '(?![\\p{L}\\p{N}])(?![.,][0-9])';
 const NOMBRE = `(?:patente|dominio|chapa|matr[ií]cula)${S}(?:n[°ºro.]{0,3}${S})?`;
 const REGLAS = [
@@ -24,7 +25,7 @@ export function ocultarPatente(texto, dominio = '', libre = true) {
   let t = String(texto);
   const propia = String(dominio || '').replace(/[^a-z0-9]/gi, '');
   if (propia.length >= 5) t = t.replace(new RegExp(`(?:${NOMBRE})?${[...propia].join(S)}`, 'giu'), ' ');
-  for (const re of libre ? REGLAS : REGLAS.slice(0, 1)) t = t.replace(re, ' ');
+  for (const re of libre ? REGLAS : REGLAS.slice(0, 1)) t = t.replace(re, '$1 ');
   if (t === String(texto)) return texto;
   return t.replace(/\([ ]*\)/g, ' ').replace(/ +([.,;)])/g, '$1').replace(/ {2,}/g, ' ').replace(/^[ ,;:|/-]+|[ ,;:|/-]+$/g, '');
 }

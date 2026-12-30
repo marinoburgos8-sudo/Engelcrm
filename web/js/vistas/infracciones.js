@@ -1,6 +1,6 @@
 import { filas, guardar, borrar, porId } from '../datos.js';
 import { icono } from '../iconos.js';
-import { esc, normDominio, uuid, copiar, aviso, confirmar, $$, urlSegura } from '../util.js';
+import { esc, normDominio, normTexto, dominioValido, uuid, copiar, aviso, confirmar, $$, urlSegura } from '../util.js';
 import { INFRACCION_ESTADOS } from '../constantes.js';
 import { dominioHTML, vehiculoPorDominio, nombreVehiculo } from '../negocio.js';
 import { camposHTML, enlazar, buscadorDominio, redibujarSiLibre, insignia } from '../componentes.js';
@@ -68,18 +68,27 @@ export default function infracciones(cont, [dominioIni = '']) {
 
   buscadorDominio(cont.querySelector('#n-dom'));
   buscadorDominio(cont.querySelector('#dom-consulta'));
-  cont.querySelector('#form-nueva').onsubmit = e => {
+  cont.querySelector('#form-nueva').onsubmit = async e => {
     e.preventDefault();
     const dominio = normDominio(cont.querySelector('#n-dom').value);
     if (!dominio) { aviso('Falta el dominio', 'error'); return; }
-    guardar('infracciones', {
-      id: uuid(), dominio, municipio: cont.querySelector('#n-mun').value.trim(),
-      cantidad: Math.max(1, Number(cont.querySelector('#n-cant').value) || 1), estado: cont.querySelector('#n-est').value,
-      responsable: cont.querySelector('#n-resp').value.trim(), detalles: '', creado: new Date().toISOString(),
-    });
+    const municipio = cont.querySelector('#n-mun').value.trim();
+    const cantidad = Math.max(1, Math.round(Number(cont.querySelector('#n-cant').value)) || 1);
+    const estado = cont.querySelector('#n-est').value;
+    const responsable = cont.querySelector('#n-resp').value.trim();
+    // Las mismas cargadas dos veces se contarian dobles
+    const sinResolver = x => x === 'impaga' || x === 'en_gestion';
+    const ya = sinResolver(estado) && filas('infracciones').find(i => i.dominio === dominio && sinResolver(i.estado) && normTexto(i.municipio) === normTexto(municipio));
+    if (ya) {
+      if (!await confirmar(`${dominio} ya tiene ${ya.cantidad} sin resolver${municipio ? ` en ${municipio}` : ''}. ¿Le sumo ${cantidad} más?`, `Sí, quedan ${ya.cantidad + cantidad}`)) return;
+      guardar('infracciones', { id: ya.id, cantidad: ya.cantidad + cantidad, ...(responsable && { responsable }) });
+    } else {
+      guardar('infracciones', { id: uuid(), dominio, municipio, cantidad, estado, responsable, detalles: '', creado: new Date().toISOString() });
+    }
     cont.querySelector('#n-mun').value = '';
     cont.querySelector('#n-cant').value = '1';
-    aviso('Infracciones cargadas');
+    if (dominioValido(dominio)) aviso('Infracciones cargadas');
+    else aviso(`Infracciones cargadas. Ojo: ${dominio} no parece una patente argentina, revisala.`, 'info', 7000);
   };
 
   // ---- Lectura de PDF ----
@@ -169,7 +178,7 @@ export default function infracciones(cont, [dominioIni = '']) {
         ${items.map(i => `<div class="fila-multa" data-id="${i.id}">
           ${camposHTML(i, [
             { c: 'municipio', e: 'Municipio' },
-            { c: 'cantidad', e: 'Cantidad', tipo: 'num' },
+            { c: 'cantidad', e: 'Cantidad', tipo: 'num', obligatorio: true },
             { c: 'estado', e: 'Estado', tipo: 'select', opciones: INFRACCION_ESTADOS },
             { c: 'responsable', e: 'Quién las resuelve' },
           ])}

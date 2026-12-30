@@ -69,7 +69,10 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 | `util.js` | Fechas (hora de Argentina), plata, ventanas, avisos | Todas las pantallas |
 | `datos.js` | Guardado automático | Todas las pantallas |
 | `app.js` | Menú, ingreso y contadores | Todas las pantallas |
-| `patentes.js` | Saca las patentes de los textos (igual que `ocultar_patente` en la base) | Catálogo público |
+| `marcas.js` | Lista de marcas y modelos, errores de tipeo y qué tipo de vehículo es cada modelo | Coincidencias, carga de autos y de clientes, Importar, Proveedores |
+| `entender.js` | Entiende lo que se escribió: "Hilux o Amarok", "VW", "cualquiera", "una camioneta" | Todas las coincidencias |
+| `revisar.js` | Detecta datos que parecen un error y ofrece el arreglo. Nunca cambia nada solo | Ficha de un auto, ficha del cliente, "Datos para revisar" en Vehículos e Interesados, Importar, WhatsApp en Ajustes |
+| `patentes.js` | Saca las patentes de los textos (igual que `ocultar_patente` en la base) | Catálogo público, textos para publicar y mensajes a compradores |
 
 ---
 
@@ -140,6 +143,48 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 ## 5. Registro de pedidos y cambios
 
 Lo más nuevo arriba. En cada uno: qué se pidió, qué cambió y qué pantallas toca.
+
+### 30/12/2026 — Auditoría completa: funcionamiento, fugas, acceso, carga de datos y coincidencias
+- **Pedido:** auditar que todo funcione, que no se escape información, el acceso al CRM, la carga de datos, las coincidencias, que se
+  entienda bien lo que busca cada interesado y la precisión.
+- **Pantallas previstas** (al abrirlas, con datos bien cargados, se tienen que ver igual):
+  - **Vehículos** e **Interesados**: opción nueva "Datos para revisar" en el filtro. **Ficha de un auto** y **ficha del cliente**: aviso
+    debajo del dato, solo si parece un error.
+  - **Cargar vehículo** y **Nuevo interesado**: avisan si ya está cargado. **Nueva venta**: pregunta si es el interesado con ese teléfono;
+    un auto ya vendido puede volver a entrar en permuta.
+  - **Una venta**: al cancelarla o borrarla pregunta por el cliente y por la permuta; texto de "Borrar venta"; la fecha no puede quedar vacía.
+  - **Importar** (datos raros y moneda en la vista previa), **Infracciones** (a mano no se duplican), **Historial** (nombres claros y "Ver
+    más antiguos"), **Usuarios** (al activar a alguien pide contraseña nueva), **Ajustes** (avisa si el WhatsApp está incompleto).
+  - **Ingreso al CRM**: avisa si la sesión se cerró o si el link del mail venció. **Mi cuenta**: qué pasa con lo que falta guardar.
+  - **Oportunidades** y **Proveedores**: si hay más de 50 coincidencias, se muestran de a 50 con el botón "Ver 50 más".
+  - Todos los buscadores, las planillas CSV y los textos para publicar. Donde se listan coincidencias pueden aparecer las que antes no se
+    reconocían y salir las que no tenían nada en común.
+- **Cambió, acceso:**
+  - Nadie puede registrarse por afuera: la base rechaza a quien no habilitó un administrador desde "+ Nuevo usuario". Antes quedaba creado
+    sin activar, y se podía activar con una contraseña que no puso el equipo; ahora al activar se pone una nueva.
+  - Si la sesión se cierra, los datos dejan de verse en el momento y se avisa. Lo que faltaba guardar espera a que entre la misma persona:
+    antes podía salir con el nombre de otra.
+- **Cambió, fuga de información:**
+  - La patente escrita en la versión o la descripción se iba en los textos de MercadoLibre, Marketplace y WhatsApp a compradores.
+  - Las fotos se subían con lo que les agrega el celular (lugar, fecha, equipo). Las que ya estaban subidas no se tocaron.
+  - Una planilla CSV podía llevar una fórmula escondida en un nombre. Los registros de GitHub, que son públicos, mostraban cantidades.
+- **Cambió, guardado:** un corte de internet, un error de la base o dos pestañas abiertas podían perder o trabar cambios. Los archivos de un
+  auto se borran recién cuando la base confirma. Al volver la conexión se trae todo de nuevo.
+- **Cambió, velocidad:** con muchas coincidencias nuevas juntas (por ejemplo, después de importar) el CRM quedaba trabado al abrir: por cada
+  aviso volvía a calcular todas. Ahora mira solo la que cambia, y lo que se carga de golpe viaja junto en vez de uno por uno. Las listas
+  abren entre 4 y 6 veces más rápido (medido con 200 autos y 500 clientes en un celular lento simulado).
+- **Cambió, carga de datos:** "80.000" se leía 80; "18" en el año; "35.600 USD" sin moneda quedaba en pesos; teléfonos con 15 o sin
+  código de área daban un WhatsApp que no existe; "BMW 320" se tomaba como patente; el importador podía pisar datos y repetir ventas.
+- **Cambió, coincidencias:** se entiende "Hilux o Amarok", "Toyta", "VW Gol", la marca y el modelo en un solo campo, "cualquiera",
+  "blanco o gris" y el modelo con la marca equivocada. Ya no coincide un cliente que solo cargó datos que al auto le faltan.
+- **Cambió, precisión:** el número de Interesados cuenta lo mismo que el Panel; fechas de noche con el día de Argentina; una venta cancelada
+  devuelve el auto, y también al cliente si sigue buscando; los buscadores aceptan varias palabras y el teléfono escrito de otra forma.
+- **Base de datos:** versión 17 (`altas`, `ventas.auto_volvio`). No borra ni cambia nada de lo cargado.
+- **Para que decida el dueño:** cualquier vendedor activo puede bajar las planillas CSV, ver todo el Historial y borrar.
+- **No se pudo mirar desde acá:** el sitio publicado, los datos reales, las fotos ya subidas y un iPhone de verdad.
+- **Auditoría:** cambiaron 4 de 29: Una venta (el texto de "Borrar venta") y, en el celular, la casilla "Archivado" de la ficha de un auto
+  propio, de uno en consigna y de un proveedor, que se achicaba. Las otras 25, iguales.
+- **Pruebas nuevas:** `tests/guardado.mjs`, `tests/motor.mjs`, `tests/carga.mjs`, `tests/numeros.mjs` y `tests/revisar.mjs`.
 
 ### 30/12/2026 — Catálogo de los clientes: rediseño, aparte del CRM y sin patentes
 - **Pedido:** mejorar cómo se ve y cómo está armado el catálogo; que borrando `/catalogo` de la dirección no se llegue al CRM; que la

@@ -1,6 +1,6 @@
 import { filas, porId, buscar } from '../datos.js';
 import { icono } from '../iconos.js';
-import { esc, fmtFecha, diasHasta, normTexto, normDominio, aCSV, descargarBlob, hoy } from '../util.js';
+import { esc, fmtFecha, diasHasta, encuentra, normDominio, aCSV, descargarBlob, hoy } from '../util.js';
 import { VENTA_ESTADOS } from '../constantes.js';
 import { etiquetaHTML, etiquetaVehiculo, resumenDocs } from '../negocio.js';
 import { insignia } from '../componentes.js';
@@ -30,14 +30,13 @@ export default function ventas(cont, [estado] = []) {
   const lista = cont.querySelector('#lista');
 
   const dibujar = () => {
-    const t = normTexto(filtro.texto);
     const d = normDominio(filtro.texto);
     const vs = filas('ventas')
       .filter(s => filtro.estado === 'todas' || (filtro.estado === 'activas' ? ['en_proceso', 'lista'].includes(s.estado) : s.estado === filtro.estado))
       .filter(s => {
-        if (!t) return true;
         const v = porId('vehiculos', s.vehiculo_id) || {};
-        return (d && normDominio(v.dominio).includes(d)) || normTexto(`${s.cliente_nombre} ${v.marca} ${v.modelo}`).includes(t);
+        return (d && normDominio(v.dominio).includes(d))
+          || encuentra(filtro.texto, `${s.cliente_nombre} ${s.cliente_contacto} ${v.dominio} ${v.marca} ${v.modelo} ${v.version} ${v.anio || ''}`, s.cliente_contacto);
       })
       .sort((a, b) => (a.fecha_venta < b.fecha_venta ? 1 : a.fecha_venta > b.fecha_venta ? -1 : 0));
     if (!vs.length) {

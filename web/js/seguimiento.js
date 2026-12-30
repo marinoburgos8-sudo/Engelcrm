@@ -13,7 +13,7 @@ import { mensajesDe, responsableHTML, rolDelAuto, datosDelAuto } from './oportun
 import { campoHTML, camposHTML, leerValor } from './componentes.js';
 import { marcaCanonica, marcasSugeridas } from './marcas.js';
 import { INTERESADO_ACTIVOS, ORIGENES } from './constantes.js';
-import { esc, aviso, hoy, sumarDias, fechaLarga, fmtFecha, linkWhatsApp, $$ } from './util.js';
+import { esc, aviso, hoy, sumarDias, fechaLarga, fmtFecha, diaLocal, linkWhatsApp, $$ } from './util.js';
 import { app } from './estado-app.js';
 
 const temaBusqueda = i => (esOferente(i) ? 'Si sigue vendiendo' : 'Si sigue buscando');
@@ -90,7 +90,7 @@ export function verCliente(id, { soloMirar = false } = {}) {
       ${soloMirar ? `<p class="flot-estado ${estado.clave}">${esc(estado.texto)}</p>` : otro?.telefono ? enlaceWA(otro.telefono, otro.texto, otro.etiqueta, { contacto: otro.contacto, clase: 'btn-wa-suave' }) : ''}</li>`;
   };
   const datos = [['Busca', vende ? '' : textoBusqueda(i)], ['Vende', vende ? queBusca(i).replace(/^Vende: /, '') : ''],
-    ['Cómo llegó', `${ORIGENES[i.origen] || i.origen || 'Sin dato'}${i.creado ? `, el ${fmtFecha(i.creado).slice(0, 5)}` : ''}`], ['Notas', i.notas]].filter(([, v]) => v);
+    ['Cómo llegó', `${ORIGENES[i.origen] || i.origen || 'Sin dato'}${i.creado ? `, el ${fmtFecha(diaLocal(i.creado)).slice(0, 5)}` : ''}`], ['Notas', i.notas]].filter(([, v]) => v);
   const dueno = filas('miembros').find(m => m.user_id === i.vendedor_id);
   const d = ventana(nombreDe(i), [i.telefono || 'Sin teléfono', queBusca(i)].join(' · '), `
     ${soloMirar ? `<p class="flot-solo">${dueno ? `Cliente de ${esc(dueno.nombre || dueno.email)} · ` : ''}Vista previa</p>` : ''}

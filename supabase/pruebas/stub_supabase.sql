@@ -48,6 +48,10 @@ create table if not exists storage.objects (
 );
 alter table storage.objects enable row level security;
 grant usage on schema public, auth, storage to anon, authenticated;
+-- Como en Supabase: todo lo que se crea en "public" nace abierto para cualquiera; cada tabla y funcion se tiene que cerrar
+alter default privileges in schema public grant all on tables to anon, authenticated;
+alter default privileges in schema public grant all on functions to anon, authenticated;
+alter default privileges in schema public grant all on sequences to anon, authenticated;
 grant execute on function auth.uid() to anon, authenticated;
 grant execute on function auth.jwt() to anon, authenticated;
 grant select, insert, update, delete on storage.objects to authenticated;

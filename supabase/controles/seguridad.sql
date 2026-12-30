@@ -1,10 +1,15 @@
 -- Control despues de cada actualizacion (corre en la base real, NO cambia nada: todo se deshace al final).
 -- Comprueba que las reglas de seguridad funcionen con las tablas reales de Supabase.
--- Solo imprime cantidades: nada de emails, IPs ni datos de clientes (los registros de GitHub pueden ser publicos).
+-- No imprime nada de la base, ni cantidades: los registros de GitHub son publicos.
 \set ON_ERROR_STOP 1
 begin;
-select 'sesiones abiertas: ' || count(*) from auth.sessions;
-select 'columnas de sesiones: ' || coalesce(string_agg(k, ', ' order by k), '(ninguna sesion)') from jsonb_object_keys(coalesce((select to_jsonb(s) from auth.sessions s limit 1), '{}'::jsonb)) k;
+-- Sin usuario no se puede leer ni tocar ninguna tabla, y todas tienen sus reglas
+do $$ begin
+  assert not exists (select 1 from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm')
+    and has_table_privilege('anon', c.oid, 'select, insert, update, delete')), 'hay una tabla abierta sin usuario';
+  assert not exists (select 1 from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and not c.relrowsecurity),
+    'hay una tabla sin reglas de acceso';
+end $$;
 set local role authenticated;
 -- Alguien que no existe: no ve nada, y las funciones no fallan
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000ff","aal":"aal1"}';
@@ -35,13 +40,12 @@ declare s record; r jsonb;
 begin
   select se.id, se.user_id into s from auth.sessions se join public.miembros m on m.user_id = se.user_id and m.activo and m.rol = 'admin'
   order by se.created_at desc limit 1;
-  if s.id is null then raise notice 'sin sesiones de administrador para probar seguridad()'; return; end if;
+  if s.id is null then return; end if;
   perform set_config('request.jwt.claims', jsonb_build_object('sub', s.user_id, 'session_id', s.id, 'aal', 'aal1')::text, true);
   execute 'set local role authenticated';
   r := public.seguridad();
   execute 'reset role';
   assert r::text not like '%hmac%' and r::text not like '%refresh_token%', 'seguridad() no puede mostrar claves internas de las sesiones';
-  raise notice 'seguridad(): % usuarios, % ingresos, % registros de Supabase', jsonb_array_length(r->'usuarios'), jsonb_array_length(r->'ingresos'), jsonb_array_length(r->'logins');
 end $$;
 rollback;
 \echo 'CONTROL DE SEGURIDAD OK'

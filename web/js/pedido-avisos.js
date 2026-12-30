@@ -9,8 +9,8 @@ export const reglaAntiguedad = dia => `- Hoy es ${fmtFecha(dia)}. Solo sirven lo
 - Mirá la fecha en cada aviso ("Publicado hace..." o "Publicado el..."). No la confundas con el año del auto.
 - Si dice el tiempo aproximado: hasta 21 semanas o hasta 4 meses, entra; 22 semanas o más, o 5 meses o más, queda afuera.`;
 export const COLUMNAS_AVISOS = 'Dominio;Tenencia;Tipo;Marca;Modelo;Version;Año;Kilometros;Color;Combustible;Transmision;Precio;Moneda;Notas';
-export const EJEMPLO_AVISOS = `;;SUV;Mercedes-Benz;GLA;200 Urban;2019;62000;Blanco;Nafta;Automática;33900;USD;
-;Consigna;Pick-up;RAM;Rampage;2.0 Rebel AT9 4x4;2024;7793;Blanco;Diésel;Automática;35600;USD;`;
+export const EJEMPLO_AVISOS = `;;SUV;Mercedes-Benz;GLA;200 Urban;2018;71000;Gris;Nafta;Automática;31500;USD;
+;Consigna;Pick-up;Toyota;Hilux;SRX 2.8 4x4;2020;98000;Negro;Diésel;Automática;38000;USD;`;
 
 export const promptAvisos = (ml, mp, dia = hoy()) => `Necesito una planilla con los autos que publicó mi concesionaria en los últimos ${DIAS_AVISO} días, sin repetir ninguno.
 

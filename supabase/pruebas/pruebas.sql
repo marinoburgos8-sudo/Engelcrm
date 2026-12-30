@@ -2,10 +2,37 @@
 \set ON_ERROR_STOP 1
 begin;
 
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000000a', 'admin@engel.com');
+
+-- v17: nadie se registra solo. Un administrador habilita el email y recien ahi se puede crear el usuario, una sola vez
+do $$ begin
+  begin
+    insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000000b', 'vendedor@engel.com');
+    raise exception 'debio fallar';
+  exception when others then assert sqlerrm like 'Registro cerrado%', sqlerrm; end;
+end $$;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select permitir_alta(' Vendedor@Engel.com ');
+select permitir_alta('extrano@otro.com');
+select permitir_alta('vencido@otro.com');
+do $$ begin
+  begin perform 1 from altas; raise exception 'debio fallar'; exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+set local request.jwt.claim.sub = '';
+update altas set vence = now() - interval '1 minute' where email = 'vencido@otro.com';
 insert into auth.users (id, email) values
-  ('00000000-0000-0000-0000-00000000000a', 'admin@engel.com'),
   ('00000000-0000-0000-0000-00000000000b', 'vendedor@engel.com'),
   ('00000000-0000-0000-0000-00000000000c', 'extrano@otro.com');
+do $$ declare mail text; begin
+  foreach mail in array array['vencido@otro.com', 'vendedor@engel.com', 'otro@otro.com', null] loop
+    begin
+      insert into auth.users (email) values (mail);
+      raise exception 'debio fallar';
+    exception when others then assert sqlerrm like 'Registro cerrado%', sqlerrm; end;
+  end loop;
+end $$;
 
 do $$ begin
   assert (select rol from miembros where email = 'admin@engel.com') = 'admin', 'el primer usuario debe ser admin';
@@ -146,6 +173,10 @@ do $$ begin
     perform admin_cambiar_clave('00000000-0000-0000-0000-00000000000a', 'hackeo123');
     raise exception 'debio fallar';
   exception when others then assert sqlerrm like 'Solo un administrador%', sqlerrm; end;
+  begin
+    perform permitir_alta('complice@otro.com');
+    raise exception 'debio fallar';
+  exception when others then assert sqlerrm like 'Solo un administrador%', sqlerrm; end;
 end $$;
 
 -- Dominio repetido (sin importar mayusculas) se rechaza
@@ -230,6 +261,19 @@ update ventas set estado = 'cancelado' where id = '20000000-0000-0000-0000-00000
 do $$ begin
   assert jsonb_array_length(catalogo_publico()) = 2, 'venta cancelada: vuelve al catalogo';
 end $$;
+-- v17: un auto entregado que vuelve a entrar queda en stock y se puede vender otra vez (una sola)
+insert into ventas (id, vehiculo_id, estado) values ('20000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'entregado');
+update ventas set auto_volvio = true where id = '20000000-0000-0000-0000-000000000002';
+do $$ begin
+  assert jsonb_array_length(catalogo_publico()) = 2, 'el auto que volvio esta en stock';
+  insert into ventas (id, vehiculo_id) values ('20000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001');
+  assert jsonb_array_length(catalogo_publico()) = 1, 'vendido otra vez: no aparece';
+  begin
+    insert into ventas (vehiculo_id) values ('10000000-0000-0000-0000-000000000001');
+    raise exception 'debio fallar';
+  exception when unique_violation then null; end;
+end $$;
+delete from ventas where id in ('20000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000003');
 
 -- Permuta: el auto recibido queda en stock aunque se borre la venta
 insert into permutas (venta_id, vehiculo_id) values ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000003');
@@ -287,7 +331,7 @@ do $$ begin
   end;
   assert jsonb_array_length(catalogo_publico()) = 2, 'anon ve el catalogo';
   assert catalogo_config()->>'nombre' is not null, 'anon ve el nombre de la concesionaria';
-  assert version_esquema() = 16;
+  assert version_esquema() = 17;
   assert pg_get_expr((select adbin from pg_attrdef d join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum
     where d.adrelid = 'public.ventas'::regclass and a.attname = 'fecha_venta'), 'public.ventas'::regclass) like '%Buenos_Aires%', 'la fecha de venta es la de Argentina';
 end $$;
@@ -391,6 +435,25 @@ do $$ begin
   begin perform es_miembro(); raise exception 'debio fallar'; exception when insufficient_privilege then null; end;
 end $$;
 reset role;
+
+-- Lo que no se cierra a mano queda abierto para cualquiera: se revisa todo, tambien lo que se agregue mas adelante
+do $$ declare abierto text; begin
+  select string_agg(p.oid::regprocedure::text, ', ') into abierto from pg_proc p
+  where p.pronamespace = 'public'::regnamespace and p.prorettype <> 'trigger'::regtype
+    and has_function_privilege('anon', p.oid, 'execute')
+    and p.proname not in ('catalogo_publico', 'catalogo_config', 'version_esquema');
+  assert abierto is null, 'sin usuario se puede llamar a: ' || abierto;
+  select string_agg(c.relname, ', ') into abierto from pg_class c
+  where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm')
+    and has_table_privilege('anon', c.oid, 'select, insert, update, delete');
+  assert abierto is null, 'sin usuario se puede tocar: ' || abierto;
+  select string_agg(c.relname, ', ') into abierto from pg_class c
+  where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and not c.relrowsecurity;
+  assert abierto is null, 'tablas sin reglas de acceso: ' || abierto;
+  select string_agg(c.relname, ', ') into abierto from pg_class c
+  where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and has_table_privilege('authenticated', c.oid, 'truncate');
+  assert abierto is null, 'un vendedor puede vaciar: ' || abierto;
+end $$;
 do $$ begin
   assert (select allowed_mime_types from storage.buckets where id = 'fotos') = array['image/jpeg', 'image/png', 'image/webp'], 'fotos: solo imagenes';
   assert (select file_size_limit from storage.buckets where id = 'documentos') = 31457280, 'documentos: limite de tamaño';

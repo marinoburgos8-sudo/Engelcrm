@@ -1,9 +1,9 @@
 // Piezas reutilizables de las pantallas.
-import { filas, guardar, borrar, porId } from './datos.js';
+import { filas, guardar, borrar, porId, buscar } from './datos.js';
 import { icono } from './iconos.js';
 import { DOC_ITEMS, DOC_ESTADOS } from './constantes.js';
 import {
-  esc, debounce, fmtNum, leerNum, normDominio, fmtDominio, aviso, uuid, achicarImagen,
+  esc, debounce, encuentra, fmtNum, leerNum, leerAnio, errorAnio, normDominio, fmtDominio, aviso, uuid, achicarImagen,
   nombreArchivoSeguro, cargarJSZip, descargarBlob, confirmar, $$, enParalelo,
   fmtFecha, fechaLarga, leerFecha, hoy, MESES,
 } from './util.js';
@@ -25,7 +25,7 @@ export function campoHTML(fila, f) {
   const id = `f-${f.c}-${Math.random().toString(36).slice(2, 7)}`;
   const v = fila[f.c];
   const clase = `campo ${f.ancho === 'full' ? 'ancho' : ''} ${f.oculto ? 'oculto' : ''}`;
-  const comun = `id="${id}" data-c="${f.c}" data-t="${f.tipo || 'text'}" ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ''}`;
+  const comun = `id="${id}" data-c="${f.c}" data-t="${f.tipo || 'text'}" ${f.obligatorio ? 'data-obligatorio' : ''} ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ''}`;
   let input;
   switch (f.tipo) {
     case 'select':
@@ -48,7 +48,7 @@ export function campoHTML(fila, f) {
       // Fecha siempre en español (dd/mm/aaaa), sin depender del idioma del navegador.
       // El valor real (aaaa-mm-dd) va en un campo oculto con data-c.
       input = `<div class="fecha-campo">
-        <input type="hidden" data-c="${f.c}" data-t="date" value="${esc(v ?? '')}">
+        <input type="hidden" data-c="${f.c}" data-t="date" ${f.obligatorio ? 'data-obligatorio' : ''} value="${esc(v ?? '')}">
         <div class="fecha-fila">
           <input id="${id}" class="fecha-texto" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="dd/mm/aaaa" value="${esc(fmtFecha(v))}">
           <button type="button" class="btn btn-icono fecha-btn" aria-label="Elegir en el calendario" title="Elegir en el calendario">${icono('calendario')}</button>
@@ -68,7 +68,8 @@ export function campoHTML(fila, f) {
 export function leerValor(el) {
   const t = el.dataset.t;
   if (t === 'checkbox') return el.checked;
-  if (t === 'num' || t === 'plata' || t === 'anio') return leerNum(el.value);
+  if (t === 'num' || t === 'plata') return leerNum(el.value, { escribiendo: true });
+  if (t === 'anio') return leerAnio(el.value); // undefined si no puede ser un año
   if (t === 'date') return el.value || null;
   if (el.dataset.c === 'dominio') return normDominio(el.value);
   if (t === 'select' && el.dataset.c.endsWith('_id') && !el.value) return null; // "ninguno" en un campo que apunta a otra tabla
@@ -81,9 +82,21 @@ export function enlazar(cont, tabla, clave, alGuardar) {
   const demoras = {};
   const guardarCampo = el => {
     const c = el.dataset.c;
+    // Un año a medio escribir ("20" de 2018) todavia no se guarda
+    if (el.dataset.t === 'anio' && el === document.activeElement && el.value.trim() && el.value.trim().length < 4) return;
     const valor = leerValor(el);
+    if (valor === undefined) return;
+    if (valor === null && 'obligatorio' in el.dataset) { reponer(el); return; }
     guardar(tabla, { ...clave, [c]: valor });
     alGuardar?.(c, valor, el);
+  };
+  const guardado = c => buscar(tabla, f => Object.entries(clave).every(([k, v]) => f[k] === v))?.[c];
+  // Un dato que la base no acepta vacio (la fecha de una venta): vuelve el que tenia
+  const reponer = el => {
+    if (el.dataset.t !== 'date') return; // en los demas, recien al salir del campo
+    el.value = guardado(el.dataset.c) ?? '';
+    mostrarFecha(el.closest('.fecha-campo'), el.value, true);
+    aviso('Esa fecha no puede quedar vacía: quedó la que tenía.', 'info', 5000);
   };
   for (const el of $$('[data-c]', cont)) {
     const t = el.dataset.t;
@@ -94,7 +107,12 @@ export function enlazar(cont, tabla, clave, alGuardar) {
       el.addEventListener('input', () => { el.dataset.sucio = '1'; demoras[el.dataset.c](); });
       el.addEventListener('blur', () => {
         if (el.dataset.sucio) { demoras[el.dataset.c].ya(); delete el.dataset.sucio; }
-        if (t === 'num' || t === 'plata') el.value = fmtNum(leerNum(el.value));
+        if (t === 'num' || t === 'plata') el.value = fmtNum(leerValor(el) ?? ('obligatorio' in el.dataset ? guardado(el.dataset.c) : null));
+        if (t === 'anio') {
+          const anio = leerValor(el);
+          if (anio === undefined) aviso(errorAnio(el.value), 'error', 6000);
+          el.value = (anio === undefined ? guardado(el.dataset.c) : anio) ?? '';
+        }
         if (el.dataset.c === 'dominio') el.value = normDominio(el.value);
       });
     }
@@ -113,6 +131,57 @@ export function refrescarCampos(cont, fila) {
     else if (t === 'date') mostrarFecha(el.closest('.fecha-campo'), v ?? '', false);
     else el.value = v ?? '';
   }
+}
+
+// ---------------------------------------------------------------------
+// Datos que parecen un error (revisar.js): se avisa en el lugar, con el boton para corregirlos
+// ---------------------------------------------------------------------
+export const revisarHTML = avisos => avisos.map((a, n) => `<p class="revisar"><span>${esc(a.texto)}</span>${a.boton
+  ? `<button type="button" class="btn btn-chico" data-corregir="${a.n ?? n}">${esc(a.boton)}</button>` : ''}</p>`).join('');
+function corregirDato(tabla, fila, a) {
+  if (!fila || !a?.cambios) return;
+  const antes = Object.fromEntries(Object.entries(a.cambios).map(([c, x]) => [c, fila[c] ?? (typeof x === 'string' ? '' : null)]));
+  guardar(tabla, { id: fila.id, ...a.cambios });
+  aviso('Corregido', 'ok', 8000, { texto: 'Deshacer', hacer: () => guardar(tabla, { id: fila.id, ...antes }) });
+}
+// En un listado: cada fila (data-id) lleva sus avisos y el boton corrige ese dato
+export function enlazarRevisar(lista, tabla, obtener) {
+  lista.addEventListener('click', e => {
+    const b = e.target.closest('[data-corregir]');
+    const fila = b && porId(tabla, b.closest('[data-id]').dataset.id);
+    if (fila) corregirDato(tabla, fila, obtener(fila)[Number(b.dataset.corregir)]);
+  });
+}
+// En una ficha: cada aviso va debajo de su campo. El campo que se esta escribiendo no se toca y la pantalla no se mueve.
+// resto: los que no tienen su campo aca (el precio del auto esta en otra pestaña) van al final. Devuelve como volver a mirar.
+export function revisarCampos(cont, tabla, id, obtener, { resto = false } = {}) {
+  let avisos = [];
+  let puesto = null;
+  const dibujar = () => {
+    const fila = porId(tabla, id);
+    if (!fila || !cont.isConnected) return;
+    if (cont.querySelector('.revisar .btn:active')) { setTimeout(dibujar, 200); return; } // lo estan tocando: que no se corra
+    const foco = cont.contains(document.activeElement) ? document.activeElement : null;
+    const enUso = foco?.matches('input:not([type=checkbox]), textarea') ? foco.closest('.campo') : null;
+    const campoDe = a => (a.c && cont.querySelector(`[data-c="${a.c}"]`)?.closest('.campo')) || null;
+    avisos = obtener(fila).map((a, n) => ({ ...a, n }));
+    const van = avisos.filter(a => (campoDe(a) ? campoDe(a) !== enUso : resto && a.c));
+    const firma = JSON.stringify(van);
+    if (firma === puesto && $$('.revisar', cont).length === van.length) return;
+    puesto = firma;
+    const antes = foco?.getBoundingClientRect().top;
+    for (const el of $$('.revisar', cont)) el.remove();
+    for (const a of van) (campoDe(a) || cont).insertAdjacentHTML('beforeend', revisarHTML([a]));
+    const corrio = foco?.isConnected ? foco.getBoundingClientRect().top - antes : 0;
+    if (corrio) window.scrollBy({ top: corrio, behavior: 'instant' });
+  };
+  cont.addEventListener('focusout', () => setTimeout(dibujar, 200));
+  cont.addEventListener('click', e => {
+    const b = e.target.closest('[data-corregir]');
+    if (b) corregirDato(tabla, porId(tabla, id), avisos[Number(b.dataset.corregir)]);
+  });
+  dibujar();
+  return dibujar;
 }
 
 // ---------------------------------------------------------------------
@@ -251,10 +320,9 @@ export function buscadorDominio(input, { alElegir, filtro = () => true } = {}) {
   let sel = -1;
   const mostrar = () => {
     const q = normDominio(input.value);
-    const qt = input.value.trim().toLowerCase();
-    if (!q && !qt) { lista.hidden = true; return; }
-    opciones = filas('vehiculos').filter(filtro).filter(v =>
-      (q && normDominio(v.dominio).includes(q)) || (qt.length > 2 && `${v.marca} ${v.modelo}`.toLowerCase().includes(qt))).slice(0, 8);
+    if (!q) { lista.hidden = true; return; }
+    opciones = filas('vehiculos').filter(filtro).filter(v => normDominio(v.dominio).includes(q)
+      || (q.length > 1 && encuentra(input.value, `${v.dominio} ${v.marca} ${v.modelo} ${v.version} ${v.anio || ''}`))).slice(0, 8);
     sel = -1;
     lista.innerHTML = opciones.map((v, i) => `<li data-i="${i}">${etiquetaHTML(v)}</li>`).join('');
     lista.hidden = !opciones.length;
@@ -358,15 +426,19 @@ export function enlazarDocumentacion(cont, vehiculoId) {
     if (abrir) {
       e.preventDefault();
       const a = porId('archivos', abrir.dataset.abrir);
-      try { window.open(await app.motor.urlArchivo('documentos', a.path), '_blank', 'noopener'); }
-      catch (err) { aviso(explicarError(err), 'error'); }
+      try {
+        const url = await app.motor.urlArchivo('documentos', a.path);
+        const ventana = window.open(url, '_blank');
+        if (ventana) ventana.opener = null;
+        // iPhone no deja abrir otra ventana si paso un instante desde que se toco: hace falta otro toque
+        else aviso(`${a.nombre}: listo para abrir`, 'info', 15000, { texto: 'Abrir', hacer: () => window.open(url, '_blank', 'noopener') });
+      } catch (err) { aviso(explicarError(err), 'error'); }
     }
     const b = e.target.closest('[data-borrar-arch]');
     if (b) {
       const a = porId('archivos', b.dataset.borrarArch);
       if (!(await confirmar(`¿Borrar el archivo "${a.nombre}"?`, 'Borrar'))) return;
-      borrar('archivos', a);
-      app.motor.borrarArchivos('documentos', [a.path]).catch(() => {});
+      borrarConArchivos('archivos', a, { documentos: [a.path] });
     }
     if (e.target.closest('[data-zip]')) zipDocumentos(vehiculoId);
     const btnEsc = e.target.closest('[data-escanear]');
@@ -401,6 +473,18 @@ async function subirDocumentos(vehiculoId, item, files, { escaneo = false } = {}
     }
   }
 }
+
+// Borra algo con sus archivos. Los archivos se sacan recien cuando la base confirma: si no se pudo borrar, siguen estando
+export async function borrarConArchivos(tabla, fila, archivos) {
+  if (!await borrar(tabla, fila)) return;
+  for (const [lugar, paths] of Object.entries(archivos)) {
+    if (paths.length) app.motor.borrarArchivos(lugar, paths).catch(() => {});
+  }
+}
+// Un vehiculo con todos sus papeles y fotos
+export const borrarAuto = v => borrarConArchivos('vehiculos', v, {
+  documentos: filas('archivos').filter(a => a.vehiculo_id === v.id).map(a => a.path), fotos: fotosDe(v.id).map(f => f.path),
+});
 
 export async function zipDocumentos(vehiculoId) {
   const v = porId('vehiculos', vehiculoId);
@@ -455,9 +539,9 @@ const avanceFotos = sub => `<span class="girando"></span><b>Subiendo ${sub.hecha
 
 // Achica una foto, la sube (reintenta si se corta) y la deja guardada en su lugar
 export async function subirFoto(vehiculoId, archivo, orden) {
-  const img = await achicarImagen(archivo, 1600, 0.82);
   // Solo fotos comunes (la base tambien lo controla): un archivo que no es foto no se sube
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(img.type)) throw new Error('no es una foto JPG o PNG (si es HEIC del iPhone, mandala por WhatsApp o guardala como JPG)');
+  const img = await achicarImagen(archivo, 1600, 0.82, { limpia: true }).catch(() => null);
+  if (img?.type !== 'image/jpeg') throw new Error('no es una foto JPG o PNG (si es HEIC del iPhone, mandala por WhatsApp o guardala como JPG)');
   const path = `${vehiculoId}/${uuid()}.jpg`;
   for (let intento = 1; ; intento++) {
     try { await app.motor.subir('fotos', path, img); break; } catch (err) {
@@ -521,8 +605,7 @@ export function enlazarFotos(cont, vehiculoId) {
     }
     if (e.target.closest('[data-borrar-foto]')) {
       if (!(await confirmar('¿Borrar esta foto?', 'Borrar'))) return;
-      borrar('fotos', fotos[i]);
-      app.motor.borrarArchivos('fotos', [fotos[i].path]).catch(() => {});
+      borrarConArchivos('fotos', fotos[i], { fotos: [fotos[i].path] });
     }
   });
 }

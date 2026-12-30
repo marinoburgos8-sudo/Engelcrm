@@ -2,7 +2,7 @@
 import { buscar, filas } from './datos.js';
 import { etiquetaHTML } from './negocio.js';
 import { icono } from './iconos.js';
-import { esc, linkWhatsApp, debounce, fmtKm, fmtPlata, fmtFecha, diasHasta, aviso, $$ } from './util.js';
+import { esc, linkWhatsApp, debounce, fmtKm, fmtNum, fmtPlata, fmtFecha, diasHasta, aviso, $$ } from './util.js';
 import { ultimoContacto, yaContactadoPor, contactosDe, MEDIOS } from './contactos.js';
 import { OPORTUNIDAD_ESTADOS } from './constantes.js';
 import { app } from './estado-app.js';
@@ -98,6 +98,12 @@ export const rolDelAuto = op => (!op.vehiculo ? 'Quiere vender (todavía no est�
   : op.vehiculo.tenencia === 'consigna' ? 'En stock · consigna' : 'En stock · propio');
 export const datosDelAuto = auto => [fmtKm(auto.km), auto.color, auto.precio != null && !auto.precio_consultar ? fmtPlata(auto.precio, auto.moneda) : '']
   .filter(Boolean).join(' · ');
+
+// Puede haber miles: dibujarlas todas juntas traba el celular, asi que van de a tandas (ya vienen ordenadas, las mejores arriba)
+export const TANDA = 50;
+export const listaDeTarjetas = (ops, cuantas) => ops.slice(0, cuantas).map(op => tarjetaOportunidad(op)).join('') + (ops.length > cuantas
+  ? `<div class="acciones"><span class="chico">Se ven ${fmtNum(cuantas)} de ${fmtNum(ops.length)}.</span>
+      <button type="button" class="btn btn-chico" data-mas-ops>Ver ${fmtNum(Math.min(TANDA, ops.length - cuantas))} más</button></div>` : '');
 
 export function tarjetaOportunidad(op) {
   const c = op.comprador;

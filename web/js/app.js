@@ -1,14 +1,14 @@
 // Arranque: login, menu, navegacion, tiempo real y actualizaciones.
 import { obtenerMotor, explicarError } from './db.js';
 import { icono, ponerIconos } from './iconos.js';
-import { iniciarDatos, cargarTodo, alCambiar, alEstado, cambioRemoto, filas, hayPendientes, procesar, guardar } from './datos.js';
+import { iniciarDatos, abrirCola, retomarCola, cargarTodo, recargarTodo, sesionViva, alCambiar, alEstado, estado, cambioRemoto, filas, hayPendientes, procesar, guardar, config } from './datos.js';
 import { app } from './estado-app.js';
 import { ESQUEMA_REQUERIDO } from './config.js';
-import { $, $$, esc } from './util.js';
+import { $, $$, esc, hoy, usarAreaDe } from './util.js';
 import { ventasParaEntregar, oportunidades as calcularOportunidades, esMia, cumplirFechaOportunidad } from './negocio.js';
-import { hoy } from './util.js';
+import { agendaDe } from './agenda.js';
 import { crearAvisador } from './avisos-oportunidades.js';
-import { anotarWhatsApp, filtroVisibles } from './contactos.js';
+import { anotarWhatsApp } from './contactos.js';
 import { comoQuedo } from './seguimiento.js';
 
 import panel from './vistas/panel.js';
@@ -123,6 +123,8 @@ function mostrarNuevaClave(sesion) {
 function mostrarLogin() {
   mostrar('login');
   verFormulario('form-login');
+  avisarSesionCerrada();
+  avisarLinkVencido();
   $('#ir-olvide').onclick = e => {
     e.preventDefault();
     $('#email-olvide').value = $('#email').value;
@@ -169,10 +171,38 @@ function mostrarLogin() {
   $('#email').focus();
 }
 
+// La sesion se cerro: la cerro un administrador, vencio, o se salio (o entro otro) en otra pestaña. Los datos no
+// quedan a la vista; lo que falto guardar espera en este navegador hasta que vuelva a entrar la misma persona.
+const SESION_CERRADA = 'engel-sesion-cerrada';
+let cerrando = false;
+function sesionCerrada() {
+  if (cerrando || app.saliendo) return;
+  cerrando = true;
+  try { sessionStorage.setItem(SESION_CERRADA, String(estado().pendientes)); } catch { /* sin almacenamiento */ }
+  location.reload();
+}
+function avisarSesionCerrada() {
+  let n = null;
+  try { n = sessionStorage.getItem(SESION_CERRADA); sessionStorage.removeItem(SESION_CERRADA); } catch { /* sin almacenamiento */ }
+  if (n === null) return;
+  $('#login-aviso').textContent = `Tu sesión se cerró. Entrá de nuevo para seguir.${n === '0' ? '' : n === '1'
+    ? ' Quedó 1 cambio sin guardar: se guarda solo cuando entres.' : ` Quedaron ${n} cambios sin guardar: se guardan solos cuando entres.`}`;
+  $('#login-aviso').hidden = false;
+}
+
+// El link del mail para cambiar la contraseña sirve una sola vez y por un rato: si ya no vale, Supabase manda aca con el error en la direccion
+function avisarLinkVencido() {
+  if (!/[#?&]error(_code|_description)?=/.test(location.search + location.hash)) return;
+  history.replaceState(null, '', location.pathname + (app.motor.modo === 'demo' ? '?demo' : ''));
+  $('#login-aviso').textContent = 'El link del mail venció o ya se había usado. Tocá "¿Olvidaste tu contraseña?" y pedí uno nuevo.';
+  $('#login-aviso').hidden = false;
+}
+
 async function entrarConSesion(s) {
   app.usuario = s;
   mostrar('cargando');
   try {
+    await abrirCola(s.userId, sesionCerrada);
     await cargarTodo();
   } catch (e) {
     $('#cargando').innerHTML = `<div class="tarjeta"><p class="error">${esc(explicarError(e))}</p>
@@ -190,7 +220,9 @@ async function entrarConSesion(s) {
     $('#salir-pend').onclick = async () => { await app.motor.salir(); location.reload(); };
     return;
   }
+  try { sessionStorage.removeItem(SESION_CERRADA); } catch { /* sin almacenamiento */ }
   document.body.classList.toggle('es-admin', app.esAdmin);
+  usarAreaDe(config('whatsapp'));
   app.motor.registrarIngreso?.().catch(() => {});
   mostrar('app');
   if (app.motor.modo === 'demo') {
@@ -201,8 +233,8 @@ async function entrarConSesion(s) {
   mostrarUsuario();
   iniciarMenu();
   iniciarEstadoGuardado();
-  app.motor.escuchar(cambioRemoto);
   alCambiar(alCambiarDatos);
+  mantenerAlDia();
   window.addEventListener('hashchange', navegar);
   entregarVencidas();
   setInterval(entregarVencidas, 30 * 60 * 1000);
@@ -235,12 +267,38 @@ function iniciarMenu() {
   });
 }
 
+// La pantalla no se queda vieja: los cambios de los demas llegan en el momento y, si esa conexion se corta, al volver se
+// trae todo de nuevo. Al cambiar el dia se vuelve a dibujar. Y se mira que la sesion siga abierta.
+function mantenerAlDia() {
+  let conectado = false;
+  let dia = hoy();
+  let miradaSesion = Date.now();
+  app.motor.escuchar(cambioRemoto, si => { conectado = si; if (si) recargarTodo(5000); });
+  app.motor.alCambiarSesion?.(id => { if (id !== app.usuario.userId) setTimeout(sesionCerrada); });
+  const mirar = async () => {
+    if (document.hidden) return;
+    if (dia !== hoy() && libre()) {
+      dia = hoy();
+      entregarVencidas();
+      navegar();
+      actualizarContadores();
+      recargarTodo();
+    } else if (!conectado) recargarTodo(5 * 60000);
+    if (await retomarCola()) procesar();
+    if (Date.now() - miradaSesion < 3 * 60000) return;
+    miradaSesion = Date.now();
+    await sesionViva().catch(() => { /* sin internet: se mira despues */ });
+  };
+  setInterval(mirar, 60000);
+  document.addEventListener('visibilitychange', mirar);
+}
+
 function iniciarEstadoGuardado() {
   const el = $('#estado-guardado');
   alEstado(e => {
     if (e.error && e.pendientes) {
       el.className = 'guardado sin-conexion';
-      el.innerHTML = `${icono('alerta')} Sin conexión · ${e.pendientes} cambio${e.pendientes > 1 ? 's' : ''} por guardar`;
+      el.innerHTML = `${icono('alerta')} ${navigator.onLine ? 'La base no responde' : 'Sin conexión'} · ${e.pendientes} cambio${e.pendientes > 1 ? 's' : ''} por guardar`;
       el.title = e.error;
     } else if (e.pendientes) {
       el.className = 'guardado guardando';
@@ -253,7 +311,7 @@ function iniciarEstadoGuardado() {
     }
   });
   window.addEventListener('beforeunload', e => {
-    if (hayPendientes()) { e.preventDefault(); e.returnValue = ''; }
+    if (hayPendientes() && !cerrando && !app.saliendo) { e.preventDefault(); e.returnValue = ''; }
   });
 }
 
@@ -274,6 +332,13 @@ function navegar() {
   }
 }
 
+// ¿Se puede volver a dibujar? No, si se esta escribiendo o hay una ventana abierta
+function libre() {
+  const activo = document.activeElement;
+  const escribiendo = activo && $('#vista').contains(activo) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activo.tagName);
+  return !escribiendo && !document.querySelector('dialog[open]');
+}
+
 let demoraRedibujo;
 // Se juntan los cambios de 120 ms y se avisa a la pantalla de TODAS las tablas que cambiaron
 // (antes solo de la ultima, y se podian perder cambios, ej. una venta que pasa sola a entregada)
@@ -286,14 +351,15 @@ function alCambiarDatos(tabla, origen) {
     const lote = [...cambiadas];
     cambiadas.clear();
     actualizarContadores();
-    if (lote.some(([t]) => t === 'miembros')) { document.body.classList.toggle('es-admin', app.esAdmin); mostrarUsuario(); }
+    if (lote.some(([t]) => t === 'config')) usarAreaDe(config('whatsapp'));
+    if (lote.some(([t]) => t === 'miembros')) {
+      if (!app.miembro?.activo) sesionViva().catch(() => {}); // lo desactivaron recien
+      document.body.classList.toggle('es-admin', app.esAdmin);
+      mostrarUsuario();
+    }
     if (vistaActual?.actualizar) {
       for (const [t, o] of lote) vistaActual?.actualizar?.(t, o);
-    } else if (lote.some(([, o]) => o === 'base')) {
-      const activo = document.activeElement;
-      const escribiendo = activo && $('#vista').contains(activo) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activo.tagName);
-      if (!escribiendo && !document.querySelector('dialog[open]')) navegar();
-    }
+    } else if (lote.some(([, o]) => o === 'base') && libre()) navegar();
   }, 120);
 }
 
@@ -305,9 +371,8 @@ function entregarVencidas() {
 function actualizarContadores() {
   const conMultas = new Set(filas('infracciones').filter(i => i.estado === 'impaga' || i.estado === 'en_gestion').map(i => i.dominio));
   $('#cont-multas').textContent = conMultas.size || '';
-  const { visible } = filtroVisibles();
-  const llamar = filas('interesados').filter(i => visible(i) && i.proximo_contacto && i.proximo_contacto <= hoy()).length;
-  $('#cont-interesados').textContent = llamar || '';
+  // A cuantos hay que contactar hoy: los mismos que cuenta el Panel (atrasados y de hoy)
+  $('#cont-interesados').textContent = agendaDe(app.usuario.userId).filter(f => f.grupo === 'vencido' || f.grupo === 'hoy').length || '';
   // Oportunidades nuevas del usuario: contador + aviso si aparece una nueva
   $('#cont-oportunidades').textContent = revisarOportunidades() || '';
   // Equipo: aviso de cada contacto que anota la gente que sigue este usuario
@@ -339,9 +404,7 @@ function vigilarVersion() {
       const { version } = await r.json();
       if (inicial === null) { inicial = version; return; }
       if (version !== inicial) {
-        const activo = document.activeElement;
-        const escribiendo = activo && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activo.tagName);
-        if (!hayPendientes() && !escribiendo && !document.querySelector('dialog[open]')) location.reload();
+        if (!hayPendientes() && libre()) location.reload();
         else avisoFijo('banda-version', 'Hay una versión nueva del sistema. <button class="btn btn-chico" data-recargar>Actualizar ahora</button>', 'info');
       }
     } catch { /* sin internet: se vuelve a mirar despues */ }

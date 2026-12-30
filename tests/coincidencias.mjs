@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.window = { addEventListener() {} };
-const { coincide, evaluar } = await import('../web/js/negocio.js');
-const { separarModelo, marcaCanonica, marcaEnTexto, esFamilia, AUTOS, MOTOS } = await import('../web/js/marcas.js');
+const { coincide, evaluar, textoBusqueda } = await import('../web/js/negocio.js');
+const { separarModelo, marcaCanonica, marcaEnTexto, marcaParecida, modeloParecido, esFamilia, AUTOS, MOTOS } = await import('../web/js/marcas.js');
+const { entenderBusqueda } = await import('../web/js/entender.js');
 
 const auto = v => ({ archivado: false, id: String(Math.random()), ...v });
 const busca = b => ({ tipo: 'compra', estado: 'nuevo', b_moneda: 'USD', ...b });
@@ -79,6 +80,72 @@ const casos = [
   ['Busca auto con marca y modelo: el tipo igual se respeta', { b_tipo: 'utilitario', b_marca: 'Renault', b_modelo: 'Kangoo' }, { tipo: 'auto', marca: 'Renault', modelo: 'Kangoo' }, true],
   ['Tipo distinto descarta aunque coincida marca y modelo', { b_tipo: 'moto', b_marca: 'Honda' }, { tipo: 'auto', marca: 'Honda', modelo: 'Civic' }, false],
   ['Sin dato de km no descarta', { b_marca: 'Toyota', b_km_max: 50000 }, { marca: 'Toyota', modelo: 'Etios', km: null }, true],
+  // Sin marca ni modelo, algo se tiene que poder comparar (si no, coincidiria con todo el stock)
+  ['Solo precio en pesos: NO le aparece un auto en dólares', { b_moneda: 'ARS', b_precio_max: 15000000 }, { marca: 'Toyota', modelo: 'Hilux', precio: 40000, moneda: 'USD' }, false],
+  ['Solo precio: aparece un auto de ese precio', { b_precio_max: 20000 }, { marca: 'Toyota', modelo: 'Etios', precio: 15000, moneda: 'USD' }, true],
+  ['Quiere 0 km: uno sin usar', { b_tipo: 'suv', b_km_max: 0 }, { tipo: 'suv', marca: 'Jeep', modelo: 'Renegade', km: 40 }, true],
+  ['Quiere 0 km: NO uno usado', { b_tipo: 'suv', b_km_max: 0 }, { tipo: 'suv', marca: 'Jeep', modelo: 'Renegade', km: 45000 }, false],
+  ['Kilómetros vacío es sin límite', { b_tipo: 'suv', b_km_max: null }, { tipo: 'suv', marca: 'Jeep', modelo: 'Renegade', km: 45000 }, true],
+  ['Solo km y el auto no los tiene cargados', { b_km_max: 50000 }, { marca: 'Toyota', modelo: 'Hilux' }, false],
+  ['Solo año y el auto no lo tiene cargado', { b_anio_desde: 2020 }, { marca: 'Toyota', modelo: 'Hilux' }, false],
+  ['Solo color y el auto no lo tiene cargado', { b_color: 'Rojo' }, { marca: 'Toyota', modelo: 'Hilux' }, false],
+  ['Año con dos cifras: 18 es 2018', { b_anio_desde: 18 }, { marca: 'Toyota', modelo: 'Hilux', anio: 2005 }, false],
+  ['Años al revés (de 2020 a 2015)', { b_tipo: 'camioneta', b_anio_desde: 2020, b_anio_hasta: 2015 }, { tipo: 'camioneta', marca: 'Toyota', modelo: 'Hilux', anio: 2018 }, true],
+  // El mismo auto con otro nombre
+  ['Kangoo encuentra Kangoo Express', { b_marca: 'Renault', b_modelo: 'Kangoo' }, { marca: 'Renault', modelo: 'Kangoo Express Confort' }, true],
+  ['Kangoo NO es Renault Express', { b_marca: 'Renault', b_modelo: 'Kangoo' }, { marca: 'Renault', modelo: 'Express 1.5' }, false],
+  ['Serie 3 encuentra un 320i', { b_marca: 'BMW', b_modelo: 'Serie 3' }, { marca: 'BMW', modelo: '320i Sport' }, true],
+  ['Serie 3 encuentra un 335d (no está en la lista)', { b_marca: 'BMW', b_modelo: 'Serie 3' }, { marca: 'BMW', modelo: '335d' }, true],
+  ['320i NO es 330i', { b_marca: 'BMW', b_modelo: '320i' }, { marca: 'BMW', modelo: 'Serie 3', version: '330i Sport' }, false],
+  ['320 a secas encuentra un 320d', { b_marca: 'BMW', b_modelo: '320' }, { marca: 'BMW', modelo: '320d' }, true],
+  ['Serie 1 NO encuentra un 320i', { b_marca: 'BMW', b_modelo: 'Serie 1' }, { marca: 'BMW', modelo: '320i' }, false],
+  ['Clase C encuentra un C200', { b_marca: 'Mercedes', b_modelo: 'Clase C' }, { marca: 'Mercedes-Benz', modelo: 'C200 Avantgarde' }, true],
+  ['Clase A encuentra un A 200', { b_marca: 'Mercedes', b_modelo: 'Clase A' }, { marca: 'Mercedes-Benz', modelo: 'A 200 AMG Line' }, true],
+  ['Clase C NO es CLA', { b_marca: 'Mercedes', b_modelo: 'Clase C' }, { marca: 'Mercedes-Benz', modelo: 'CLA 200' }, false],
+  ['C250 NO es C200', { b_marca: 'Mercedes', b_modelo: 'C250' }, { marca: 'Mercedes-Benz', modelo: 'C200' }, false],
+  ['Mazda 3 = Mazda3', { b_marca: 'Mazda', b_modelo: '3' }, { marca: 'Mazda', modelo: 'Mazda3' }, true],
+  ['Mazda 3 NO es Mazda 6', { b_marca: 'Mazda', b_modelo: 'Mazda 3' }, { marca: 'Mazda', modelo: 'Mazda6' }, false],
+  ['Dodge Ram 1500 = RAM 1500', { b_marca: 'Dodge', b_modelo: 'Ram 1500' }, { marca: 'RAM', modelo: '1500 Laramie' }, true],
+  ['Dodge Ram a secas NO es una Rampage', { b_marca: 'Dodge', b_modelo: 'Ram' }, { marca: 'RAM', modelo: 'Rampage' }, false],
+  ['Frontier NP300 = Frontier', { b_marca: 'Nissan', b_modelo: 'Frontier' }, { marca: 'Nissan', modelo: 'NP300 Frontier LE' }, true],
+  ['Renault 19 = R19', { b_marca: 'Renault', b_modelo: '19' }, { marca: 'Renault', modelo: 'R19 RN' }, true],
+  ['Nueva Ranger = Ranger', { b_modelo: 'Nueva Ranger' }, { marca: 'Ford', modelo: 'Ranger XLT' }, true],
+  ['Trend = Gol Trend', { b_marca: 'VW', b_modelo: 'Trend' }, { marca: 'Volkswagen', modelo: 'Gol Trend' }, true],
+  ['Trend NO es Gol', { b_marca: 'VW', b_modelo: 'Trend' }, { marca: 'Volkswagen', modelo: 'Gol' }, false],
+  ['Onix+ = Onix Plus', { b_marca: 'Chevrolet', b_modelo: 'Onix+' }, { marca: 'Chevrolet', modelo: 'Onix Plus' }, true],
+  ['Onix+ NO es Onix', { b_marca: 'Chevrolet', b_modelo: 'Onix+' }, { marca: 'Chevrolet', modelo: 'Onix' }, false],
+  // El tipo elegido se contradice con el modelo: vale el modelo
+  ['Tipo Auto con modelo Kangoo', { b_tipo: 'auto', b_marca: 'Renault', b_modelo: 'Kangoo' }, { tipo: 'utilitario', marca: 'Renault', modelo: 'Kangoo' }, true],
+  ['Tipo Auto con modelo EcoSport', { b_tipo: 'auto', b_marca: 'Ford', b_modelo: 'EcoSport' }, { tipo: 'suv', marca: 'Ford', modelo: 'EcoSport' }, true],
+  ['Tipo Sedán con modelo Focus: NO aparece el hatchback', { b_tipo: 'sedan', b_marca: 'Ford', b_modelo: 'Focus' }, { tipo: 'hatchback', marca: 'Ford', modelo: 'Focus' }, false],
+  // Varias opciones
+  ['"Hilux o Amarok" encuentra las dos (Amarok)', { b_modelo: 'Hilux o Amarok' }, { marca: 'Volkswagen', modelo: 'Amarok' }, true],
+  ['"Hilux o Amarok" encuentra las dos (Hilux)', { b_marca: 'Toyota', b_modelo: 'Hilux o Amarok' }, { marca: 'Toyota', modelo: 'Hilux' }, true],
+  ['"Hilux o Amarok" NO encuentra una Ranger', { b_modelo: 'Hilux o Amarok' }, { marca: 'Ford', modelo: 'Ranger' }, false],
+  ['"T-Cross/Nivus"', { b_marca: 'VW', b_modelo: 'T-Cross/Nivus' }, { marca: 'Volkswagen', modelo: 'Nivus' }, true],
+  ['"Gol, Fiesta"', { b_modelo: 'Gol, Fiesta' }, { marca: 'Ford', modelo: 'Fiesta' }, true],
+  ['"Toyota o Ford" en la marca', { b_marca: 'Toyota o Ford' }, { marca: 'Ford', modelo: 'Ranger' }, true],
+  ['"Serie 1 o 3"', { b_marca: 'BMW', b_modelo: 'Serie 1 o 3' }, { marca: 'BMW', modelo: '320i' }, true],
+  ['"Corolla 1.8/2.0" es un solo modelo', { b_marca: 'Toyota', b_modelo: 'Corolla 1.8/2.0' }, { marca: 'Toyota', modelo: 'Hilux' }, false],
+  // Errores de tipeo
+  ['Corola = Corolla', { b_marca: 'Toyota', b_modelo: 'Corola' }, { marca: 'Toyota', modelo: 'Corolla' }, true],
+  ['Amarock sin la marca', { b_modelo: 'Amarock' }, { marca: 'Volkswagen', modelo: 'Amarok V6' }, true],
+  ['Peugot = Peugeot', { b_marca: 'Peugot', b_modelo: '208' }, { marca: 'Peugeot', modelo: '208' }, true],
+  ['El auto está mal escrito', { b_marca: 'Toyota', b_modelo: 'Corolla' }, { marca: 'Toyta', modelo: 'Corola XEI' }, true],
+  ['Goll puede ser Gol o Golf: no se adivina', { b_marca: 'VW', b_modelo: 'Goll' }, { marca: 'Volkswagen', modelo: 'Golf' }, false],
+  // Datos en otro campo
+  ['La marca adentro del modelo', { b_modelo: 'Toyota Hilux' }, { marca: 'Toyota', modelo: 'Hilux SRX' }, true],
+  ['La marca repetida', { b_marca: 'Toyota', b_modelo: 'Toyota Hilux' }, { marca: 'Toyota', modelo: 'Hilux SRX' }, true],
+  ['El modelo en el campo Marca', { b_marca: 'Hilux' }, { marca: 'Toyota', modelo: 'Hilux SRX' }, true],
+  ['La marca de otro modelo: vale el modelo', { b_marca: 'Toyota', b_modelo: 'Amarok' }, { marca: 'Volkswagen', modelo: 'Amarok' }, true],
+  ['Una versión con nombre de otro modelo no cambia la marca', { b_marca: 'Citroën', b_modelo: 'Shine' }, { marca: 'Dongfeng', modelo: 'Shine' }, false],
+  ['"SUV" en el campo Modelo', { b_marca: 'Toyota', b_modelo: 'SUV' }, { marca: 'Toyota', modelo: 'RAV4' }, true],
+  ['"SUV" en el campo Modelo: NO una pick-up', { b_marca: 'Toyota', b_modelo: 'SUV' }, { marca: 'Toyota', modelo: 'Hilux' }, false],
+  ['"camioneta Hilux"', { b_modelo: 'camioneta Hilux' }, { marca: 'Toyota', modelo: 'Hilux' }, true],
+  ['"Cualquiera" es lo mismo que nada', { b_marca: 'Cualquiera', b_tipo: 'suv' }, { tipo: 'suv', marca: 'Jeep', modelo: 'Renegade' }, true],
+  ['Color "Blanca o gris"', { b_tipo: 'suv', b_color: 'Blanca o gris' }, { tipo: 'suv', marca: 'Jeep', modelo: 'Renegade', color: 'Gris Plata' }, true],
+  ['Color "menos negro"', { b_tipo: 'suv', b_color: 'menos negro' }, { tipo: 'suv', marca: 'Jeep', modelo: 'Renegade', color: 'Negro' }, false],
+  ['Caja CVT es automática', { b_tipo: 'sedan', b_transmision: 'Automática' }, { tipo: 'sedan', marca: 'Toyota', modelo: 'Corolla', transmision: 'CVT' }, true],
 ];
 for (const [nombre, b, v, esperado] of casos) assert.equal(coincide(busca(b), auto(v)), esperado, nombre);
 
@@ -93,6 +160,10 @@ assert.equal(peor.no, 2);
 const sinDato = evaluar(comprador, auto({ marca: 'Toyota', modelo: 'Hilux' }));
 assert.ok(sinDato.puntaje < mejor.puntaje && sinDato.puntaje > peor.puntaje, 'sin datos queda en el medio');
 
+assert.match(textoBusqueda(busca({ b_marca: 'Toyota', b_km_max: 0 })), /0 km/);
+assert.match(textoBusqueda(busca({ b_marca: 'Toyota', b_km_max: 80000 })), /hasta 80\.000 km/);
+assert.doesNotMatch(textoBusqueda(busca({ b_marca: 'Toyota', b_km_max: null })), /km/);
+
 assert.deepEqual(separarModelo('Toyota', 'Corolla XEI 2.0 CVT'), { modelo: 'Corolla', version: 'XEI 2.0 CVT', conocido: true });
 assert.deepEqual(separarModelo('Toyota', 'Corolla Cross XEI'), { modelo: 'Corolla Cross', version: 'XEI', conocido: true });
 assert.equal(separarModelo('Chevrolet', 'S10 High Country 4x4').modelo, 'S10');
@@ -100,6 +171,17 @@ assert.equal(separarModelo('Mercedes', 'Sprinter 415 Furgón').modelo, 'Sprinter
 assert.equal(marcaCanonica('vw'), 'Volkswagen');
 assert.equal(marcaCanonica('CITROEN'), 'Citroën');
 assert.deepEqual(marcaEnTexto('Mercedes Benz Sprinter 415'), { marca: 'Mercedes-Benz', resto: 'Sprinter 415' });
+assert.deepEqual(separarModelo('Toyota', 'Toyota Hilux SRX'), { modelo: 'Hilux', version: 'SRX', conocido: true });
+assert.deepEqual(separarModelo('Renault', 'Kangoo Express Confort'), { modelo: 'Kangoo', version: 'Express Confort', conocido: true });
+assert.deepEqual(['Peugot', 'Volksvagen', 'Mercedez', 'Bravo', 'Honda', 'Zxauto'].map(marcaParecida), ['Peugeot', 'Volkswagen', 'Mercedes-Benz', '', '', '']);
+assert.deepEqual([['Toyota', 'Corola Cross'], ['Volkswagen', 'Gol Tren'], ['Chevrolet', 'Onyx'], ['Volkswagen', 'Goll'], ['Honda', 'BR-V'], ['Volkswagen', 'Highline']]
+  .map(([m, t]) => modeloParecido(m, t)), ['Corolla Cross', 'Gol Trend', 'Onix', '', '', '']);
+const opciones = b => entenderBusqueda(b).opciones.map(o => [o.marca, o.modelo, o.tipo].filter(Boolean).join(' '));
+assert.deepEqual(opciones({ b_marca: 'Tesla', b_modelo: 'Model Y Long Range' }), ['Tesla Model Y Long Range'], 'la "y" del nombre no separa');
+assert.deepEqual(opciones({ b_modelo: 'Hilux y Ranger' }), ['Toyota Hilux', 'Ford Ranger']);
+assert.deepEqual(opciones({ b_modelo: 'SUV o pick up' }), ['suv', 'pickup']);
+assert.equal(entenderBusqueda({ b_modelo: '2018 en adelante' }).desde, 2018, '"modelo 2018" es el año');
+assert.equal(entenderBusqueda({ b_marca: 'indistinto', b_modelo: '-', b_color: 'cualquiera' }).hay, false);
 // Auditoria de toda la base: dos modelos distintos de una marca NUNCA coinciden entre si,
 // salvo los nombres del mismo vehiculo (alias) y las familias genericas ("Tiggo" sin numero).
 let pares = 0;

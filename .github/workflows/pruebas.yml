@@ -18,8 +18,12 @@ jobs:
           node-version: 22
       - run: npm install --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
-      - run: npx --yes eslint@10.1.0 web
+      - run: npx --yes eslint@10.1.0 web tests
       - run: node tests/seguridad.mjs
+      - run: node tests/guardado.mjs
+      - run: node tests/motor.mjs
+      - run: node tests/numeros.mjs
+      - run: node tests/revisar.mjs
       - run: node tests/coincidencias.mjs
       - run: node tests/aviso-ml.mjs
       - run: node tests/importar.mjs
@@ -28,4 +32,6 @@ jobs:
       - run: node tests/multas-pdf.mjs
       - run: node tests/escaner.mjs
       - run: for tz in UTC Asia/Tokyo America/New_York Europe/London America/Argentina/Buenos_Aires; do TZ=$tz node tests/fechas.mjs; done
+      - run: node tests/carga.mjs 1280
+      - run: node tests/carga.mjs 375
       - run: node tests/recorrido.mjs

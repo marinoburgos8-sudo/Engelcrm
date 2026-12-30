@@ -58,6 +58,7 @@ const DEFAULTS = {
   proveedores: () => ({ nombre: '', contacto: '', telefono: '', email: '', direccion: '', notas: '', archivado: false, creado_por: USUARIO.userId }),
 };
 
+const sinFilas = () => Object.assign(new Error('Ese registro ya no existe'), { codigo: '', sinFilas: true });
 function errorBase(codigo, msg) {
   const e = new Error(msg);
   e.codigo = codigo;
@@ -111,8 +112,8 @@ export function crearMotor() {
       const otro = db.vehiculos.find(v => v.id !== fila.id && v.dominio && v.dominio.toUpperCase() === fila.dominio.toUpperCase());
       if (otro) throw errorBase('23505', 'duplicate key value violates unique constraint "vehiculos_dominio_unico"');
     }
-    if (tabla === 'ventas' && fila.estado !== 'cancelado') {
-      const otra = db.ventas.find(s => s.id !== fila.id && s.vehiculo_id === fila.vehiculo_id && s.estado !== 'cancelado');
+    if (tabla === 'ventas' && fila.estado !== 'cancelado' && !fila.auto_volvio) {
+      const otra = db.ventas.find(s => s.id !== fila.id && s.vehiculo_id === fila.vehiculo_id && s.estado !== 'cancelado' && !s.auto_volvio);
       if (otra) throw errorBase('23505', 'duplicate key value violates unique constraint "ventas_un_auto_activo"');
     }
   }
@@ -123,6 +124,30 @@ export function crearMotor() {
     nueva.avisado_a = antes?.avisado ? antes.avisado_a : nueva.avisado_a;
     nueva.contactado = antes?.contactado || (nueva.estado !== 'nueva' ? ahora : null);
     if (!nueva.avisado) nueva.avisado_a = null;
+  }
+
+  function poner(tabla, fila, claves, crear) {
+    const arr = db[tabla];
+    const k = claveDe(tabla, fila, claves);
+    const i = arr.findIndex(f => claveDe(tabla, f, claves) === k);
+    if (i < 0 && !crear) throw sinFilas();
+    const ahora = new Date().toISOString();
+    if (i >= 0) {
+      const nueva = { ...arr[i], ...fila, actualizado: ahora };
+      if (tabla === 'oportunidades') controlOportunidad(arr[i], nueva, ahora);
+      validar(tabla, nueva);
+      const dif = {};
+      for (const c of Object.keys(fila)) if (JSON.stringify(arr[i][c]) !== JSON.stringify(fila[c])) dif[c] = { antes: arr[i][c], despues: fila[c] };
+      arr[i] = nueva;
+      if (Object.keys(dif).length) auditar(tabla, k, 'modificar', dif);
+    } else {
+      const nueva = { ...(DEFAULTS[tabla]?.() || {}), ...fila, creado: ahora, actualizado: ahora };
+      if (tabla === 'oportunidades') controlOportunidad(null, nueva, ahora);
+      if (!claves.includes('id') || nueva.id) nueva.id ??= uuid();
+      validar(tabla, nueva);
+      arr.push(nueva);
+      auditar(tabla, k, 'crear', nueva);
+    }
   }
 
   return {
@@ -157,40 +182,26 @@ export function crearMotor() {
       return id;
     },
 
-    async listar(tabla, { orden, desc = false, limite } = {}) {
+    async listar(tabla, { orden, desc = false, limite, donde = null } = {}) {
       let filas = structuredClone(db[tabla] || []);
+      if (donde) filas = filas.filter(f => Object.entries(donde).every(([k, v]) => f[k] === v));
       if (orden) filas.sort((a, b) => (a[orden] > b[orden] ? 1 : a[orden] < b[orden] ? -1 : 0) * (desc ? -1 : 1));
       if (limite) filas = filas.slice(0, limite);
       return filas;
     },
 
-    async guardar(tabla, fila, claves) {
-      const arr = db[tabla];
-      const k = claveDe(tabla, fila, claves);
-      const i = arr.findIndex(f => claveDe(tabla, f, claves) === k);
-      const ahora = new Date().toISOString();
-      if (i >= 0) {
-        const nueva = { ...arr[i], ...fila, actualizado: ahora };
-        if (tabla === 'oportunidades') controlOportunidad(arr[i], nueva, ahora);
-        validar(tabla, nueva);
-        const dif = {};
-        for (const c of Object.keys(fila)) if (JSON.stringify(arr[i][c]) !== JSON.stringify(fila[c])) dif[c] = { antes: arr[i][c], despues: fila[c] };
-        arr[i] = nueva;
-        if (Object.keys(dif).length) auditar(tabla, k, 'modificar', dif);
-      } else {
-        const nueva = { ...(DEFAULTS[tabla]?.() || {}), ...fila, creado: ahora, actualizado: ahora };
-        if (tabla === 'oportunidades') controlOportunidad(null, nueva, ahora);
-        if (!claves.includes('id') || nueva.id) nueva.id ??= uuid();
-        validar(tabla, nueva);
-        arr.push(nueva);
-        auditar(tabla, k, 'crear', nueva);
-      }
+    async guardar(tabla, fila, claves, crear = true) { poner(tabla, fila, claves, crear); grabar(); },
+    async guardarVarias(tabla, filas, claves) {
+      const antes = [db[tabla], db.auditoria];
+      [db[tabla], db.auditoria] = antes.map(x => [...x]);
+      try { for (const f of filas) poner(tabla, f, claves, true); } catch (e) { [db[tabla], db.auditoria] = antes; throw e; }
       grabar();
     },
 
     async borrar(tabla, filtro) {
       const coincide = f => Object.entries(filtro).every(([k, v]) => f[k] === v);
       const quitar = db[tabla].filter(coincide);
+      if (!quitar.length) throw sinFilas();
       if (tabla === 'vehiculos') {
         for (const v of quitar) {
           if (db.ventas.some(s => s.vehiculo_id === v.id) || db.permutas.some(p => p.vehiculo_id === v.id)) {
@@ -220,14 +231,14 @@ export function crearMotor() {
     },
 
     async rpc(nombre) {
-      if (nombre === 'version_esquema') return 16;
+      if (nombre === 'version_esquema') return 17;
       if (nombre === 'admin_cambiar_clave') return null;
       if (nombre === 'catalogo_config') {
         return Object.fromEntries(db.config.filter(c => ['nombre', 'whatsapp', 'direccion', 'instagram', 'texto_catalogo'].includes(c.clave)).map(c => [c.clave, c.valor]));
       }
       if (nombre === 'catalogo_publico') {
         return db.vehiculos
-          .filter(v => v.publicado && v.tenencia !== 'proveedor' && !v.archivado && !db.ventas.some(s => s.vehiculo_id === v.id && s.estado !== 'cancelado'))
+          .filter(v => v.publicado && v.tenencia !== 'proveedor' && !v.archivado && !db.ventas.some(s => s.vehiculo_id === v.id && s.estado !== 'cancelado' && !s.auto_volvio))
           .sort((a, b) => (a.creado < b.creado ? 1 : -1))
           .map(v => sinPatente({
             id: v.id, tipo: v.tipo, marca: v.marca, modelo: v.modelo, version: v.version, anio: v.anio, km: v.km,
@@ -261,7 +272,7 @@ export function crearMotor() {
       grabarArchivos();
     },
 
-    escuchar(alCambio) { oyente = alCambio; return () => { oyente = null; }; },
+    escuchar(alCambio, alConectar) { oyente = alCambio; alConectar?.(true); return () => { oyente = null; }; },
 
     // Solo modo prueba
     borrarTodo() {

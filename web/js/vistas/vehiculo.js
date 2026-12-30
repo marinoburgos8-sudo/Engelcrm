@@ -1,21 +1,21 @@
-import { porId, filas, borrar, guardar } from '../datos.js';
+import { porId, filas, guardar } from '../datos.js';
 import { icono } from '../iconos.js';
-import { esc, fmtFecha, copiar, aviso, confirmar, linkWhatsApp, dominioValido, urlSegura } from '../util.js';
+import { esc, fmtFecha, copiar, aviso, confirmar, linkWhatsApp, urlSegura } from '../util.js';
 import { opcionesTipo, COMBUSTIBLES, TRANSMISIONES, MONEDAS, PUBLI_ESTADOS, INFRACCION_ESTADOS } from '../constantes.js';
 import {
-  nombreVehiculo, estadoVehiculo, ventaActivaDe, permutaDe, interesadosPara, linkCatalogo, textoMercadoLibre,
+  nombreVehiculo, nombrePublico, estadoVehiculo, ventaActivaDe, permutaDe, interesadosPara, linkCatalogo, textoMercadoLibre,
   textoMarketplace, tituloPublicacion, etiquetaVehiculo, armarOportunidad, esDeProveedor, proveedorDe, responsableDelAuto, llevaResponsable, opcionesEquipo, enCatalogo,
 } from '../negocio.js';
 import { tarjetaOportunidad, enlazarOportunidades } from '../oportunidad-ui.js';
 import {
   camposHTML, enlazar, refrescarCampos, documentacionHTML, enlazarDocumentacion, fotosHTML, enlazarFotos,
-  zipFotos, redibujarSiLibre, fmtDominio, insignia, fotosDe, autocompletarMarcaModelo } from '../componentes.js';
-import { app } from '../estado-app.js';
+  zipFotos, redibujarSiLibre, fmtDominio, insignia, fotosDe, autocompletarMarcaModelo, borrarAuto, revisarCampos } from '../componentes.js';
+import { revisarAuto } from '../revisar.js';
 
 const PESTANAS = { datos: 'Datos', papeles: 'Papeles', publicar: 'Catálogo y publicación', interesados: 'Interesados' };
 
-export const camposVehiculo = v => [
-  { c: 'dominio', e: 'Dominio (patente)', ayuda: v.dominio && !dominioValido(v.dominio) ? 'No parece una patente argentina' : '' },
+export const camposVehiculo = () => [
+  { c: 'dominio', e: 'Dominio (patente)' },
   { c: 'tipo', e: 'Tipo', tipo: 'select', opciones: opcionesTipo() },
   { c: 'marca', e: 'Marca', placeholder: 'Ej: Toyota' },
   { c: 'modelo', e: 'Modelo', placeholder: 'Ej: Corolla' },
@@ -87,7 +87,7 @@ export default function vehiculo(cont, [id, pestana = 'datos']) {
 function datos(cuerpo, id) {
   const v = porId('vehiculos', id);
   cuerpo.innerHTML = `
-    <section class="tarjeta"><h2>Datos del vehículo</h2><div id="f-datos">${camposHTML(v, camposVehiculo(v))}</div></section>
+    <section class="tarjeta"><h2>Datos del vehículo</h2><div id="f-datos">${camposHTML(v, camposVehiculo())}</div></section>
     <section class="tarjeta"><h2>Tenencia</h2><div id="f-tenencia"></div></section>
     <section class="tarjeta"><h2>Notas internas</h2><div id="f-notas">${camposHTML(v, [{ c: 'notas', e: 'Notas (no se muestran en el catálogo)', tipo: 'textarea', ancho: 'full' }])}</div></section>
     <section class="tarjeta" id="multas"></section>
@@ -116,6 +116,7 @@ function datos(cuerpo, id) {
   };
   tenencia();
   enlazar(cuerpo.querySelector('#f-datos'), 'vehiculos', { id });
+  const revisar = revisarCampos(cuerpo.querySelector('#f-datos'), 'vehiculos', id, revisarAuto, { resto: true });
   autocompletarMarcaModelo(cuerpo.querySelector('#f-datos'), { marca: '[data-c=marca]', modelo: '[data-c=modelo]', version: '[data-c=version]', tipo: '[data-c=tipo]', tabla: 'vehiculos', clave: { id } });
   enlazar(cuerpo.querySelector('#f-notas'), 'vehiculos', { id });
   enlazar(cuerpo.querySelector('#f-arch'), 'vehiculos', { id });
@@ -143,6 +144,7 @@ function datos(cuerpo, id) {
       const x = porId('vehiculos', id);
       if (tabla === 'vehiculos') {
         refrescarCampos(cuerpo, x);
+        revisar();
         redibujarSiLibre(cuerpo.querySelector('#f-tenencia'), tenencia);
       }
       if (tabla === 'miembros') redibujarSiLibre(cuerpo.querySelector('#f-tenencia'), tenencia);
@@ -241,7 +243,7 @@ function publicar(cuerpo, id) {
       ${visible && !vendido && !x.archivado ? `
         <a class="btn" href="${esc(linkCatalogo(id))}" target="_blank" rel="noopener">Ver en el catálogo</a>
         <button class="btn" id="copiar-link">Copiar link</button>
-        <a class="btn btn-wa" href="${esc(linkWhatsApp('', `Mirá este ${nombreVehiculo(x)}: ${linkCatalogo(id)}`))}" target="_blank" rel="noopener">Compartir por WhatsApp</a>` : ''}`;
+        <a class="btn btn-wa" href="${esc(linkWhatsApp('', `Mirá este ${nombrePublico(x)}: ${linkCatalogo(id)}`))}" target="_blank" rel="noopener">Compartir por WhatsApp</a>` : ''}`;
     el.querySelector('#copiar-link')?.addEventListener('click', async () => {
       if (await copiar(linkCatalogo(id))) aviso('Link copiado');
     });
@@ -253,6 +255,7 @@ function publicar(cuerpo, id) {
   const fotosCont = cuerpo.querySelector('#fotos');
   const dibujarFotos = () => { fotosCont.innerHTML = fotosHTML(id); };
   dibujarCat();
+  const revisar = revisarCampos(fCat, 'vehiculos', id, revisarAuto);
   dibujarFotos();
   estadoCat();
   enlazarFotos(fotosCont, id);
@@ -270,7 +273,7 @@ function publicar(cuerpo, id) {
   return {
     actualizar(tabla) {
       const x = porId('vehiculos', id);
-      if (tabla === 'vehiculos') refrescarCampos(cuerpo, x);
+      if (tabla === 'vehiculos') { refrescarCampos(cuerpo, x); revisar(); }
       if (tabla === 'fotos') dibujarFotos();
       estadoCat();
     },
@@ -307,10 +310,6 @@ export async function borrarVehiculo(id) {
     return false;
   }
   if (!(await confirmar(`¿Borrar ${etiquetaVehiculo(x)} con todos sus papeles y fotos? No se puede deshacer.`, 'Borrar'))) return false;
-  const paths = filas('archivos').filter(a => a.vehiculo_id === id).map(a => a.path);
-  const fotos = fotosDe(id).map(f => f.path);
-  borrar('vehiculos', x);
-  app.motor.borrarArchivos('documentos', paths).catch(() => {});
-  app.motor.borrarArchivos('fotos', fotos).catch(() => {});
+  borrarAuto(x);
   return true;
 }

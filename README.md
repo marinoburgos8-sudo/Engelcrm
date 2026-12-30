@@ -3,7 +3,7 @@
 CRM interno de la concesionaria más un **catálogo público** para mandarle a los clientes.
 
 - **Vehículos**: stock, vendidos y permutas, con datos, tenencia (propio / consigna), papeles y fotos.
-- **Papeles**: checklist de 8 ítems por vehículo (título, informe de dominio, multas, patentes, 08, cédula, verificación, VTV) con archivos adjuntos y descarga en ZIP. Los papeles quedan con el auto: al venderlo pasan a la venta y, si se borra la venta, vuelven al stock.
+- **Papeles**: checklist de 9 ítems por vehículo (título, informe de dominio, multas, patentes, 08, cédula, verificación, VTV, peritaje) con archivos adjuntos y descarga en ZIP. Los papeles quedan con el auto: al venderlo pasan a la venta y, si se borra la venta, vuelven al stock.
 - **Ventas**: cliente, vendedor, fechas de venta y de entrega, estado, permutas (cada una con sus papeles). Buscador de dominio con sugerencias.
 - **Interesados** de dos tipos: los que **quieren comprar** (qué buscan: tipo, marca, modelo, años, km, precio, color, combustible, transmisión; **todo opcional**) y los que **quieren vender o dejar en consigna** (qué auto tienen, aunque todavía no esté en el playón). Cada uno tiene un **vendedor responsable**.
 - **Oportunidades**: el sistema cruza solo a cada comprador con los autos en stock (propios o en consigna) y con la gente que quiere vender, en las dos direcciones. Al vendedor responsable le aparece la oportunidad con contador en el menú, aviso en pantalla y notificación del navegador. Cada oportunidad trae el WhatsApp ya escrito para el comprador y para el consignante / quien vende, y un estado (nueva, contactado, negociando, concretada, descartada) para que no se pierda ninguna venta ni se contacte dos veces. Si quien vende deja el auto, el botón **Ingresar al stock** lo pasa a consigna con sus datos y conserva lo hecho.
@@ -36,7 +36,7 @@ Se usan dos servicios con plan gratis:
 
 1. Menú de la izquierda: **Authentication → Sign In / Providers** (o **Providers → Email**).
 2. Desactivar **Confirm email** y guardar. (Así los usuarios que se crean desde el CRM pueden entrar enseguida; el email puede ser inventado.)
-3. Dejar **Allow new users to sign up** activado: el CRM lo usa para crear usuarios. Es seguro porque todo usuario nuevo queda **inactivo** hasta que un administrador lo activa.
+3. Dejar **Allow new users to sign up** activado: el CRM lo usa para crear usuarios. Es seguro porque la base **rechaza** a cualquiera que no haya dado de alta un administrador desde el CRM.
 
 ### Paso 3 — Darle a GitHub la llave de la base (para que se actualice sola)
 
@@ -78,7 +78,7 @@ El servicio de mails gratis de Supabase manda muy pocos mails por hora y, en muc
 
 1. En Supabase: **Authentication → Users → Add user → Create new user**. Poner email y contraseña y tildar **Auto Confirm User**.
 2. Ese primer usuario queda como **administrador**. Entrar al CRM con él.
-3. Los demás se crean desde el CRM: **Usuarios → + Nuevo usuario**.
+3. Los demás se crean **solo desde el CRM**: **Usuarios → + Nuevo usuario** (desde el panel de Supabase la base no los acepta).
 4. En **Ajustes** cargar el nombre de la concesionaria, el **WhatsApp** (para el catálogo) y la dirección.
 
 ---
@@ -93,7 +93,7 @@ El servicio de mails gratis de Supabase manda muy pocos mails por hora y, en muc
 
 ## Para desarrolladores
 
-- `web/`: web estática, JavaScript sin framework (módulos ES). Bibliotecas de CDN con **versión fija** (`supabase-js@2.58.0`, `jszip@3.10.1`).
-- `supabase/actualizar.sql`: esquema completo e **idempotente** (se puede correr muchas veces). Seguridad con RLS (`es_miembro()`, `es_admin()`); el catálogo sale de `catalogo_publico()`, única función disponible sin usuario. Si se cambia el esquema, subir `version_esquema()` y `ESQUEMA_REQUERIDO` en `web/js/config.js`.
-- Pruebas: `bash scripts/probar-sql.sh` (base en Postgres local) y `node tests/recorrido.mjs` (recorrido completo en Chromium, en modo prueba, en compu y celular).
+- `web/`: web estática, JavaScript sin framework (módulos ES). Las bibliotecas están copiadas en `web/vendor` con **versión fija**: no se baja nada de otros sitios.
+- `supabase/actualizar.sql`: esquema completo e **idempotente** (se puede correr muchas veces). Seguridad con RLS (`es_miembro()`, `es_admin()`); sin usuario solo se pueden usar `catalogo_publico()`, `catalogo_config()` y `version_esquema()`. Si se cambia el esquema, subir `version_esquema()` y `ESQUEMA_REQUERIDO` en `web/js/config.js`.
+- Pruebas: `bash scripts/probar-sql.sh` (base en Postgres local) y las de `.github/workflows/pruebas.yml`. Las principales: `node tests/recorrido.mjs` (recorrido completo en Chromium, en modo prueba, en compu y celular), `node tests/carga.mjs` (carga de datos) y `node tests/motor.mjs` (ingreso, usuarios, cortes de internet y sesiones, contra una base simulada).
 - `?demo` en la dirección fuerza el modo prueba aunque Supabase esté configurado.

@@ -121,6 +121,7 @@ export default function usuarios(cont) {
       el.addEventListener(evento, () => {
         const id = el.closest('tr').dataset.id;
         const valor = el.type === 'checkbox' ? el.checked : el.value.trim();
+        if (el.dataset.campo === 'activo' && valor) { activar(el, id); return; }
         guardar('miembros', { user_id: id, [el.dataset.campo]: valor });
         if (el.dataset.campo !== 'nombre') setTimeout(cargarSeguridad, 1500);
       });
@@ -146,11 +147,29 @@ export default function usuarios(cont) {
 
   const campoClave = { nombre: 'clave', etiqueta: 'Contraseña (mínimo 10 caracteres)', tipo: 'text', requerido: true, autocomplete: 'new-password',
     ayuda: 'Te propusimos una al azar, bien segura. Podés cambiarla.' };
-  const claveValida = c => {
-    if (c.length >= 10) return true;
-    aviso('La contraseña tiene que tener al menos 10 caracteres', 'error', 6000);
-    return false;
-  };
+  const claveCorta = c => (c.length >= 10 ? '' : 'La contraseña tiene que tener al menos 10 caracteres.');
+
+  // Una cuenta sin activar puede tener una contraseña que no puso el equipo: al activarla se le pone una nueva
+  async function activar(casilla, userId) {
+    const m = filas('miembros').find(x => x.user_id === userId);
+    const r = await dialogo({
+      titulo: `Activar a ${m?.nombre || m?.email || 'esta persona'}`,
+      aceptar: 'Activar',
+      html: `<p class="chico">Va a poder entrar con <b>${esc(m?.email || 'su email')}</b> y esta contraseña nueva (la que tenía antes deja de funcionar). Pasásela en persona o por un mensaje que después borres.</p>`,
+      campos: [{ ...campoClave, valor: claveAlAzar() }],
+      validar: x => claveCorta(x.clave),
+    });
+    if (!r) { casilla.checked = false; return; }
+    try {
+      await app.motor.adminCambiarClave(userId, r.clave);
+      guardar('miembros', { user_id: userId, activo: true });
+      aviso(`${m?.nombre || m?.email || 'El usuario'} ya puede entrar`);
+    } catch (e) {
+      casilla.checked = false;
+      aviso(explicarError(e), 'error', 8000);
+    }
+    setTimeout(cargarSeguridad, 1500);
+  }
 
   async function nuevaClave(userId) {
     const m = filas('miembros').find(x => x.user_id === userId);
@@ -159,8 +178,9 @@ export default function usuarios(cont) {
       aceptar: 'Guardar contraseña',
       html: '<p class="chico">La contraseña anterior deja de funcionar y se cierran sus sesiones abiertas. Pasale la nueva a la persona en persona o por un mensaje que después borres.</p>',
       campos: [{ ...campoClave, valor: claveAlAzar() }],
+      validar: x => claveCorta(x.clave),
     });
-    if (!r || !claveValida(r.clave)) return;
+    if (!r) return;
     try {
       await app.motor.adminCambiarClave(userId, r.clave);
       aviso('Contraseña cambiada');
@@ -181,8 +201,9 @@ export default function usuarios(cont) {
         { ...campoClave, valor: claveAlAzar() },
         { nombre: 'rol', etiqueta: 'Rol', tipo: 'select', opciones: { vendedor: 'Vendedor', admin: 'Administrador' }, valor: 'vendedor' },
       ],
+      validar: x => claveCorta(x.clave),
     });
-    if (!r || !claveValida(r.clave)) return;
+    if (!r) return;
     try {
       const id = await app.motor.crearUsuario(r.email.toLowerCase(), r.clave);
       await recargar('miembros', true);

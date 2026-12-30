@@ -654,7 +654,7 @@ async function correr(viewport) {
   await page.goto(`${BASE}/crm.html?demo#/importar`);
   await page.fill('#pegar', 'Patente;Marca;Modelo;Año;Kilometros;Tenencia;Consignante;Cliente;Fecha venta;Estado\nAB 123 CD;Toyota;Corolla;2019;1;consigna;X;;;\nAD999ZZ;Ford;Ranger;2021;45.000;Consignación;Gómez;;;\nAE555AA;Fiat;Cronos;2022;10000;propio;;Ana Paz;15/03/2026;Entregado\n;;;;;;;;;');
   await page.waitForSelector('#resumen:has-text("2 vehículos nuevos")');
-  await page.waitForSelector('#resumen:has-text("1 ya existen")');
+  await page.waitForSelector('#resumen:has-text("1 ya existe en el CRM")');
   assert.equal(await page.inputValue('[data-campo=anio]'), 'Año');
   assert.equal(await page.inputValue('[data-campo=titular]'), 'Consignante');
   await page.click('#importar');
@@ -926,8 +926,7 @@ async function correr(viewport) {
   assert.ok((await page.inputValue('dialog input[name=clave]')).length >= 14, 'propone una contraseña larga al azar');
   await page.fill('dialog input[name=clave]', 'corta123');
   await page.click('dialog button[value=ok]');
-  await page.waitForSelector('.aviso:has-text("al menos 10 caracteres")');
-  await page.click('[data-clave]');
+  await page.waitForSelector('dialog [data-mal]:has-text("al menos 10 caracteres")');
   await page.fill('dialog input[name=clave]', 'nueva-12345');
   await page.click('dialog button[value=ok]');
   await page.waitForSelector('.aviso:has-text("Contraseña cambiada")');

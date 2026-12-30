@@ -1,11 +1,12 @@
 import { filas, guardar } from '../datos.js';
 import { icono } from '../iconos.js';
-import { esc, normTexto, fmtFecha, hoy, dialogo, uuid, aCSV, descargarBlob, linkWhatsApp } from '../util.js';
+import { esc, normTexto, encuentra, fmtFecha, hoy, diaLocal, dialogo, uuid, aCSV, descargarBlob, linkWhatsApp } from '../util.js';
 import { INTERESADO_TIPOS, ORIGENES, estadoInteresado } from '../constantes.js';
 import {
-  textoBusqueda, textoOferta, autosPara, oferentesPara, compradoresPara, interesadoActivo, tieneBusqueda, esOferente,
+  textoBusqueda, textoOferta, autosPara, oferentesPara, compradoresPara, interesadoActivo, tieneBusqueda, esOferente, interesadoPorTelefono,
 } from '../negocio.js';
-import { insignia } from '../componentes.js';
+import { insignia, revisarHTML, enlazarRevisar } from '../componentes.js';
+import { revisarInteresado } from '../revisar.js';
 import { filtroVisibles, ultimoContacto, MEDIOS } from '../contactos.js';
 import { app } from '../estado-app.js';
 import { fechasDeContacto, cuandoContactar } from '../agenda.js';
@@ -41,6 +42,7 @@ export default function interesados(cont, [estado] = []) {
         <option value="coinciden">Con coincidencias</option>
         <option value="hoy">Para contactar hoy</option>
         <option value="mios">Míos</option>
+        <option value="revisar">Datos para revisar</option>
         <option value="cerrados">Cerrados</option>
         <option value="perdido">Perdidos</option>
         <option value="descartados">Descartados</option>
@@ -53,10 +55,11 @@ export default function interesados(cont, [estado] = []) {
   const pestanas = () => cont.querySelectorAll('#tipos a').forEach(a => a.classList.toggle('activa', a.dataset.tipo === filtro.tipo));
 
   const dibujar = () => {
-    const t = normTexto(filtro.texto);
     // Los descartados no se ven hasta que aparezca una coincidencia nueva
     const { visible, volvio } = filtroVisibles();
     const fechas = fechasDeContacto();
+    const paraRevisar = filas('interesados').filter(i => visible(i) && revisarInteresado(i).length);
+    cont.querySelector('option[value=revisar]').textContent = `Datos para revisar${paraRevisar.length ? ` (${paraRevisar.length})` : ''}`;
     const is = filas('interesados')
       .filter(i => filtro.tipo === 'todos' || (i.tipo || 'compra') === filtro.tipo)
       .filter(i => {
@@ -66,12 +69,13 @@ export default function interesados(cont, [estado] = []) {
           case 'coinciden': return visible(i) && cantidadCoincidencias(i) > 0;
           case 'hoy': return visible(i) && fechas.has(i.id) && fechas.get(i.id) <= hoy();
           case 'mios': return visible(i) && i.vendedor_id === app.usuario.userId;
+          case 'revisar': return paraRevisar.includes(i);
           case 'descartados': return Boolean(i.descartado) && !volvio(i);
           case 'cerrados': return i.estado === 'compro';
           default: return i.estado === filtro.estado;
         }
       })
-      .filter(i => !t || normTexto(`${i.nombre} ${i.telefono} ${i.email} ${textoBusqueda(i)} ${textoOferta(i)} ${i.notas}`).includes(t))
+      .filter(i => encuentra(filtro.texto, `${i.nombre} ${i.telefono} ${i.email} ${textoBusqueda(i)} ${textoOferta(i)} ${i.notas}`, i.telefono))
       // Por cercania: primero la fecha de contacto mas proxima (las vencidas arriba); sin fecha, al final
       .sort((a, b) => (fechas.get(a.id) || '9999').localeCompare(fechas.get(b.id) || '9999') || (a.creado < b.creado ? 1 : -1));
     if (!is.length) {
@@ -83,19 +87,20 @@ export default function interesados(cont, [estado] = []) {
       const vende = esOferente(i);
       const fecha = interesadoActivo(i) ? fechas.get(i.id) : null;
       const cuando = fecha ? cuandoContactar(fecha) : null;
-      const meta = [i.descartado && !volvio(i) ? `Descartado el ${fmtFecha(i.descartado.slice(0, 10))}` : estadoInteresado(i), ORIGENES[i.origen] || i.origen].filter(Boolean);
+      const meta = [i.descartado && !volvio(i) ? `Descartado el ${fmtFecha(diaLocal(i.descartado))}` : estadoInteresado(i), ORIGENES[i.origen] || i.origen].filter(Boolean);
       const u = ultimoContacto(i.id);
       const ultimo = u ? `Último contacto ${fmtFecha(u.fecha).slice(0, 5)}${u.nota ? `: “${u.nota}”` : ` por ${MEDIOS[u.medio] || u.medio}`}` : '';
       // Fecha para contactar: siempre en el mismo lugar; si no tiene, se ofrece agendarla
       const chipFecha = cuando
         ? `<a class="chip-contacto ${cuando.clave}" href="#/interesado/${esc(i.id)}" title="Fecha para volver a contactar">${icono('calendario')}<span><small>Contactar</small>${esc(cuando.texto)}</span></a>`
         : interesadoActivo(i) ? `<a class="chip-contacto sin-fecha" href="#/interesado/${esc(i.id)}">${icono('calendario')}<span><small>Sin fecha</small>Agendar</span></a>` : '';
-      return `<li class="fila-persona">
+      return `<li class="fila-persona" data-id="${esc(i.id)}">
         <div class="persona-info">
           <div class="persona-cab"><a class="persona-nombre" href="#/interesado/${i.id}">${esc(i.nombre || 'Sin nombre')}</a>
             ${insignia(vende ? 'Vende' : 'Compra', vende ? 'violeta' : 'stock')}${volvio(i) ? insignia('Volvió: coincidencia nueva', 'pendiente') : ''}</div>
           <div class="persona-busca">${vende ? `Ofrece: ${esc(textoOferta(i))}` : `Busca: ${esc(textoBusqueda(i))}`}</div>
           <div class="persona-meta">${[...meta, ultimo].filter(Boolean).map(esc).join(' · ')}</div>
+          ${filtro.estado === 'revisar' ? revisarHTML(revisarInteresado(i)) : ''}
         </div>
         <div class="persona-lado">
           ${chipFecha}
@@ -118,6 +123,7 @@ export default function interesados(cont, [estado] = []) {
   });
   cont.querySelector('#buscar').addEventListener('input', e => { filtro.texto = e.target.value; dibujar(); });
   cont.querySelector('#estado').addEventListener('change', e => { filtro.estado = e.target.value; dibujar(); });
+  enlazarRevisar(lista, 'interesados', revisarInteresado);
   cont.querySelector('#nuevo').onclick = () => nuevoInteresado(filtro.tipo === 'vende' ? 'vende' : 'compra');
   cont.querySelector('#csv').onclick = exportarCSV;
   pestanas();
@@ -125,10 +131,33 @@ export default function interesados(cont, [estado] = []) {
   return { actualizar: dibujar };
 }
 
+// Al cargar uno nuevo: si ya hay una ficha con ese telefono (o ese nombre y apellido), se avisa. Puede ser a proposito
+// (la misma persona que vende su auto y compra otro), por eso no traba.
+function avisarSiYaEsta(form) {
+  const { nombre, telefono } = form.elements;
+  const nota = Object.assign(document.createElement('p'), { className: 'nota', hidden: true });
+  telefono.closest('.campo').after(nota);
+  const mirar = () => {
+    const mismo = t => normTexto(t).replace(/\s+/g, ' ');
+    const n = mismo(nombre.value);
+    const ya = interesadoPorTelefono(telefono.value) || (n.includes(' ') && filas('interesados').find(i => mismo(i.nombre) === n));
+    nota.hidden = !ya;
+    if (ya) nota.innerHTML = `<b>${esc(ya.nombre || 'Sin nombre')}</b> ya está cargado (${esc(INTERESADO_TIPOS[ya.tipo || 'compra'].toLowerCase())}, ${esc(estadoInteresado(ya).toLowerCase())}). <button type="button" class="btn btn-chico" data-ver="${esc(ya.id)}">Abrir su ficha</button>`;
+  };
+  form.addEventListener('input', mirar);
+  nota.addEventListener('click', e => {
+    const b = e.target.closest('[data-ver]');
+    if (!b) return;
+    form.closest('dialog').close();
+    location.hash = `#/interesado/${b.dataset.ver}`;
+  });
+}
+
 export async function nuevoInteresado(tipo = 'compra') {
   const r = await dialogo({
     titulo: 'Nuevo interesado',
     aceptar: 'Crear',
+    alAbrir: avisarSiYaEsta,
     campos: [
       { nombre: 'tipo', etiqueta: '¿Qué quiere hacer?', tipo: 'select', opciones: INTERESADO_TIPOS, valor: tipo },
       { nombre: 'nombre', etiqueta: 'Nombre', requerido: true },

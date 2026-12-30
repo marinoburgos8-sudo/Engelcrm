@@ -3,7 +3,7 @@ import { oportunidades, esMia, responsablesDe } from '../negocio.js';
 import { filas } from '../datos.js';
 import { esc } from '../util.js';
 import { dibujarControl } from './control-oportunidades.js';
-import { tarjetaOportunidad, enlazarOportunidades } from '../oportunidad-ui.js';
+import { listaDeTarjetas, enlazarOportunidades, TANDA } from '../oportunidad-ui.js';
 import { redibujarSiLibre } from '../componentes.js';
 import { notificacionesDisponibles, notificacionesActivas, pedirNotificaciones } from '../avisos-oportunidades.js';
 import { aviso } from '../util.js';
@@ -61,6 +61,7 @@ export default function vistaOportunidades(cont, [estado, quien] = []) {
     };
   };
 
+  let cuantas = TANDA;
   const dibujar = () => {
     const todas = oportunidades();
     const pasaQuien = op => filtro.quien === 'todas' || (filtro.quien === 'mias' ? esMia(op, app.usuario.userId) : responsablesDe(op).includes(filtro.quien));
@@ -80,20 +81,22 @@ export default function vistaOportunidades(cont, [estado, quien] = []) {
           ${porQuien ? '<button class="btn btn-chico" data-ver="quien">Ver de todos</button>' : ''}
           ${porEstado ? '<button class="btn btn-chico" data-ver="estado">Ver todas</button>' : ''}</p>` : '';
     lista.innerHTML = ops.length
-      ? ops.map(op => tarjetaOportunidad(op)).join('')
+      ? listaDeTarjetas(ops, cuantas)
       : `<p class="vacio">No hay oportunidades ${filtro.estado === 'pendientes' ? 'pendientes' : 'con ese filtro'}.<br>
          Aparecen solas cuando un interesado que quiere comprar coincide con un auto en stock o con alguien que quiere vender.</p>`;
   };
   enlazarOportunidades(lista);
+  lista.addEventListener('click', e => { if (e.target.closest('[data-mas-ops]')) { cuantas += TANDA; dibujar(); } });
+  const filtrar = () => { cuantas = TANDA; dibujar(); };
   cont.querySelector('#ocultas').addEventListener('click', e => {
     const b = e.target.closest('[data-ver]');
     if (!b) return;
     if (b.dataset.ver === 'quien') { filtro.quien = 'todas'; cont.querySelector('#quien').value = 'todas'; }
     else { filtro.estado = 'todas'; cont.querySelector('#estado').value = 'todas'; }
-    dibujar();
+    filtrar();
   });
-  cont.querySelector('#estado').onchange = e => { filtro.estado = e.target.value; dibujar(); };
-  cont.querySelector('#quien').onchange = e => { filtro.quien = e.target.value; dibujar(); };
+  cont.querySelector('#estado').onchange = e => { filtro.estado = e.target.value; filtrar(); };
+  cont.querySelector('#quien').onchange = e => { filtro.quien = e.target.value; filtrar(); };
   notif();
   dibujar();
   return { actualizar: () => redibujarSiLibre(lista, dibujar) };

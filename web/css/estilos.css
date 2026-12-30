@@ -127,6 +127,12 @@ small, .chico { color: var(--texto-3); font-size: .86rem; }
 .vacio { color: var(--texto-3); text-align: center; padding: 3rem 1rem; background: var(--superficie); border: 1px dashed var(--borde-fuerte); border-radius: var(--radio); }
 .nota { background: var(--naranja-fondo); border: 1px solid var(--naranja-borde); color: var(--texto); border-radius: var(--radio-sm); padding: .65rem .85rem; margin: .5rem 0; font-size: .92rem; }
 .nota.bueno { background: var(--verde-fondo); border-color: var(--verde-borde); }
+/* Un dato que parece mal cargado, debajo de su campo o en su fila del listado */
+.revisar { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; margin: .4rem 0 0; color: var(--naranja); font-size: .84rem; line-height: 1.45; white-space: normal; }
+.campo > .revisar { margin-top: 0; }
+.grilla ~ .revisar { margin-top: 1rem; }
+.grilla ~ .revisar ~ .revisar { margin-top: .4rem; }
+.revisar .btn { min-height: 28px; padding: .1rem .55rem; font-size: .82rem; }
 code { background: var(--superficie-2); border: 1px solid var(--borde); border-radius: 4px; padding: 0 .3rem; font-size: .88em; }
 
 /* ---------------------------------------------------------------------
@@ -174,7 +180,7 @@ textarea { resize: vertical; line-height: 1.5; }
 input:hover, select:hover, textarea:hover { border-color: var(--texto-3); }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--enfasis); box-shadow: var(--anillo); }
 input::placeholder, textarea::placeholder { color: var(--texto-3); opacity: .8; }
-input[type=checkbox] { width: 18px; height: 18px; min-height: 0; box-shadow: none; accent-color: var(--primario); }
+input[type=checkbox] { flex: none; width: 18px; height: 18px; min-height: 0; box-shadow: none; accent-color: var(--primario); }
 .check { display: flex; align-items: center; gap: .55rem; cursor: pointer; font-size: .93rem; color: var(--texto); }
 .grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1rem 1.1rem; }
 .grilla .ancho { grid-column: 1 / -1; }
