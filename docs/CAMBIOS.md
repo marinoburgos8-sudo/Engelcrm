@@ -133,7 +133,7 @@ Lo más nuevo arriba. En cada uno: qué se pidió, qué cambió y qué pantallas
 
 ### 30/12/2026 — Autos en consigna cargados ese día, sin responsable
 - **Pedido:** que ninguno de los autos recién cargados tenga responsable (confirmó: todos los de ese día).
-- **Cómo:** una corrección por única vez en la base; después se sacó de `supabase/actualizar.sql`. No cambió ninguna pantalla ni la
+- **Cómo:** una corrección por única vez en la base (24 autos); después se sacó de `supabase/actualizar.sql`. No cambió ninguna pantalla ni la
   regla general: quien carga un auto en consigna sigue quedando como responsable.
 
 ### 29/12/2026 — Marca KYC

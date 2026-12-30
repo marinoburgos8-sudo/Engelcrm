@@ -863,13 +863,3 @@ begin
     end loop;
   end if;
 end $$;
-
--- UNA SOLA VEZ (pedido del dueño, 30/12/2026): sin responsable los autos en consigna cargados ese dia hasta ese momento.
--- Se saca del archivo apenas se aplica, para no volver a tocar los que se asignen despues.
-do $$ declare n int; begin
-  update public.vehiculos set responsable_id = null
-    where tenencia = 'consigna' and responsable_id is not null
-      and creado >= '2026-12-30 00:00:00-03' and creado <= '2026-12-30T14:17:23Z';
-  get diagnostics n = row_count;
-  raise notice 'Autos en consigna que quedaron sin responsable: %', n;
-end $$;
