@@ -131,6 +131,15 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 
 Lo más nuevo arriba. En cada uno: qué se pidió, qué cambió y qué pantallas toca.
 
+### 30/12/2026 — Importador: ni patentes inventadas ni autos repetidos
+- **Pedido:** que al importar no confunda modelos con patentes ("BMW 320", "GLA 200") y que avise si un auto sin patente ya parece cargado.
+- **Pantallas previstas:** ninguna al abrirlas. Cambia **Importar vehículos** después de elegir el archivo.
+- **Patente:** si el archivo trae columna de patente, sale solo de ahí (vacía = sin patente). Si no trae, se busca en el texto, pero
+  sin tomar marcas, modelos ni links. "Peugeot 2008" ya no se lee como año.
+- **Repetidos:** un auto sin patente se compara con los cargados (menos los de proveedores) y con el resto del archivo por marca,
+  modelo, año, kilómetros y color. Los parecidos se listan y **no se cargan**, salvo que se marque "Cargar igual".
+- **Prueba nueva:** `tests/importar.mjs`. **Auditoría:** 28 iguales. No cambió la base de datos.
+
 ### 30/12/2026 — Autos en consigna cargados ese día, sin responsable
 - **Pedido:** que ninguno de los autos recién cargados tenga responsable (confirmó: todos los de ese día).
 - **Cómo:** una corrección por única vez en la base (24 autos); después se sacó de `supabase/actualizar.sql`. No cambió ninguna pantalla ni la

@@ -48,6 +48,20 @@ export function esElMismo(a, b) {
   return precio <= 0.015 && km <= 0.01;
 }
 
+// Al importar autos sin patente: ¿este auto ya parece estar en la otra lista? Es solo para avisar, por eso
+// no mira el precio (cambia entre un sitio y otro) salvo que falten los kilometros.
+export const paraComparar = v => ({ ...v, ...modeloDeLista({ marca: v.marca, base: v.modelo || '', version: v.version || '' }) });
+export function seParecen(a, b) {
+  if (a.dominio && b.dominio) return false; // con las dos patentes no hay duda
+  if (!a.marca || !a.modelo || !mismoModelo(a, b) || !a.anio || a.anio !== b.anio) return false;
+  if (a.km == null || b.km == null) {
+    return mismoColor(a, b) && !!a.precio && Number(a.precio) === Number(b.precio) && a.moneda === b.moneda;
+  }
+  const [ka, kb] = [Number(a.km), Number(b.km)];
+  if (ka === kb && ka > 100) return true; // mismos km exactos: es el mismo aunque el color este escrito distinto
+  return mismoColor(a, b) && (Math.abs(ka - kb) <= 1000 || distancia(ka, kb) <= 0.05);
+}
+
 // Entre dos avisos del mismo auto queda el más barato; si no, el que no se contradice y trae la versión más completa
 const contradice = a => a.transmision === 'Manual' && /s ?tronic|tiptronic|dsg|cvt|\bat\d?\b/i.test(a.version);
 const mejor = (a, b) => (a.precio - b.precio || contradice(a) - contradice(b) || b.version.length - a.version.length) > 0 ? b : a;

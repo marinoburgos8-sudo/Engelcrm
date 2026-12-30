@@ -735,6 +735,27 @@ async function correr(viewport) {
   assert.match(p208, /Peugeot 208 Allure 2021/, p208);
   assert.match(p208, /US\$ 17\.000/);
 
+  paso = 'importar sin patente: no duplica lo ya cargado';
+  await page.goto(`${BASE}/index.html?demo#/importar`);
+  await page.fill('#pegar', 'Dominio;Marca;Modelo;Version;Año;Kilometros;Color\n;Peugeot;208;Allure;2021;25.000;\n;BMW;Serie 3;BMW 320 Sport;2018;82000;Negro\n;BMW;Serie 3;320 Sport;2018;82300;Negro');
+  await page.waitForSelector('#resumen:has-text("1 vehículo nuevo")');
+  await page.waitForSelector('#resumen:has-text("2 sin patente para confirmar")');
+  assert.match(await page.textContent('#parecidos li:has-text("Peugeot")'), /Ya cargado: *Peugeot 208 Allure 2021 AF123GH/);
+  assert.match(await page.textContent('#parecidos li:has-text("BMW")'), /Está dos veces en este archivo/);
+  const cuantos = () => page.evaluate(() => JSON.parse(localStorage.getItem('engel-demo-db')).vehiculos.map(v => `${v.dominio} ${v.marca} ${v.modelo}`));
+  const antesImp = (await cuantos()).length;
+  await page.click('#parecidos li:has-text("Peugeot") label');
+  await page.waitForSelector('#resumen:has-text("2 vehículos nuevos")');
+  await page.click('#parecidos li:has-text("Peugeot") label');
+  await page.waitForSelector('#resumen:has-text("1 vehículo nuevo")');
+  await page.click('#importar');
+  await page.waitForSelector('#resultado:has-text("No se cargaron 2 que parecen repetidos")');
+  await guardado();
+  assert.deepEqual((await cuantos()).slice(antesImp), [' BMW Serie 3'], 'sin patente inventada y una sola vez');
+  await page.waitForSelector('#resumen:has-text("2 recién importados de este archivo")');
+  assert.equal(await page.locator('#parecidos li').count(), 1, 'lo recién importado no figura como repetido');
+  assert.ok(await page.isDisabled('#importar'), 'importar de nuevo el mismo archivo no carga nada');
+
   paso = 'marca y modelo';
   await page.goto(`${BASE}/index.html?demo#/vehiculos`);
   await page.click('#nuevo');

@@ -22,6 +22,7 @@ jobs:
       - run: node tests/seguridad.mjs
       - run: node tests/coincidencias.mjs
       - run: node tests/aviso-ml.mjs
+      - run: node tests/importar.mjs
       - run: node tests/multas-pdf.mjs
       - run: node tests/escaner.mjs
       - run: for tz in UTC Asia/Tokyo America/New_York Europe/London America/Argentina/Buenos_Aires; do TZ=$tz node tests/fechas.mjs; done

@@ -3,7 +3,9 @@
 // por su nombre y deja corregir la correspondencia antes de importar.
 import { filas, guardar, porId, borrar } from '../datos.js';
 import { esc, uuid, normDominio, normTexto, leerNum, aviso, hoy, dominioValido, nombreArchivoSeguro, confirmar } from '../util.js';
-import { vehiculoPorDominio, ventaActivaDe, etiquetaHTML } from '../negocio.js';
+import { vehiculoPorDominio, ventaActivaDe, etiquetaHTML, esDeProveedor, estadoVehiculo } from '../negocio.js';
+import { AUTOS, MOTOS, clave, marcaConocida, marcaEnTexto, separarModelo } from '../marcas.js';
+import { paraComparar, seParecen } from '../lista-proveedor.js';
 import { icono } from '../iconos.js';
 import { CODIGO_EXPORTAR } from '../exportar-viejo.js';
 import { app } from '../estado-app.js';
@@ -46,7 +48,7 @@ const norm = s => normTexto(s).replace(/[_\-.]+/g, ' ').replace(/\s+/g, ' ').tri
 // ------------------------------------------------------------------
 // Lectura de CSV / TSV / JSON
 // ------------------------------------------------------------------
-function leerCSV(texto) {
+export function leerCSV(texto) {
   const primera = texto.split(/\r?\n/)[0] || '';
   const sep = ['\t', ';', ','].sort((a, b) => primera.split(b).length - primera.split(a).length)[0];
   const filasCSV = [];
@@ -133,7 +135,7 @@ function leer(texto) {
   return { listas: { datos: null }, csv: leerCSV(t) };
 }
 
-function adivinar(columnas) {
+export function adivinar(columnas) {
   const mapa = {};
   const usadas = new Set();
   // primero nombres exactos; despues "otra_tabla marca" -> marca
@@ -206,6 +208,24 @@ const RE_PATENTES = [
 ];
 // Palabras de 3 letras comunes en modelos que no son patentes (ej. "CVT 150")
 const NO_PATENTE = /^(CVT|GNC|TDI|TSI|AUT|MAN|XEI|XLI|SEG|GLX|GTI|SRV|SRX|LTZ|ABS|HDI|CDI|TFS|XLS|XLT|GLS|GXL|RAV|TOP|SEL|VTI|EXL|LTD|DCI|JTD|MPI)$/;
+// Marcas y modelos de 3 letras: "BMW 320", "GLA 200" o "XTZ 125" tampoco son patentes
+const SIGLAS = new Set([...Object.values(AUTOS), ...Object.values(MOTOS)].join('|').toUpperCase().split(/[^A-Z0-9]+/).filter(p => /^[A-Z]{3}$/.test(p)));
+const VERSIONES = /^(MSI|AMG|GSE|TCE|THP|HSE|CRD|TDV|CDT|GTS|GTC|SXT|STX|SVT|HEV|ABG|DSG|CAT|PTS|CIL|CAB|MTS|USD|ARS|KMS)$/;
+const esSigla = p => NO_PATENTE.test(p) || VERSIONES.test(p) || SIGLAS.has(p) || marcaConocida(p);
+// Patente suelta en un texto (cuando el archivo no trae columna de patente)
+function patenteEnTexto(t) {
+  const u = String(t || '').replace(/https?:\/\/\S+|www\.\S+/gi, ' ').toUpperCase();
+  for (const re of RE_PATENTES) {
+    for (const m of u.matchAll(new RegExp(re, 'g'))) {
+      const partes = m.slice(1);
+      if (partes.some(p => /^[A-Z]{3}$/.test(p) && esSigla(p))) continue;
+      // Las patentes nuevas (AB123CD y A123BCD) por ahora empiezan todas con A: "C200 AMG" o "YB125ED" son modelos
+      if (partes.length === 3 && !partes[0].startsWith('A')) continue;
+      return { dominio: partes.join(''), texto: m[0] };
+    }
+  }
+  return null;
+}
 function buscarPatente(t) {
   const u = String(t || '').toUpperCase();
   for (const re of RE_PATENTES) {
@@ -256,7 +276,7 @@ function suavizar(s, siglas = true) {
   return t.split(' ').map(w => ((siglas && w.length <= 3) || /\d/.test(w) ? w : w.charAt(0) + w.slice(1).toLowerCase())).join(' ');
 }
 
-function convertir(dato, mapa) {
+export function convertir(dato, mapa) {
   const val = c => {
     const x = mapa[c] ? String(dato[mapa[c]] ?? '').trim() : '';
     return VACIO.test(x) ? '' : x;
@@ -273,15 +293,16 @@ function convertir(dato, mapa) {
     version = version.replace(t, ' ');
   };
 
-  // Dominio: su columna; si no, dentro del modelo/marca; si no, en toda la fila
+  // Dominio: si el archivo trae la columna, solo de ahi (vacia = no se sabe). Si no la trae,
+  // dentro del modelo/marca; si no, en toda la fila
   let dominio = normDominio(val('dominio'));
   if (!dominioValido(dominio)) {
-    const p = buscarPatente(val('dominio')) || buscarPatente(`${marca} | ${modelo} | ${version}`) || buscarPatente(fila);
+    const p = mapa.dominio ? buscarPatente(val('dominio')) : patenteEnTexto(`${marca} | ${modelo} | ${version}`) || patenteEnTexto(fila);
     if (p) dominio = p.dominio;
     else if (!dominio) dominio = '';
   }
   const pDom = buscarPatente(`${marca} | ${modelo} | ${version}`);
-  if (pDom) quitar(pDom.texto);
+  if (pDom && pDom.dominio === dominio) quitar(pDom.texto);
 
   // Kilometros: su columna (con o sin "km"); si no, "62.000 km" en cualquier lado
   let km = null;
@@ -295,9 +316,13 @@ function convertir(dato, mapa) {
   let anio = null;
   const anioCol = val('anio');
   if (anioCol) anio = buscarAnio(anioCol)?.anio ?? null;
-  const aTexto = buscarAnio(`${marca} | ${modelo} | ${version}`);
+  // "Peugeot 2008" es el modelo, no el año
+  const conMarca = marcaEnTexto(modelo);
+  const esModelo2008 = separarModelo(marca || conMarca?.marca, conMarca?.resto || modelo).modelo === '2008';
+  const sin2008 = t => (esModelo2008 ? t.replace('2008', ' ') : t);
+  const aTexto = buscarAnio(sin2008(`${marca} | ${modelo} | ${version}`));
   if (aTexto) { if (anio === null) anio = aTexto.anio; quitar(aTexto.texto); }
-  if (anio === null) anio = buscarAnio(fila.replace(/(\d{1,3}(?:[.,]\d{3})+|\d+)\s*(?:km|kms)\b/gi, ''))?.anio ?? null;
+  if (anio === null) anio = buscarAnio(sin2008(fila).replace(/(\d{1,3}(?:[.,]\d{3})+|\d+)\s*(?:km|kms)\b/gi, ''))?.anio ?? null;
 
   // Precio
   let precio = null;
@@ -336,6 +361,12 @@ function convertir(dato, mapa) {
   if (ingreso) v.creado = `${ingreso}T12:00:00.000Z`;
   // Marca bien escrita y modelo/version separados con la lista de modelos ("Corolla XEI" -> "Corolla" + "XEI")
   Object.assign(v, ordenarMarcaModelo(v));
+  // Y el modelo como en la lista, aunque la version venga aparte: "Gla 200" + "Urban" -> "GLA" + "200 Urban"
+  const enLista = separarModelo(v.marca, v.modelo);
+  if (enLista.conocido) {
+    v.modelo = enLista.modelo;
+    if (!clave(v.version).includes(clave(enLista.version))) v.version = `${enLista.version} ${v.version}`.trim();
+  }
   // "Renault Sandero 1.6" en una sola columna: separa la marca
   if (!v.marca && v.modelo.includes(' ')) {
     const dobles = ['mercedes benz', 'land rover', 'alfa romeo', 'aston martin', 'great wall'];
@@ -361,6 +392,8 @@ function convertir(dato, mapa) {
 export default function importar(cont) {
   let leido = { columnas: [], datos: [] };
   let mapa = {};
+  let cargarIgual = new Set(); // filas parecidas a un auto ya cargado que igual se quieren cargar
+  let recien = new Set(); // autos creados con este mismo archivo
 
   cont.innerHTML = `
     <a class="volver" href="#/ajustes">${icono('atras')} Ajustes</a>
@@ -400,6 +433,7 @@ export default function importar(cont) {
     <section class="tarjeta" id="paso3" hidden>
       <h2>3. Vista previa</h2>
       <div id="resumen"></div>
+      <div id="parecidos"></div>
       <div class="tabla-cont"><table class="tabla" id="previa"></table></div>
       <div class="pila separado">
         <div class="campo"><label for="existentes">Si el vehículo ya está cargado</label>
@@ -433,6 +467,8 @@ export default function importar(cont) {
 
   let listas = null;
   const elegirLista = nombre => {
+    cargarIgual = new Set();
+    recien = new Set();
     leido = aTabla(unir(nombre, listas));
     $('#leido').textContent = `Leí ${leido.datos.length} fila${leido.datos.length > 1 ? 's' : ''} de "${nombre}".`;
     mapa = adivinar(leido.columnas);
@@ -442,6 +478,8 @@ export default function importar(cont) {
   $('#lista').addEventListener('change', e => elegirLista(e.target.value));
 
   const cargarTexto = texto => {
+    cargarIgual = new Set();
+    recien = new Set();
     let r;
     try {
       r = leer(texto);
@@ -486,7 +524,24 @@ export default function importar(cont) {
     previa();
   });
 
-  const analizar = () => leido.datos.map(d => {
+  const analizar = () => {
+    const rs = leerFilas();
+    const cargados = filas('vehiculos').filter(v => !esDeProveedor(v)).map(paraComparar);
+    const antes = [];
+    rs.forEach((r, i) => {
+      if (r.vacio) return;
+      const auto = paraComparar(r.v);
+      if (!r.existe) {
+        r.parecido = cargados.find(v => seParecen(auto, v)) || null;
+        r.recien = !!r.parecido && recien.has(r.parecido.id);
+        r.repetido = !r.parecido && antes.some(a => seParecen(auto, a));
+        r.saltear = !!(r.parecido || r.repetido) && !cargarIgual.has(i);
+      }
+      antes.push(auto);
+    });
+    return rs;
+  };
+  const leerFilas = () => leido.datos.map(d => {
     const r = convertir(d, mapa);
     r.existe = r.v.dominio ? vehiculoPorDominio(r.v.dominio) : null;
     // Importado antes con la patente pegada al modelo (sin dominio): se corrige
@@ -500,7 +555,10 @@ export default function importar(cont) {
 
   const previa = () => {
     const rs = analizar();
-    const nuevos = rs.filter(r => !r.vacio && !r.existe).length;
+    const nuevos = rs.filter(r => !r.vacio && !r.existe && !r.saltear).length;
+    const dudosos = rs.map((r, i) => ({ ...r, i })).filter(r => (r.parecido && !r.recien) || r.repetido);
+    const yaImportados = rs.filter(r => r.recien).length;
+    const salteados = dudosos.filter(r => r.saltear).length;
     const existen = rs.filter(r => r.existe).length;
     const vacios = rs.filter(r => r.vacio).length;
     const conVenta = rs.filter(r => !r.vacio && r.venta).length;
@@ -511,20 +569,39 @@ export default function importar(cont) {
       <li><b>${nuevos}</b> vehículo${nuevos === 1 ? '' : 's'} nuevo${nuevos === 1 ? '' : 's'} para cargar</li>
       ${existen ? `<li><b>${existen}</b> ya existen en el CRM (por el dominio)</li>` : ''}
       ${rs.some(r => r.corregir) ? `<li><b>${rs.filter(r => r.corregir).length}</b> importados antes con la patente en el modelo: se van a corregir</li>` : ''}
+      ${yaImportados ? `<li><b>${yaImportados}</b> recién importado${yaImportados === 1 ? '' : 's'} de este archivo</li>` : ''}
+      ${salteados ? `<li class="naranja"><b>${salteados}</b> sin patente para confirmar, pero ${salteados === 1 ? 'parece repetido: no se carga' : 'parecen repetidos: no se cargan'} (abajo están)</li>` : ''}
       ${conVenta ? `<li><b>${conVenta}</b> fila${conVenta === 1 ? '' : 's'} con datos de venta</li>` : ''}
       ${dup ? `<li class="naranja">${dup} dominio${dup === 1 ? '' : 's'} repetido${dup === 1 ? '' : 's'} en el archivo: se carga una sola vez</li>` : ''}
       ${vacios ? `<li class="naranja">${vacios} fila${vacios === 1 ? '' : 's'} sin dominio ni marca/modelo: se saltean</li>` : ''}
     </ul>`;
+    const datosDe = v => [v.color, v.km == null ? '' : `${Number(v.km).toLocaleString('es-AR')} km`].filter(Boolean).join(' · ');
+    $('#parecidos').innerHTML = dudosos.length ? `<div class="nota"><b>Autos que parecen repetidos</b>
+      <p class="chico">Coinciden en marca, modelo, año y kilómetros. Si alguno es otro auto, marcá <b>Cargar igual</b>.</p>
+      <ul class="lista-simple">${dudosos.map(r => {
+    const otro = r.parecido && porId('vehiculos', r.parecido.id);
+    const estado = otro && estadoVehiculo(otro);
+    return `<li>${esc([r.v.marca, r.v.modelo, r.v.version, r.v.anio].filter(Boolean).join(' '))} <span class="chico">${esc(datosDe(r.v))}</span><br>
+        <span class="chico">${otro ? `Ya cargado${estado.clave === 'stock' ? '' : ` (${esc(estado.texto.toLowerCase())})`}: <a href="#/vehiculo/${esc(otro.id)}" target="_blank" rel="noopener">${esc([otro.marca, otro.modelo, otro.version, otro.anio, otro.dominio].filter(Boolean).join(' '))}</a> ${esc(datosDe(otro))}` : 'Está dos veces en este archivo'}</span>
+        <label class="check"><input type="checkbox" data-igual="${r.i}" ${r.saltear ? '' : 'checked'}> Cargar igual</label></li>`;
+  }).join('')}</ul></div>` : '';
     const cols = ['dominio', 'marca', 'modelo', 'anio', 'km', 'precio', 'combustible', 'tenencia'];
     $('#previa').innerHTML = `<thead><tr><th></th>${cols.map(c => `<th>${esc(CAMPOS.find(f => f.c === c).e)}</th>`).join('')}<th>Venta</th></tr></thead>
       <tbody>${rs.slice(0, 8).map(r => `<tr>
-        <td>${r.vacio ? '<span class="naranja">se saltea</span>' : r.corregir ? 'se corrige' : r.existe ? 'ya existe' : 'nuevo'}</td>
+        <td>${r.vacio ? '<span class="naranja">se saltea</span>' : r.corregir ? 'se corrige' : r.existe ? 'ya existe' : r.recien ? 'recién cargado' : r.saltear ? '<span class="naranja">parece repetido</span>' : 'nuevo'}</td>
         ${cols.map(c => `<td data-e="${esc(CAMPOS.find(f => f.c === c).e)}">${esc(r.v[c] ?? '')}</td>`).join('')}
         <td data-e="Venta">${r.venta ? esc(`${r.venta.cliente_nombre || 'sin nombre'} · ${r.venta.fecha_venta}`) : ''}</td>
       </tr>`).join('')}</tbody>`;
     $('#paso3').hidden = false;
-    $('#importar').disabled = !rs.some(r => !r.vacio);
+    $('#importar').disabled = !rs.some(r => !r.vacio && !r.saltear);
   };
+  $('#parecidos').addEventListener('change', e => {
+    const i = e.target.dataset.igual;
+    if (i === undefined) return;
+    if (e.target.checked) cargarIgual.add(Number(i)); else cargarIgual.delete(Number(i));
+    previa();
+    $(`[data-igual="${i}"]`)?.focus();
+  });
 
   $('#archivo').addEventListener('change', async e => {
     const f = e.target.files[0];
@@ -548,8 +625,10 @@ export default function importar(cont) {
     let creados = 0;
     let completados = 0;
     let ventas = 0;
+    let salteados = 0;
     for (const r of analizar()) {
       if (r.vacio) continue;
+      if (r.saltear) { salteados++; continue; }
       if (r.v.dominio) {
         if (vistos.has(r.v.dominio)) continue;
         vistos.add(r.v.dominio);
@@ -569,6 +648,7 @@ export default function importar(cont) {
       } else {
         id = uuid();
         guardar('vehiculos', { id, responsable_id: app.usuario.userId, ...r.v, creado: r.v.creado || new Date().toISOString() });
+        recien.add(id);
         creados++;
       }
       if (conVentas && r.venta && !ventaActivaDe(id)) {
@@ -576,8 +656,9 @@ export default function importar(cont) {
         ventas++;
       }
     }
-    $('#resultado').innerHTML = `<p class="nota bueno">Listo: ${creados} vehículo${creados === 1 ? '' : 's'} nuevo${creados === 1 ? '' : 's'}${completados ? `, ${completados} ya existente${completados === 1 ? '' : 's'} actualizado${completados === 1 ? '' : 's'}` : ''}${ventas ? ` y ${ventas} venta${ventas === 1 ? '' : 's'}` : ''}. Se están guardando (mirá el indicador "Guardado" arriba a la derecha). <a href="#/vehiculos">Ver vehículos</a></p>`;
+    $('#resultado').innerHTML = `<p class="nota bueno">Listo: ${creados} vehículo${creados === 1 ? '' : 's'} nuevo${creados === 1 ? '' : 's'}${completados ? `, ${completados} ya existente${completados === 1 ? '' : 's'} actualizado${completados === 1 ? '' : 's'}` : ''}${ventas ? ` y ${ventas} venta${ventas === 1 ? '' : 's'}` : ''}${salteados ? `. No se ${salteados === 1 ? 'cargó 1 que parece repetido' : `cargaron ${salteados} que parecen repetidos`}` : ''}. Se están guardando (mirá el indicador "Guardado" arriba a la derecha). <a href="#/vehiculos">Ver vehículos</a></p>`;
     aviso('Importación hecha');
+    cargarIgual = new Set();
     previa();
   };
   $('#docs').addEventListener('change', async e => {
