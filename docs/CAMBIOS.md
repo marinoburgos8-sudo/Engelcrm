@@ -131,6 +131,11 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 
 Lo más nuevo arriba. En cada uno: qué se pidió, qué cambió y qué pantallas toca.
 
+### 30/12/2026 — Autos en consigna cargados ese día, sin responsable
+- **Pedido:** que ninguno de los autos recién cargados tenga responsable (confirmó: todos los de ese día).
+- **Cómo:** una corrección por única vez en la base; después se sacó de `supabase/actualizar.sql`. No cambió ninguna pantalla ni la
+  regla general: quien carga un auto en consigna sigue quedando como responsable.
+
 ### 29/12/2026 — Marca KYC
 - **Pedido:** agregar KYC con sus modelos. Se venden acá el Mamut (pick-up; cabina simple, doble y box son versiones) y el furgón V7.
 - **Pantallas previstas:** ninguna al abrirlas; cambian las sugerencias de marca y modelo. En Vehículos, un "Mamut Box Refrigerado" que
