@@ -131,6 +131,13 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 
 Lo más nuevo arriba. En cada uno: qué se pidió, qué cambió y qué pantallas toca.
 
+### 30/12/2026 — Prompt para sacar nuestros autos de los avisos
+- **Pedido:** tener en la página, para copiar y pegar, el prompt que saca los autos de MercadoLibre y Marketplace sin repetir.
+- **Pantallas previstas:** solo **Importar vehículos** (una tarjeta nueva arriba de todo).
+- **Cambió:** se pegan los dos links una vez (quedan guardados para los administradores) y **Copiar prompt** los incluye. El texto está en
+  `web/js/pedido-avisos.js`; si cambian las columnas del importador, cambiar también ese archivo. Los links no van al repositorio.
+- **Auditoría:** cambió solo Importar vehículos; 27 iguales. No cambió la base de datos.
+
 ### 30/12/2026 — Importador: ni patentes inventadas ni autos repetidos
 - **Pedido:** que al importar no confunda modelos con patentes ("BMW 320", "GLA 200") y que avise si un auto sin patente ya parece cargado.
 - **Pantallas previstas:** ninguna al abrirlas. Cambia **Importar vehículos** después de elegir el archivo.

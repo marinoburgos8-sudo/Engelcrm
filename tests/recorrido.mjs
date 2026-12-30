@@ -735,6 +735,20 @@ async function correr(viewport) {
   assert.match(p208, /Peugeot 208 Allure 2021/, p208);
   assert.match(p208, /US\$ 17\.000/);
 
+  paso = 'prompt para sacar los autos de los avisos';
+  await page.goto(`${BASE}/index.html?demo#/importar`);
+  await page.fill('#link-ml', 'https://ml.example/tienda');
+  await page.click('#copiar-prompt');
+  await page.waitForSelector('text=Falta el link de Marketplace');
+  await page.fill('#link-mp', 'https://mp.example/perfil');
+  await page.click('#copiar-prompt');
+  await page.waitForSelector('text=Prompt copiado con los dos links');
+  assert.match(await page.evaluate(() => navigator.clipboard.readText()), /MercadoLibre: https:\/\/ml\.example\/tienda\r?\nMarketplace: https:\/\/mp\.example\/perfil/);
+  await guardado();
+  await page.reload();
+  await page.waitForSelector('#link-mp');
+  assert.equal(await page.inputValue('#link-mp'), 'https://mp.example/perfil', 'los links quedan guardados');
+
   paso = 'importar sin patente: no duplica lo ya cargado';
   await page.goto(`${BASE}/index.html?demo#/importar`);
   await page.fill('#pegar', 'Dominio;Marca;Modelo;Version;Año;Kilometros;Color\n;Peugeot;208;Allure;2021;25.000;\n;BMW;Serie 3;BMW 320 Sport;2018;82000;Negro\n;BMW;Serie 3;320 Sport;2018;82300;Negro');

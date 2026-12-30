@@ -38,6 +38,13 @@ assert.deepEqual(p2008.map(v => v.anio), [2019, 2008]);
 assert.equal(p2008[0].modelo, '2008');
 assert.match(p2008[1].modelo, /^207/);
 
+// El prompt que se copia en la pagina pide justo lo que lee el importador
+const { promptAvisos, COLUMNAS_AVISOS, EJEMPLO_AVISOS } = await import('../web/js/pedido-avisos.js');
+assert.equal(Object.keys(adivinar(COLUMNAS_AVISOS.split(';'))).length, 14, 'se reconocen las 14 columnas');
+assert.deepEqual(leer(`${COLUMNAS_AVISOS}\n${EJEMPLO_AVISOS}`).map(v => [v.dominio, v.tipo, v.modelo, v.km, v.precio, v.moneda, v.tenencia]),
+  [['', 'suv', 'GLA', 62000, 33900, 'USD', 'propio'], ['', 'pickup', 'Rampage', 7793, 35600, 'USD', 'consigna']]);
+assert.ok(promptAvisos('https://a.example', '').includes('MercadoLibre: https://a.example\nMarketplace: [PEGAR LINK]'));
+
 // Autos que parecen el mismo
 const base = { dominio: '', marca: 'Volkswagen', modelo: 'Polo', version: 'Highline', anio: 2021, km: 45000, color: 'Gris', precio: 19500, moneda: 'USD' };
 const igual = (a, b) => seParecen(paraComparar({ ...base, ...a }), paraComparar({ ...base, ...b }));

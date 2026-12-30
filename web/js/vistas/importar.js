@@ -1,13 +1,14 @@
 // Importar vehiculos (y ventas) desde el CRM viejo u otra planilla.
 // Acepta CSV / TSV / JSON (archivo o texto pegado), detecta las columnas
 // por su nombre y deja corregir la correspondencia antes de importar.
-import { filas, guardar, porId, borrar } from '../datos.js';
+import { filas, guardar, porId, borrar, config } from '../datos.js';
 import { esc, uuid, normDominio, normTexto, leerNum, aviso, hoy, dominioValido, nombreArchivoSeguro, confirmar } from '../util.js';
 import { vehiculoPorDominio, ventaActivaDe, etiquetaHTML, esDeProveedor, estadoVehiculo } from '../negocio.js';
 import { AUTOS, MOTOS, clave, marcaConocida, marcaEnTexto, separarModelo } from '../marcas.js';
 import { paraComparar, seParecen } from '../lista-proveedor.js';
 import { icono } from '../iconos.js';
 import { CODIGO_EXPORTAR } from '../exportar-viejo.js';
+import { promptAvisos } from '../pedido-avisos.js';
 import { app } from '../estado-app.js';
 import { ordenarMarcaModelo, fotosDe, nombreDocumento } from '../componentes.js';
 import { explicarError } from '../db.js';
@@ -398,6 +399,20 @@ export default function importar(cont) {
   cont.innerHTML = `
     <a class="volver" href="#/ajustes">${icono('atras')} Ajustes</a>
     <h1>Importar vehículos</h1>
+    <section class="tarjeta" id="desde-avisos">
+      <h2>Desde nuestros avisos de MercadoLibre y Marketplace</h2>
+      <ol class="pasos">
+        <li>Pegá los dos links de la concesionaria. Quedan guardados.</li>
+        <li>Tocá <b>Copiar prompt</b> y pegalo en la IA que usás. Tiene que poder abrir páginas en tu navegador, con tu Facebook abierto.</li>
+        <li>Con el CSV que te dé, seguí acá abajo en <b>1. Elegí el archivo o pegá los datos</b>.</li>
+      </ol>
+      <div class="grilla">
+        <div class="campo"><label for="link-ml">Link de MercadoLibre</label><input id="link-ml" type="url" data-link="avisos_ml" value="${esc(config('avisos_ml'))}" placeholder="https://…mercadolibre.com.ar/…"></div>
+        <div class="campo"><label for="link-mp">Link de Marketplace</label><input id="link-mp" type="url" data-link="avisos_mp" value="${esc(config('avisos_mp'))}" placeholder="https://www.facebook.com/…"></div>
+      </div>
+      <div class="acciones separado"><button class="btn btn-primario" id="copiar-prompt">Copiar prompt</button></div>
+      <details class="separado"><summary>Ver el prompt</summary><textarea id="prompt" rows="14" readonly aria-label="Prompt"></textarea></details>
+    </section>
     <section class="tarjeta">
       <h2>Desde el CRM viejo (ej. Gala), sin poder descargar</h2>
       <ol class="pasos">
@@ -613,6 +628,25 @@ export default function importar(cont) {
     cargarTexto(texto);
   });
   $('#pegar').addEventListener('input', e => cargarTexto(e.target.value));
+  // Prompt de los avisos: los links se guardan solos y se ven al instante en el texto
+  const link = id => $(id).value.trim();
+  const verPrompt = () => { $('#prompt').value = promptAvisos(link('#link-ml'), link('#link-mp')); };
+  const guardarLinks = () => {
+    for (const el of cont.querySelectorAll('[data-link]')) {
+      const valor = el.value.trim();
+      if (valor !== config(el.dataset.link)) guardar('config', { clave: el.dataset.link, valor });
+    }
+  };
+  $('#desde-avisos').addEventListener('input', verPrompt);
+  $('#desde-avisos').addEventListener('change', guardarLinks);
+  verPrompt();
+  $('#copiar-prompt').onclick = async () => {
+    guardarLinks();
+    verPrompt();
+    const falta = [['#link-ml', 'MercadoLibre'], ['#link-mp', 'Marketplace']].filter(([id]) => !link(id)).map(x => x[1]);
+    if (!await copiar($('#prompt').value)) aviso('No se pudo copiar. Abrí "Ver el prompt" y copialo de ahí.', 'error');
+    else aviso(falta.length ? `Prompt copiado. Falta el link de ${falta.join(' y de ')}: completalo donde dice [PEGAR LINK].` : 'Prompt copiado con los dos links. Pegalo en la IA.', 'ok', 6000);
+  };
   $('#copiar-codigo').onclick = async () => {
     if (await copiar(CODIGO_EXPORTAR)) aviso('Código copiado. Ahora pegalo en la consola del CRM viejo (paso 3 y 4).', 'ok', 6000);
     else aviso('No se pudo copiar. Probá de nuevo.', 'error');
