@@ -8,7 +8,7 @@ import { AUTOS, MOTOS, clave, marcaConocida, marcaEnTexto, separarModelo } from 
 import { paraComparar, seParecen } from '../lista-proveedor.js';
 import { icono } from '../iconos.js';
 import { CODIGO_EXPORTAR } from '../exportar-viejo.js';
-import { promptAvisos } from '../pedido-avisos.js';
+import { promptAvisos, DIAS_AVISO } from '../pedido-avisos.js';
 import { app } from '../estado-app.js';
 import { ordenarMarcaModelo, fotosDe, nombreDocumento } from '../componentes.js';
 import { explicarError } from '../db.js';
@@ -406,6 +406,7 @@ export default function importar(cont) {
         <li>Tocá <b>Copiar prompt</b> y pegalo en la IA que usás. Tiene que poder abrir páginas en tu navegador, con tu Facebook abierto.</li>
         <li>Con el CSV que te dé, seguí acá abajo en <b>1. Elegí el archivo o pegá los datos</b>.</li>
       </ol>
+      <p class="chico">Pide solo las publicaciones de los últimos <b>${DIAS_AVISO} días</b> y pone una sola vez los autos que están en los dos sitios.</p>
       <div class="grilla">
         <div class="campo"><label for="link-ml">Link de MercadoLibre</label><input id="link-ml" type="url" data-link="avisos_ml" value="${esc(config('avisos_ml'))}" placeholder="https://…mercadolibre.com.ar/…"></div>
         <div class="campo"><label for="link-mp">Link de Marketplace</label><input id="link-mp" type="url" data-link="avisos_mp" value="${esc(config('avisos_mp'))}" placeholder="https://www.facebook.com/…"></div>

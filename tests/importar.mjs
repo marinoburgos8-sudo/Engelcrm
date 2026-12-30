@@ -45,6 +45,10 @@ assert.deepEqual(leer(`${COLUMNAS_AVISOS}\n${EJEMPLO_AVISOS}`).map(v => [v.domin
   [['', 'suv', 'GLA', 62000, 33900, 'USD', 'propio'], ['', 'pickup', 'Rampage', 7793, 35600, 'USD', 'consigna']]);
 assert.ok(promptAvisos('https://a.example', '').includes('MercadoLibre: https://a.example\nMarketplace: [PEGAR LINK]'));
 
+// Solo publicaciones de hasta 150 dias, con la fecha limite ya calculada
+assert.match(promptAvisos('', '', '2026-12-30'), /Hoy es 30\/12\/2026\. Solo sirven los avisos publicados desde el 02\/08\/2026 inclusive \(150 días/);
+assert.match(promptAvisos('', '', '2027-03-01'), /desde el 02\/10\/2026 inclusive/);
+
 // Autos que parecen el mismo
 const base = { dominio: '', marca: 'Volkswagen', modelo: 'Polo', version: 'Highline', anio: 2021, km: 45000, color: 'Gris', precio: 19500, moneda: 'USD' };
 const igual = (a, b) => seParecen(paraComparar({ ...base, ...a }), paraComparar({ ...base, ...b }));

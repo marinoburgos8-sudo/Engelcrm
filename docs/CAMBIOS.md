@@ -121,6 +121,9 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 - Dominio siempre vacío, menos de US$ 35.000, un solo precio, sin repetidos.
 - Arriba, los autos con más coincidencias.
 
+**Nuestros avisos (MercadoLibre y Marketplace)**
+- Solo se sacan publicaciones de hasta 150 días. Un auto que está en los dos sitios va una sola vez.
+
 **Seguridad**
 - Ingreso solo con contraseña: sin verificación en dos pasos ni trabas.
 - Nunca pedir contraseñas por chat ni subir claves al repositorio.
@@ -130,6 +133,13 @@ La base de datos está en `supabase/actualizar.sql`. Los aspectos técnicos, en 
 ## 5. Registro de pedidos y cambios
 
 Lo más nuevo arriba. En cada uno: qué se pidió, qué cambió y qué pantallas toca.
+
+### 30/12/2026 — Solo avisos de hasta 150 días
+- **Pedido:** que la extracción tome publicaciones de 150 días como máximo, para que no entren autos viejos al CRM.
+- **Pantallas previstas:** solo **Importar vehículos** (el prompt y una línea que lo aclara).
+- **Cambió:** **Copiar prompt** pone la fecha límite del día en que se copia. Los avisos más viejos se descartan antes de unir repetidos;
+  los que no muestran fecha quedan con "Revisar: sin fecha de publicación" en Notas. No borra autos ya cargados.
+- **Auditoría:** cambió solo Importar vehículos; 27 iguales. No cambió la base de datos.
 
 ### 30/12/2026 — Prompt para sacar nuestros autos de los avisos
 - **Pedido:** tener en la página, para copiar y pegar, el prompt que saca los autos de MercadoLibre y Marketplace sin repetir.

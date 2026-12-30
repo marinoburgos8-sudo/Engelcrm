@@ -1,14 +1,25 @@
 // Prompt para que una IA con navegador saque nuestros autos de MercadoLibre y Marketplace,
 // sin repetir los que estan en los dos, en el formato que lee "Importar vehiculos".
+import { hoy, sumarDias, fmtFecha } from './util.js';
+
+// Decision del dueño: las publicaciones mas viejas no entran al CRM
+export const DIAS_AVISO = 150;
 export const COLUMNAS_AVISOS = 'Dominio;Tenencia;Tipo;Marca;Modelo;Version;Año;Kilometros;Color;Combustible;Transmision;Precio;Moneda;Notas';
 export const EJEMPLO_AVISOS = `;;SUV;Mercedes-Benz;GLA;200 Urban;2019;62000;Blanco;Nafta;Automática;33900;USD;
 ;Consigna;Pick-up;RAM;Rampage;2.0 Rebel AT9 4x4;2024;7793;Blanco;Diésel;Automática;35600;USD;`;
 
-export const promptAvisos = (ml, mp) => `Necesito una planilla con todos los autos que tiene publicados mi concesionaria, sin repetir ninguno.
+export const promptAvisos = (ml, mp, dia = hoy()) => `Necesito una planilla con los autos que publicó mi concesionaria en los últimos ${DIAS_AVISO} días, sin repetir ninguno.
 
 LINKS
 MercadoLibre: ${ml || '[PEGAR LINK]'}
 Marketplace: ${mp || '[PEGAR LINK]'}
+
+ANTIGÜEDAD DE LA PUBLICACIÓN
+- Hoy es ${fmtFecha(dia)}. Solo sirven los avisos publicados desde el ${fmtFecha(sumarDias(dia, -DIAS_AVISO))} inclusive (${DIAS_AVISO} días como máximo). Los más viejos quedan afuera de la planilla.
+- Mirá la fecha en cada aviso ("Publicado hace..." o "Publicado el..."). No la confundas con el año del auto.
+- Si dice el tiempo aproximado: hasta 21 semanas o hasta 4 meses, entra; 22 semanas o más, o 5 meses o más, queda afuera.
+- Descartá los avisos viejos antes de buscar repetidos, y no uses sus datos. Si un auto tiene un aviso viejo y otro dentro del plazo, entra con el que está dentro del plazo.
+- Si un aviso no muestra la fecha, no la adivines: incluilo y escribí en Notas "Revisar: sin fecha de publicación".
 
 CÓMO TRABAJAR
 1. Recorré todas las páginas de MercadoLibre y bajá hasta el final en Marketplace. Anotá cuántos avisos activos hay en cada uno.
@@ -49,10 +60,10 @@ ${COLUMNAS_AVISOS}
 Ejemplo de filas:
 ${EJEMPLO_AVISOS}
 
-2. Aparte, fuera del CSV, una tabla de control con: auto, link de MercadoLibre, link de Marketplace y qué hay que revisar.
+2. Aparte, fuera del CSV, una tabla de control con: auto, link de MercadoLibre, link de Marketplace, fecha o antigüedad de cada publicación y qué hay que revisar. Debajo, la lista de los avisos que dejaste afuera por viejos.
 
-3. Un resumen: avisos en MercadoLibre, avisos en Marketplace, cuántos uniste por repetidos y cuántos autos quedaron.
+3. Un resumen: avisos en MercadoLibre, avisos en Marketplace, cuántos dejaste afuera por tener más de ${DIAS_AVISO} días, cuántos uniste por repetidos y cuántos autos quedaron.
 
 ANTES DE ENTREGAR
-Los avisos de los dos sitios, menos los repetidos que uniste, tienen que dar la cantidad de filas del CSV. Si no da, revisá qué falta o qué se repitió. Si no pudiste abrir algún aviso, decime cuál.
+Los avisos de los dos sitios, menos los que quedaron afuera por viejos y menos los repetidos que uniste, tienen que dar la cantidad de filas del CSV. Si no da, revisá qué falta o qué se repitió. Si no pudiste abrir algún aviso, decime cuál.
 `;
